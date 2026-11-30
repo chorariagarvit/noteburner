@@ -86,7 +86,8 @@ router.get('/zapier/auth', async (c) => {
       message: 'Authentication successful'
     });
 
-  } catch (error) {
+  } catch {
+    // A malformed request or a lookup failure is reported to the caller as a failed login; the cause is not logged
     return c.json({ error: 'Authentication failed' }, 401);
   }
 });

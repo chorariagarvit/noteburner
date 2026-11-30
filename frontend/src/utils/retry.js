@@ -16,17 +16,18 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
  * Any other response (including 404, 410 and 429) is returned straight away: those are real answers.
  */
 export async function fetchWithRetry(url, init = {}, { retries = 2, baseDelayMs = 400, fetchImpl = globalThis.fetch } = {}) {
-  let lastError;
-  for (let attempt = 0; attempt <= retries; attempt += 1) {
+  const attemptFetch = async (attempt) => {
+    let response;
     try {
-      const response = await fetchImpl(url, init);
-      if (!RETRYABLE_STATUS.has(response.status) || attempt === retries) return response;
+      response = await fetchImpl(url, init);
     } catch (error) {
-      if (init.signal?.aborted) throw error;
-      lastError = error;
-      if (attempt === retries) throw lastError;
+      if (init.signal?.aborted || attempt === retries) throw error;
+      await wait(baseDelayMs * 2 ** attempt, init.signal);
+      return attemptFetch(attempt + 1);
     }
+    if (!RETRYABLE_STATUS.has(response.status) || attempt === retries) return response;
     await wait(baseDelayMs * 2 ** attempt, init.signal);
-  }
-  throw lastError;
+    return attemptFetch(attempt + 1);
+  };
+  return attemptFetch(0);
 }

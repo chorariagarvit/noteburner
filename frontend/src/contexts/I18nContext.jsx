@@ -13,7 +13,7 @@ import {
 const I18nContext = createContext(null);
 
 export function I18nProvider({ children }) {
-  const [locale, setLocaleValue] = useState(() => detectLocale());
+  const [locale, setLocale] = useState(() => detectLocale());
   // Bumped when a language finishes loading, so the page re-renders with its translations
   const [loadedLocales, setLoadedLocales] = useState(0);
 
@@ -32,11 +32,11 @@ export function I18nProvider({ children }) {
   }, [locale]);
 
   // Load the language first, then switch, so there is no flash of English in between
-  const setLocale = useCallback(async (newLocale) => {
+  const selectLocale = useCallback(async (newLocale) => {
     if (!SUPPORTED_LOCALES.includes(newLocale)) return;
     saveLocale(newLocale);
     try { await loadLocale(newLocale); } catch { /* offline: the page falls back to English */ }
-    setLocaleValue(newLocale);
+    setLocale(newLocale);
   }, []);
 
   /** t('nav.createMessage') or t('common.daysAgo', { n: 3 }) */
@@ -49,14 +49,14 @@ export function I18nProvider({ children }) {
   const value = useMemo(
     () => ({
       locale,
-      setLocale,
+      setLocale: selectLocale,
       t,
       formatDate: (date, opts) => formatDate(date, locale, opts),
       formatNumber: (n) => formatNumber(n, locale),
       dir: getTextDirection(locale),
       supportedLocales: SUPPORTED_LOCALES
     }),
-    [locale, setLocale, t]
+    [locale, selectLocale, t]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

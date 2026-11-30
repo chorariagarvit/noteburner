@@ -15,6 +15,7 @@ import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protection
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verifyTotpProof } from '../utils/totp.js';
+import { eachInOrder } from '../utils/sequence.js';
 
 const app = new Hono();
 
@@ -455,6 +456,25 @@ app.get('/:identifier', async (c) => {
   }
 });
 
+// Too many 2FA guesses across all IPs: destroy the message and tell the integrator's webhook
+async function burnForTotpGuesses(c, identifier, result) {
+  if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
+    await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'totp_attempts' });
+  }
+  return c.json({ error: 'Too many 2FA attempts. The message has been destroyed.', code: 'BURNED_2FA' }, 410);
+}
+
+// A wrong 2FA code: count it against the per-IP limit unless it already burned the message
+async function rejectTotpGuess(c, result, kv, attemptsKey) {
+  const suspicious = await recordFailure(c, result, 'totp');
+  if (suspicious) return suspicious;
+  if (kv) {
+    const count = await readAttemptCount(kv, attemptsKey);
+    await kv.put(attemptsKey, String(count + 1), { expirationTtl: 300 });
+  }
+  return c.json({ error: 'Invalid or expired code. Please try again.' }, 401);
+}
+
 // Verify TOTP code for 2FA-protected messages
 app.post('/:identifier/verify-totp', async (c) => {
   try {
@@ -487,12 +507,7 @@ app.post('/:identifier/verify-totp', async (c) => {
       `UPDATE messages SET totp_attempts = totp_attempts + 1
        WHERE token = ? AND accessed = 0 RETURNING totp_attempts`
     ).bind(result.token).first();
-    if (counted && counted.totp_attempts > 10) {
-      if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
-        await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'totp_attempts' });
-      }
-      return c.json({ error: 'Too many 2FA attempts. The message has been destroyed.', code: 'BURNED_2FA' }, 410);
-    }
+    if (counted && counted.totp_attempts > 10) return burnForTotpGuesses(c, identifier, result);
 
     // Per-IP brute-force protection: max 5 attempts per 5 minutes
     const kv = c.env.CACHE;
@@ -509,16 +524,7 @@ app.post('/:identifier/verify-totp', async (c) => {
     const totpSecret = await openSecret(c.env, result.totp_secret, result.token);
     const isValid = verifyTOTP(code, totpSecret, 1); // Allow 1 window drift (±30s)
 
-    if (!isValid) {
-      const suspicious = await recordFailure(c, result, 'totp');
-      if (suspicious) return suspicious;
-      // Increment attempt counter on failure
-      if (kv) {
-        const count = await readAttemptCount(kv, attemptsKey);
-        await kv.put(attemptsKey, String(count + 1), { expirationTtl: 300 });
-      }
-      return c.json({ error: 'Invalid or expired code. Please try again.' }, 401);
-    }
+    if (!isValid) return rejectTotpGuess(c, result, kv, attemptsKey);
 
     // TOTP verified — clear attempt counter
     if (kv) {
@@ -652,7 +658,7 @@ async function markMediaForCleanup(db, mediaFilesJson) {
   const markedAt = Date.now();
   let marked = 0;
 
-  for (const fileId of mediaFiles) {
+  await eachInOrder(mediaFiles, async (fileId) => {
     try {
       // Insert into media_cleanup table (lightweight D1 operation)
       await db.prepare(
@@ -662,7 +668,7 @@ async function markMediaForCleanup(db, mediaFilesJson) {
     } catch (err) {
       console.error('Failed to mark media file:', { fileId, error: err });
     }
-  }
+  });
   return marked;
 }
 

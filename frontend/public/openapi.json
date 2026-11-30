@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NoteBurner API",
-    "version": "1.17.0",
+    "version": "1.17.1",
     "description": "Programmatic API and webhooks for NoteBurner, a zero-knowledge self-destructing message service. Clients encrypt before sending: the server only ever stores ciphertext. See https://noteburner.work/docs/api and docs/API.md for the crypto format (AES-256-GCM, PBKDF2-SHA256 300,000 iterations, a separate password-derived auth tag). Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls. Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls.",
     "license": {
       "name": "MIT",

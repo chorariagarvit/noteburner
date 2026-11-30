@@ -4,6 +4,7 @@ import { migrateLegacyCreatorTokens } from '../utils/creatorToken.js';
 import { migrateLegacyTotpSecrets } from '../utils/secretBox.js';
 import { cleanupExpiredGroups } from '../utils/groupMessages.js';
 import { retryDueDeliveries } from '../utils/webhooks.js';
+import { eachInOrder, chunksOf } from '../utils/sequence.js';
 
 const BATCH_LIMIT = 500;
 const R2_CONCURRENCY = 25;
@@ -11,11 +12,9 @@ const R2_CONCURRENCY = 25;
 const D1_CHUNK = 90;
 
 async function deleteIn(db, table, column, values) {
-  for (let i = 0; i < values.length; i += D1_CHUNK) {
-    const chunk = values.slice(i, i + D1_CHUNK);
-    await db.prepare(`DELETE FROM ${table} WHERE ${column} IN (${chunk.map(() => '?').join(', ')})`)
-      .bind(...chunk).run();
-  }
+  await eachInOrder(chunksOf(values, D1_CHUNK), (chunk) =>
+    db.prepare(`DELETE FROM ${table} WHERE ${column} IN (${chunk.map(() => '?').join(', ')})`)
+      .bind(...chunk).run());
 }
 
 export async function cleanupScheduled(env) {
@@ -66,10 +65,8 @@ export async function cleanupScheduled(env) {
       const allMediaFiles = messages.flatMap(m =>
         m.media_files ? JSON.parse(m.media_files) : []
       );
-      for (let i = 0; i < allMediaFiles.length; i += R2_CONCURRENCY) {
-        const chunk = allMediaFiles.slice(i, i + R2_CONCURRENCY);
-        await Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId)));
-      }
+      await eachInOrder(chunksOf(allMediaFiles, R2_CONCURRENCY), (chunk) =>
+        Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId))));
 
       // Batch-delete messages from D1
       await deleteIn(env.DB, 'messages', 'token', messages.map(m => m.token));
@@ -85,10 +82,8 @@ export async function cleanupScheduled(env) {
     if (mediaRows.length > 0) {
       // Delete R2 files in parallel batches
       const fileIds = mediaRows.map(r => r.file_id);
-      for (let i = 0; i < fileIds.length; i += R2_CONCURRENCY) {
-        const chunk = fileIds.slice(i, i + R2_CONCURRENCY);
-        await Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId)));
-      }
+      await eachInOrder(chunksOf(fileIds, R2_CONCURRENCY), (chunk) =>
+        Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId))));
 
       // Batch-delete cleanup records from D1
       await deleteIn(env.DB, 'media_cleanup', 'file_id', fileIds);
@@ -106,27 +101,27 @@ export async function cleanupScheduled(env) {
       ['accessed messages', `DELETE FROM messages WHERE accessed = 1 AND created_at < ?`, [Date.now() - 7 * 24 * 3600 * 1000]],
     ];
     // Secrets stored before hashing/encryption existed are converted a batch at a time
-    for (const [label, run] of [
+    await eachInOrder([
       ['legacy creator tokens', () => migrateLegacyCreatorTokens(env.DB)],
       ['legacy TOTP secrets', () => migrateLegacyTotpSecrets(env)],
       ['webhook deliveries', () => retryDueDeliveries(env)],
       ['expired group records', () => cleanupExpiredGroups(env.DB)],
-    ]) {
+    ], async ([label, run]) => {
       try {
         const n = await run();
         if (n) console.log(`Cleanup step (${label}): ${n}`);
       } catch (err) {
         console.error(`Cleanup step failed (${label}):`, err.message);
       }
-    }
+    });
 
-    for (const [label, sql, params] of housekeeping) {
+    await eachInOrder(housekeeping, async ([label, sql, params]) => {
       try {
         await env.DB.prepare(sql).bind(...params).run();
       } catch (err) {
         console.error(`Cleanup step failed (${label}):`, err.message);
       }
-    }
+    });
 
     console.log('Cleanup completed:', {
       messagesDeleted: messages.length,

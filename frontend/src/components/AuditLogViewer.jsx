@@ -246,7 +246,7 @@ function getFlagEmoji(countryCode) {
   const codePoints = countryCode
     .toUpperCase()
     .split('')
-    .map(char => 127397 + char.charCodeAt());
+    .map(char => 127397 + char.codePointAt(0));
   
   return String.fromCodePoint(...codePoints);
 }

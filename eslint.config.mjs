@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import reactHooks from 'eslint-plugin-react-hooks';
+import sonarjs from 'eslint-plugin-sonarjs';
 
 // Bug-finding rules only (unused names, undefined names, hook rules). Formatting is left alone.
 // Errors from the crypto code are deliberately thrown without their cause so details never reach the UI.
@@ -15,6 +16,12 @@ export default [
     ],
   },
   js.configs.recommended,
+  {
+    // The same measure SonarCloud reports (rule S3776): split a function up before it gets past 15
+    files: ['backend/src/**/*.js', 'frontend/src/**/*.{js,jsx}'],
+    plugins: { sonarjs },
+    rules: { 'sonarjs/cognitive-complexity': ['error', 15] },
+  },
   {
     // Cloudflare Worker + shared Node scripts and tests
     files: ['backend/**/*.js', 'scripts/**/*.{js,mjs}', 'frontend/test/**/*.js', 'frontend/scripts/**/*.mjs', 'frontend/tooling/**/*.js', 'frontend/vite.config.js', 'e2e/**/*.js', 'e2e-csp/**/*.js', '*.config.js', 'extension/test/**/*.js', 'extension/generate-icons.js'],

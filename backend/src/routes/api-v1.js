@@ -148,6 +148,42 @@ function validateEncryptionFields({ encryptedData, iv, salt, authTag }) {
   return null;
 }
 
+/** Sanitise and check a requested custom slug. Returns { value } (null when none was asked for) or { response }. */
+async function resolveCustomSlug(c, customSlug) {
+  if (!customSlug) return { value: null };
+  const sanitized = sanitizeSlug(String(customSlug));
+  const validation = validateSlug(sanitized);
+  if (!validation.valid) {
+    return { response: c.json({ error: validation.error, code: 'INVALID_SLUG' }, 400) };
+  }
+  if (!(await isSlugAvailable(c.env.DB, sanitized))) {
+    return { response: c.json({ error: 'Custom slug already taken', code: 'SLUG_TAKEN' }, 409) };
+  }
+  return { value: sanitized };
+}
+
+/**
+ * A key may only write into teams its owner belongs to (members and admins, not viewers), and a team can
+ * require a password on every message. The server only checks that a password proof was sent, never how
+ * strong the password is (it never sees it). Returns a response to send, or null when all is well.
+ */
+async function checkTeamRules(c, teamId, userId, authTag) {
+  if (!teamId) return null;
+  const membership = await c.env.DB.prepare(
+    `SELECT role FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('member', 'admin')`
+  ).bind(String(teamId), userId).first();
+  if (!membership) {
+    return c.json({ error: 'You are not a member of this team', code: 'TEAM_ACCESS_DENIED' }, 403);
+  }
+  const policy = await c.env.DB.prepare(
+    `SELECT require_password FROM compliance_settings WHERE team_id = ?`
+  ).bind(String(teamId)).first();
+  if (policy?.require_password === 1 && !authTag) {
+    return c.json({ error: 'This team requires a password on every message', code: 'PASSWORD_REQUIRED' }, 400);
+  }
+  return null;
+}
+
 /**
  * POST /api/v1/messages
  * Create a new message programmatically
@@ -172,39 +208,12 @@ router.post('/messages', async (c) => {
   const autoBurnOnSuspicious = flag(body.autoBurnOnSuspicious);
 
   // Custom slug: same sanitising/validation/availability rules as the public endpoint
-  let finalSlug = null;
-  if (customSlug) {
-    const sanitized = sanitizeSlug(String(customSlug));
-    const validation = validateSlug(sanitized);
-    if (!validation.valid) {
-      return c.json({ error: validation.error, code: 'INVALID_SLUG' }, 400);
-    }
-    if (!(await isSlugAvailable(c.env.DB, sanitized))) {
-      return c.json({ error: 'Custom slug already taken', code: 'SLUG_TAKEN' }, 409);
-    }
-    finalSlug = sanitized;
-  }
+  const slug = await resolveCustomSlug(c, customSlug);
+  if (slug.response) return slug.response;
+  const finalSlug = slug.value;
 
-  // A key may only write into teams its owner actually belongs to (members and admins, not viewers)
-  if (teamId) {
-    const membership = await c.env.DB.prepare(
-      `SELECT role FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('member', 'admin')`
-    ).bind(String(teamId), userId).first();
-    if (!membership) {
-      return c.json({ error: 'You are not a member of this team', code: 'TEAM_ACCESS_DENIED' }, 403);
-    }
-  }
-  // Teams can require a password on every message (compliance setting); the server can only check that
-  // the password proof was sent, never how strong the password is (it never sees it)
-  if (teamId) {
-    const policy = await c.env.DB.prepare(
-      `SELECT require_password FROM compliance_settings WHERE team_id = ?`
-    ).bind(String(teamId)).first();
-    if (policy?.require_password === 1 && !authTag) {
-      return c.json({ error: 'This team requires a password on every message', code: 'PASSWORD_REQUIRED' }, 400);
-    }
-  }
-
+  const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
+  if (teamDenied) return teamDenied;
 
   const authHash = authTag ? await sha256hex(authTag) : null;
 

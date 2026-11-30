@@ -1,3 +1,4 @@
+import { eachInOrder } from './sequence.js';
 /**
  * Encryption at rest for server-held secrets (TOTP secrets), AES-256-GCM.
  *
@@ -54,11 +55,10 @@ export async function migrateLegacyTotpSecrets(env, limit = 200) {
     `SELECT token, totp_secret FROM messages
      WHERE totp_secret IS NOT NULL AND totp_secret NOT LIKE 'v1:%' LIMIT ?`
   ).bind(limit).all();
-  let converted = 0;
-  for (const row of rows.results || []) {
-    await env.DB.prepare(`UPDATE messages SET totp_secret = ? WHERE token = ? AND totp_secret = ?`)
-      .bind(await sealSecret(env, row.totp_secret, row.token), row.token, row.totp_secret).run();
-    converted += 1;
-  }
-  return converted;
+  const sealed = await eachInOrder(rows.results || [], async (row) => {
+    const value = await sealSecret(env, row.totp_secret, row.token);
+    return env.DB.prepare(`UPDATE messages SET totp_secret = ? WHERE token = ? AND totp_secret = ?`)
+      .bind(value, row.token, row.totp_secret).run();
+  });
+  return sealed.length;
 }

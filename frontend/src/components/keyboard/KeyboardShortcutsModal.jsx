@@ -42,11 +42,11 @@ function KeyboardShortcutsModal({ isOpen, onClose }) {
   const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPod|iPad/.test(navigator.platform);
 
   return (
-    <div 
+    <dialog open 
       ref={dialogRef}
       tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
-      role="dialog"
+     
       aria-modal="true"
       aria-labelledby="shortcuts-title"
       aria-describedby="shortcuts-description"
@@ -130,7 +130,7 @@ function KeyboardShortcutsModal({ isOpen, onClose }) {
           </p>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 export default KeyboardShortcutsModal;

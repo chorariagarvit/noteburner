@@ -1,4 +1,5 @@
 // Custom URL slug validation and sanitization
+import { trimChar } from './strings.js';
 
 // Common profanity list (basic filter)
 const PROFANITY_LIST = [
@@ -77,7 +78,7 @@ function containsProfanity(text) {
     if (lowerText === word) return true;
     
     // Contains word with word boundaries
-    const regex = new RegExp(`\\b${word}\\b`, 'i');
+    const regex = new RegExp(String.raw`\b${word}\b`, 'i');
     if (regex.test(lowerText)) return true;
     
     // Check for leetspeak variations (4 for a, 3 for e, etc.)
@@ -104,14 +105,14 @@ function containsProfanity(text) {
 export function sanitizeSlug(slug) {
   if (!slug) return '';
   
-  return slug
+  const cleaned = slug
     .toLowerCase()
     .trim()
     .replaceAll(/\s+/g, '-')             // Replace spaces with hyphens
     .replaceAll(/[^a-z0-9_-]/g, '')     // Remove invalid characters
-    .replaceAll(/--+/g, '-')           // Replace multiple hyphens with single
-    .replaceAll(/(^-+)|(-+$)/g, '')    // Remove leading/trailing hyphens
-    .slice(0, 20);                       // Limit to 20 characters
+    .replaceAll(/--+/g, '-');          // Replace multiple hyphens with single
+  // Remove leading/trailing hyphens, then limit to 20 characters
+  return trimChar(cleaned, '-').slice(0, 20);
 }
 
 /**

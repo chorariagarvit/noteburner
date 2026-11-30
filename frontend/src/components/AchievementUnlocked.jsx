@@ -27,12 +27,11 @@ export default function AchievementUnlocked({ achievement, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-      <div 
-        role="status"
+      <output 
         className={`
           max-w-md w-full bg-gradient-to-br from-yellow-500/20 to-orange-500/20 
           border-2 border-yellow-500/50 rounded-lg p-6 shadow-2xl shadow-yellow-500/30
-          transform transition-all duration-300 pointer-events-auto
+          block transform transition-all duration-300 pointer-events-auto
           ${isVisible ? 'scale-100 opacity-100' : 'scale-75 opacity-0'}
         `}
       >
@@ -59,7 +58,7 @@ export default function AchievementUnlocked({ achievement, onClose }) {
             Awesome!
           </button>
         </div>
-      </div>
+      </output>
     </div>
   );
 }

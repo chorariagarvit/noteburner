@@ -1,6 +1,6 @@
 {
   "name": "noteburner-backend",
-  "version": "1.17.0",
+  "version": "1.17.1",
   "description": "NoteBurner backend API - Cloudflare Workers",
   "main": "src/index.js",
   "type": "module",

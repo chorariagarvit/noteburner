@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.17.1] - 2026-11-30
+
+### Fixed - SonarCloud findings from the 1.17.0 analysis (106 code smells, 0 bugs, 0 vulnerabilities)
+- **Dialogs are native `<dialog>` elements** (invite, API key, team invite, camera, bottom sheet, onboarding, shortcuts, templates), the "Loading" and result messages use `<output>`, and the clickable dimmed background behind the invite dialog, the reward popup and the account menu is a real (hidden) button instead of a `div` with a click handler. The onboarding progress is a real `<progress>` for screen readers. Checkbox labels in the self-destruct options have their text as direct children.
+- **The password box on a message link is no longer focused automatically.** Tab or click to reach it.
+- **Regular expressions that could take quadratic time on long input** (trailing slashes, `<...>` tags, email shape, base32 padding, slug trimming, changelog lines) are now linear-time code.
+- **Code:** long functions split up (message view, branding, compliance settings, API v1 create, 2FA verify, changelog parser); loops that await run through one helper (`eachInOrder`) or become batches/recursion; the service worker uses `async`/`await`; `main.jsx` uses top-level `await` and registers the service worker after the first render; small items (`Set` lookups, `String.raw`, `dataset`, `codePointAt`, an optional chain, a nested template literal and ternary, a deprecated `substr`).
+- `scripts/migrate-down.sh` uses `[[ ]]`; the extension popup's header and button colours meet the 4.5:1 text contrast.
+- `sonar-project.properties` tells SonarCloud that applied migrations are history and are not rewritten to satisfy a "repeated literal" rule.
+
+### Added
+- Lint now also fails on cognitive complexity above 15 (`eslint-plugin-sonarjs`), the same measure SonarCloud uses.
+
 ## [1.17.0] - 2026-11-30
 
 ### Added - Webhook delivery and a Settings page
@@ -701,6 +714,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[1.17.1]: https://github.com/noteburner/noteburner/releases/tag/v1.17.1
 [1.17.0]: https://github.com/noteburner/noteburner/releases/tag/v1.17.0
 [1.16.0]: https://github.com/noteburner/noteburner/releases/tag/v1.16.0
 [1.15.1]: https://github.com/noteburner/noteburner/releases/tag/v1.15.1

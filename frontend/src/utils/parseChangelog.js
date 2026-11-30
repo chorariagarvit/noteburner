@@ -40,48 +40,59 @@ function readSectionHeader(sectionName, version) {
   return found ? found[1] : null;
 }
 
+// "## [1.10.1] - 2026-02-24". The date starts with a non-space so the pattern has only one way to match.
+const VERSION_HEADER = /^##\s+\[(\d+\.\d+\.\d+)\]\s+-\s+(\S.*)$/;
+const SECTION_HEADER = /^###\s+(\S.*)$/;
+
+/** The text of a "- text" bullet, or null when the line is not a bullet. */
+function bulletText(line) {
+  if (!line.startsWith('-') || !/^\s/.test(line.slice(1))) return null;
+  return line.slice(1).trim() || null;
+}
+
+/** "**Title**" or "**Title**:" on its own is a subsection heading, not an item. */
+function isSubsectionTitle(text) {
+  if (!text.startsWith('**')) return false;
+  let closed = null;
+  if (text.endsWith('**:')) closed = text.slice(2, -3);
+  else if (text.endsWith('**')) closed = text.slice(2, -2);
+  return closed !== null && closed.length > 0 && !closed.includes('*');
+}
+
+/** What one (trimmed) line of the changelog is. */
+function classifyLine(line) {
+  const version = VERSION_HEADER.exec(line);
+  if (version) return { kind: 'version', match: version };
+  if (/^##\s/.test(line)) return { kind: 'other-heading' }; // Unversioned, a summary: ends the current version
+  const section = SECTION_HEADER.exec(line);
+  if (section) return { kind: 'section', name: section[1].trim() };
+  const text = bulletText(line);
+  if (text === null || isSubsectionTitle(text)) return { kind: 'skip' };
+  return { kind: 'item', text };
+}
+
 export function parseChangelog(markdownText) {
   const versions = [];
   let currentVersion = null;
   let currentSection = null;
 
   for (const rawLine of markdownText.split('\n')) {
-    const line = rawLine.trim();
+    const entry = classifyLine(rawLine.trim());
 
-    // Match version header: ## [1.10.1] - 2026-02-24
-    const versionMatch = line.match(/^##\s+\[(\d+\.\d+\.\d+)\]\s+-\s+(.+)$/);
-    if (versionMatch) {
+    if (entry.kind === 'version') {
       if (currentVersion) versions.push(currentVersion);
-      currentVersion = newVersion(versionMatch);
+      currentVersion = newVersion(entry.match);
       currentSection = null;
-      continue;
-    }
-
-    // Any other level 2 heading (Unversioned, a summary) ends the current version
-    if (currentVersion && /^##\s/.test(line)) {
+    } else if (!currentVersion) {
+      continue; // text before the first version
+    } else if (entry.kind === 'other-heading') {
       versions.push(currentVersion);
       currentVersion = null;
       currentSection = null;
-      continue;
-    }
-
-    // Skip if no current version
-    if (!currentVersion) continue;
-
-    // Match main section headers: ### Added, ### Changed, ### Fixed, ### Security
-    const sectionMatch = line.match(/^###\s+(.+)$/);
-    if (sectionMatch) {
-      currentSection = readSectionHeader(sectionMatch[1].trim(), currentVersion);
-      continue;
-    }
-
-    if (!currentSection || !currentVersion[currentSection]) continue;
-
-    // Subsection headings (- **Title**:) are skipped; bullets, including nested ones, become items
-    if (/^-\s+\*\*([^*]+)\*\*:?$/.test(line)) continue;
-    const itemMatch = line.match(/^-\s+(.+)$/);
-    if (itemMatch) {
-      currentVersion[currentSection].push(itemMatch[1].trim());
+    } else if (entry.kind === 'section') {
+      currentSection = readSectionHeader(entry.name, currentVersion);
+    } else if (entry.kind === 'item' && currentSection && currentVersion[currentSection]) {
+      currentVersion[currentSection].push(entry.text); // bullets, including nested ones
     }
   }
 

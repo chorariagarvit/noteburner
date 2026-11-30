@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { eachInOrder } from '../src/utils/sequence.js';
 
 // Only NoteBurner's own hosts can be checked, so a mistyped or malicious argument cannot point this at anything else
 const HOSTS = ['noteburner.work', 'www.noteburner.work'];
@@ -51,12 +52,12 @@ for (const [name, expected] of Object.entries(rules['/*'] || {})) {
   const actual = home.headers.get(name);
   if (norm(actual) !== norm(expected)) problems.push(`/ header "${name}":\n    expected ${norm(expected)}\n    served   ${norm(actual) || '(missing)'}`);
 }
-for (const [rule, wanted] of [['/sw.js', '/sw.js'], ['/m/*', '/m/example-token']]) {
+await eachInOrder([['/sw.js', '/sw.js'], ['/m/*', '/m/example-token']], async ([rule, wanted]) => {
   const { headers } = await headersOf(wanted);
   for (const [name, expected] of Object.entries(rules[rule] || {})) {
     if (!norm(headers.get(name)).includes(norm(expected))) problems.push(`${wanted} header "${name}": expected "${expected}", served "${headers.get(name) ?? '(missing)'}"`);
   }
-}
+});
 
 // 2. real browser, real headers: no violations
 const browser = await chromium.launch();
@@ -66,13 +67,13 @@ await context.addInitScript(() => {
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} blocked ${e.blockedURI || 'inline'}`));
   try { localStorage.setItem('noteburner_onboarding_complete', 'true'); } catch { /* ignore */ }
 });
-for (const p of ['/', '/create', '/login', '/signup', '/leaderboard', '/m/example-token']) {
+await eachInOrder(['/', '/create', '/login', '/signup', '/leaderboard', '/m/example-token'], async (p) => {
   const page = await context.newPage();
   await page.goto(base + p, { waitUntil: 'networkidle' }).catch((err) => problems.push(`${p}: ${err.message.split('\n')[0]}`));
   const violations = await page.evaluate(() => window.__csp).catch(() => []);
   for (const v of violations) problems.push(`${p}: CSP violation: ${v}`);
   await page.close();
-}
+});
 await browser.close();
 
 if (problems.length) {

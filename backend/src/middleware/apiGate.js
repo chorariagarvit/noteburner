@@ -9,6 +9,7 @@
 import { verifyAppToken } from '../utils/appToken.js';
 import { validateSession } from '../utils/session.js';
 import { sha256hex } from '../utils/password.js';
+import { trimEnd } from '../utils/strings.js';
 
 // Reachable with no credentials (needed to obtain credentials, or uptime probes)
 const PUBLIC = [
@@ -27,7 +28,7 @@ const PUBLIC = [
 const SELF_AUTHENTICATED_PREFIXES = ['/api/integrations/slack/', '/api/premium/webhook'];
 
 export async function apiGate(c, next) {
-  const path = c.req.path.replace(/\/+$/, '') || '/';
+  const path = trimEnd(c.req.path, '/') || '/';
   const method = c.req.method;
 
   if (method === 'OPTIONS') return next();

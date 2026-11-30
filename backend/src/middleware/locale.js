@@ -5,7 +5,7 @@
  * Detects user locale from Accept-Language header and attaches it to context.
  */
 
-const SUPPORTED_LOCALES = ['en', 'es', 'fr', 'de', 'zh', 'hi'];
+const SUPPORTED_LOCALES = new Set(['en', 'es', 'fr', 'de', 'zh', 'hi']);
 const DEFAULT_LOCALE = 'en';
 
 /**
@@ -26,7 +26,7 @@ function parseAcceptLanguage(header) {
     .sort((a, b) => b.q - a.q);
 
   for (const { lang } of parts) {
-    if (SUPPORTED_LOCALES.includes(lang)) {
+    if (SUPPORTED_LOCALES.has(lang)) {
       return lang;
     }
   }

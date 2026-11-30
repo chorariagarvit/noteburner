@@ -8,6 +8,7 @@
  */
 import crypto from 'node:crypto';
 import { sha256hex } from './password.js';
+import { eachInOrder } from './sequence.js';
 
 const HASHED = /^[0-9a-f]{64}$/;
 
@@ -42,10 +43,6 @@ export async function migrateLegacyCreatorTokens(db, limit = 200) {
     `SELECT token, creator_token FROM messages
      WHERE creator_token IS NOT NULL AND length(creator_token) != 64 LIMIT ?`
   ).bind(limit).all();
-  let converted = 0;
-  for (const row of rows.results || []) {
-    await upgradeCreatorToken(db, row.token, row.creator_token);
-    converted += 1;
-  }
-  return converted;
+  const upgraded = await eachInOrder(rows.results || [], (row) => upgradeCreatorToken(db, row.token, row.creator_token));
+  return upgraded.length;
 }

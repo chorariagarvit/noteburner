@@ -12,7 +12,7 @@ function arrayBufferToBase64(buffer) {
   
   for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
     const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
-    binary += String.fromCharCode.apply(null, chunk);
+    binary += String.fromCodePoint(...chunk);
   }
   
   return btoa(binary);
@@ -26,7 +26,7 @@ function base64ToArrayBuffer(base64) {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+    bytes[i] = binary.codePointAt(i);
   }
   return bytes.buffer;
 }

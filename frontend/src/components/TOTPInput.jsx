@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { Shield, Loader2 } from 'lucide-react';
+
+// The six boxes never reorder, so each position has a fixed id
+const DIGIT_SLOTS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'];
 import { useI18n } from '../contexts/I18nContext';
 
 export default function TOTPInput({ onVerify, error: externalError }) {
@@ -108,7 +111,7 @@ export default function TOTPInput({ onVerify, error: externalError }) {
       <div className="flex justify-center gap-2 mb-4" onPaste={handlePaste}>
         {code.map((digit, index) => (
           <input
-            key={index}
+            key={DIGIT_SLOTS[index]}
             aria-label={t('a11y.digitOf', { n: index + 1, total: code.length })}
             ref={el => inputRefs.current[index] = el}
             type="text"

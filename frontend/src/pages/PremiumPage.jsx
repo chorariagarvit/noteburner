@@ -146,10 +146,10 @@ export default function PremiumPage() {
 
         {/* Success banner */}
         {success && (
-          <div role="status" className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-xl p-4 flex items-start gap-3">
+          <output className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-700 rounded-xl p-4 flex items-start gap-3">
             <Check className="w-5 h-5 text-green-700 dark:text-green-400 shrink-0 mt-0.5" />
             <p className="text-sm text-green-800 dark:text-green-300">{success}</p>
-          </div>
+          </output>
         )}
 
         {/* Error banner */}

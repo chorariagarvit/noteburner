@@ -578,9 +578,9 @@ def create_message(encrypted_data):
           <div>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">cURL</h3>
             <pre className="bg-gray-900 dark:bg-black text-gray-100 p-4 rounded text-xs overflow-x-auto">
-{`curl -X POST https://noteburner.work/api/v1/messages \\
-  -H "X-API-Key: nb_your_api_key_here" \\
-  -H "Content-Type: application/json" \\
+{String.raw`curl -X POST https://noteburner.work/api/v1/messages \
+  -H "X-API-Key: nb_your_api_key_here" \
+  -H "Content-Type: application/json" \
   -d '{
     "encryptedData": "base64_encrypted_content",
     "iv": "initialization_vector",

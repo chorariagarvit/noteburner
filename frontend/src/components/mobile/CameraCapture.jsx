@@ -23,7 +23,9 @@ const CapturePreview = ({ preview, mode, onRetake, onConfirm }) => (
     {mode === 'photo' ? (
       <img src={preview} alt="Preview" className="w-full h-full object-contain" />
     ) : (
-      <video src={preview} controls className="w-full h-full object-contain" />
+      <video src={preview} controls className="w-full h-full object-contain">
+        <track kind="captions" />
+      </video>
     )}
 
     <div className="absolute bottom-8 left-0 right-0 flex justify-center gap-4">
@@ -180,9 +182,9 @@ const CameraCapture = ({ onCapture, onClose, mode = 'photo' }) => {
   }, [startCamera, stopCamera]);
 
   return (
-    <div
+    <dialog open
       ref={dialogRef}
-      role="dialog"
+     
       aria-modal="true"
       aria-label={t('camera.dialogLabel')}
       tabIndex={-1}
@@ -254,7 +256,7 @@ const CameraCapture = ({ onCapture, onClose, mode = 'photo' }) => {
           )}
         </div>
       )}
-    </div>
+    </dialog>
   );
 };
 

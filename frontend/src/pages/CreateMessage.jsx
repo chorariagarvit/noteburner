@@ -16,6 +16,7 @@ import MessageTemplates from '../components/templates/MessageTemplates';
 import KeyboardShortcutsModal from '../components/keyboard/KeyboardShortcutsModal';
 import { useI18n } from '../contexts/I18nContext';
 import { useModalA11y } from '../hooks/useModalA11y';
+import { eachInOrder } from '../utils/sequence';
 
 /** Throws an Error with a user-facing message when the form input is unusable. */
 function validateMessageInput(message, password) {
@@ -32,7 +33,7 @@ function validateMessageInput(message, password) {
 
 /** Encrypt and upload each attached file for a just-created message (sequentially, in order). */
 async function uploadEncryptedFiles(files, password, result) {
-  for (const file of files) {
+  await eachInOrder(files, async (file) => {
     const encryptedFile = await encryptFile(file, password);
     await uploadMedia(
       encryptedFile.encryptedData,
@@ -43,7 +44,7 @@ async function uploadEncryptedFiles(files, password, result) {
       result.token,
       result.creatorToken
     );
-  }
+  });
 }
 
 function CreateMessage() {

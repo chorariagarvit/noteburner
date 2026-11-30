@@ -4,6 +4,7 @@ import { getAuthHeaders, getAuthHeadersWithJSON } from '../../utils/session';
 import { useI18n } from '../../contexts/I18nContext';
 import { API_BASE } from '../../utils/apiBase';
 import { readableTextColor } from '../../utils/color';
+import StatusMessage from '../StatusMessage';
 
 export default function BrandingCustomizer() {
   const { teamId } = useParams();
@@ -91,13 +92,13 @@ export default function BrandingCustomizer() {
       </div>
 
       {message && (
-        <div role={message.type === 'error' ? 'alert' : 'status'} className={`mb-6 px-4 py-3 rounded-lg ${
+        <StatusMessage type={message.type} className={`mb-6 px-4 py-3 rounded-lg ${
           message.type === 'success' 
             ? 'bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 text-green-800 dark:text-green-200'
             : 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200'
         }`}>
           {message.text}
-        </div>
+        </StatusMessage>
       )}
 
       <div className="grid md:grid-cols-2 gap-8">

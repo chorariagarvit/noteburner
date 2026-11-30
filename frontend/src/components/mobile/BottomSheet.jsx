@@ -83,14 +83,14 @@ const BottomSheet = ({
       />
       
       {/* Bottom Sheet */}
-      <div
+      <dialog open
         ref={sheetRef}
         className="relative w-full bg-slate-800 rounded-t-2xl shadow-2xl transition-transform duration-300 ease-out"
         style={{ 
           maxHeight: height === 'auto' ? '90vh' : height,
           paddingBottom: 'env(safe-area-inset-bottom)'
         }}
-        role="dialog"
+       
         aria-modal="true"
         tabIndex={-1}
         aria-labelledby={title ? 'bottom-sheet-title' : undefined}
@@ -118,7 +118,7 @@ const BottomSheet = ({
         <div className="overflow-y-auto p-6" style={{ maxHeight: 'calc(90vh - 100px)' }}>
           {children}
         </div>
-      </div>
+      </dialog>
     </div>,
     document.body
   );

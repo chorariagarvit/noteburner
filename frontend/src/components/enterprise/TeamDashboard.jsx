@@ -367,7 +367,7 @@ export default function TeamDashboard() {
       {/* Invite Member Modal */}
       {showInviteModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div ref={inviteDialogRef} role="dialog" aria-modal="true" aria-labelledby="invite-member-title" tabIndex={-1} className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full p-6">
+          <dialog open ref={inviteDialogRef} aria-modal="true" aria-labelledby="invite-member-title" tabIndex={-1} className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full p-6">
             <h2 id="invite-member-title" className="text-2xl font-bold mb-4 text-gray-900 dark:text-white">{t('teamDashboard.inviteModalTitle')}</h2>
             <form onSubmit={handleInviteMember}>
               <div className="mb-4">
@@ -412,7 +412,7 @@ export default function TeamDashboard() {
                 </button>
               </div>
             </form>
-          </div>
+          </dialog>
         </div>
       )}
     </div>
