@@ -209,7 +209,7 @@ After a deploy run `npm run check:live-csp --workspace=frontend`: it compares th
 | Caching → Configuration → **Browser Cache TTL** | **Respect Existing Headers** | A fixed TTL (default 4 hours) overrides `Cache-Control: no-cache` on `/sw.js`, so installed apps keep an old service worker for hours. |
 | Speed → Optimization → **Rocket Loader** | **Off** | It rewrites script tags (the app's module script gets a different `type`) and is not compatible with a strict CSP. |
 | Analytics → **Web Analytics** (automatic setup) | **Off**, or allow it in the CSP | Pages injects `static.cloudflareinsights.com/beacon.min.js`, which `script-src` blocks. To keep it, add `https://static.cloudflareinsights.com` to `script-src` and `https://cloudflareinsights.com` to `connect-src`. |
-| Security → Bots → **JavaScript Detections** / Bot Fight Mode | **Off** for this site (or accept the report) | They inject an inline script that `script-src` blocks; an inline script can only be allowed with a hash or nonce, which Pages cannot provide for an injected snippet. |
+| **JavaScript Detections** (API setting `enable_js`; not shown as a toggle on the free plan). Also Bot Fight Mode and Precursor | **Off** | JavaScript Detections injects an inline script that loads `/cdn-cgi/challenge-platform/scripts/jsd/main.js`, which `script-src` blocks; an inline script can only be allowed with a hash or nonce, which Pages cannot provide for an injected snippet. Turning off Bot Fight Mode or Precursor does not remove it. Check with `GET /zones/<id>/bot_management` and set `PUT /zones/<id>/bot_management` with `{"enable_js": false}`, then purge the cache. |
 
 ## Environment Variables
 

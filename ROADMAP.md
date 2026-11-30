@@ -21,7 +21,7 @@ Makes the site fail gracefully, recoverable and zoomable.
 - **Fails gracefully:** an error screen instead of a blank page, and safe reads (link checks) are retried; opening, creating and uploading are never retried.
 - **Recoverable:** a recovery guide (Cloudflare Time Travel is on) and rollback files and a script for migrations 0013 and 0014 (a test requires one for every new migration).
 - **Accessible on phones:** pinch-zoom works, the header fits at 390 px, the camera overlay is a real dialog.
-- The extension is unchanged (still 1.15.1, in store review); the release test now lets it trail the website.
+- The extension is unchanged (still 1.15.1, approved on the stores); the release test now lets it trail the website.
 
 ### v1.15.1: screen reader support, faster loading and safer links (Nov 26, 2026)
 
@@ -76,8 +76,8 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 ### To finish the v1.15 rollout
 - [ ] Ignore the remaining Snyk false positive in the Snyk app (Turnstile script without an integrity hash, which cannot be pinned)
-- [ ] Extension 1.15.1 is submitted to Chrome and Firefox and waiting for review (the Chrome key rotation is complete; keys live outside the repo). When approved, update `extension/README.md`
-- [ ] Cloudflare dashboard settings found by `npm run check:live-csp`: Browser Cache TTL "Respect Existing Headers" (so `/sw.js` is not cached for 4 hours), Rocket Loader off, a decision on Web Analytics auto-injection (see [SETUP.md](SETUP.md))
+- [x] Extension 1.15.1 is approved on the Chrome and Firefox stores (the Chrome key rotation is complete; keys live outside the repo)
+- [x] Cloudflare settings found by `npm run check:live-csp` are done (Browser Cache TTL, Rocket Loader, Web Analytics beacon, JavaScript Detections via `enable_js`); the live check passes (see [SETUP.md](SETUP.md))
 - [ ] Set the production secrets `APP_TOKEN_SECRET` and `TOTP_ENCRYPTION_KEY` and apply migrations `0013` and `0014` (done once; repeat for any new environment)
 - [ ] Decide on Cloudflare Turnstile for the anonymous token endpoint: build is ready, off by default; enable it when bot traffic appears (see [SETUP.md](SETUP.md))
 

@@ -13,7 +13,7 @@
 ## Install
 
 - **Firefox (142 or newer)**: [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/noteburner/)
-- **Chrome / Edge / Brave**: the Chrome Web Store listing is being updated to 1.15.1
+- **Chrome / Edge / Brave**: Chrome Web Store (version 1.15.1)
 - **From source**: [README-chrome.md](./README-chrome.md) (Chromium browsers, load the folder unpacked) or [README-firefox.md](./README-firefox.md) (build first: Firefox needs its own manifest)
 
 ## Using it
