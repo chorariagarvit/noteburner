@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **License:** the project is MIT licensed everywhere. The `LICENSE` file said GPLv3 while the README and package files said MIT; the file now carries the MIT text, and a test keeps all four places in step.
 - The theme button is gone from the header (the Settings page replaces it).
+- **Linting:** `npm run lint` (ESLint 10, bug-finding rules only: unused and undefined names, React hook rules) now covers the Worker, the app, the extension, the scripts and the tests, and runs in CI before the unit tests. It found and removed a dead helper, unused imports and variables, and one Playwright selector that never matched what it meant to (`/day`). The ten `useEffect` dependency warnings were fixed too (loader functions are now `useCallback`s, the password strength helpers moved out of the component), so a new warning fails CI.
 - SonarCloud cleanup: optional chains, decorative icons hidden from screen readers, the success and failure icons in the audit log now have names ("Succeeded", "Failed"), and silent `catch` blocks explain themselves.
 
 ### Technical - Upgrading from 1.16.0

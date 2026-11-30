@@ -608,7 +608,7 @@ test.describe('Enterprise Features', () => {
       }, sessionToken);
 
       // Create key via API
-      const keyRes = await page.request.post('http://localhost:8787/api/api-keys', {
+      await page.request.post('http://localhost:8787/api/api-keys', {
         headers: { 'X-Session-Token': sessionToken },
         data: { name: 'Revoke Test Key', rate_limit: 1000 }
       });
@@ -631,7 +631,7 @@ test.describe('Enterprise Features', () => {
         sessionStorage.setItem('sessionToken', token);
       }, sessionToken);
 
-      const keyRes = await page.request.post('http://localhost:8787/api/api-keys', {
+      await page.request.post('http://localhost:8787/api/api-keys', {
         headers: { 'X-Session-Token': sessionToken },
         data: { name: 'Stats Key', rate_limit: 1000 }
       });
@@ -644,7 +644,7 @@ test.describe('Enterprise Features', () => {
       
       await expect(page.locator('th:has-text("Usage (Today)")')).toBeVisible({ timeout: 15000 });
       await expect(page.locator('th:has-text("Rate Limit")')).toBeVisible();
-      await expect(page.locator('text=/\/day/').first()).toBeVisible();
+      await expect(page.getByText('/day').first()).toBeVisible();
     });
   });
 
@@ -657,7 +657,6 @@ test.describe('Enterprise Features', () => {
       });
       
       expect(teamRes.status()).toBe(201);
-      const teamData = await teamRes.json();
       
       const keyRes = await request.post('http://localhost:8787/api/api-keys', {
         headers: { 'X-Session-Token': sessionToken },

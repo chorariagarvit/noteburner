@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getAuthHeaders, getAuthHeadersWithJSON } from '../../utils/session';
 import { useI18n } from '../../contexts/I18nContext';
@@ -21,13 +21,7 @@ export default function TeamDashboard() {
   const [newMemberRole, setNewMemberRole] = useState('member');
   const { t } = useI18n();
 
-  useEffect(() => {
-    if (teamId) {
-      void loadTeamData();
-    }
-  }, [teamId]);
-
-  const loadTeamData = async () => {
+  const loadTeamData = useCallback(async () => {
     try {
       setLoading(true);
       
@@ -64,7 +58,13 @@ export default function TeamDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [teamId]);
+
+  useEffect(() => {
+    if (teamId) {
+      void loadTeamData();
+    }
+  }, [teamId, loadTeamData]);
 
   const handleInviteMember = async (e) => {
     e.preventDefault();

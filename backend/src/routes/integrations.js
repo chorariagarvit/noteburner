@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import crypto from 'node:crypto';
 import { findActiveApiKey } from '../utils/apiKeys.js';
 import { verifySlackSignature } from '../utils/slackSignature.js';
 import { WEBHOOK_EVENTS, MAX_WEBHOOKS_PER_USER, isPublicHttpsUrl, createWebhook, webhookRefusal } from '../utils/webhooks.js';
@@ -183,14 +182,5 @@ router.post('/discord/create', async (c) => {
   }, 501);
 });
 
-
-// Helper function to hash password
-async function hashPassword(password) {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 export default router;

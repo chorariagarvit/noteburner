@@ -9,6 +9,74 @@ const STRENGTH_LEVELS = [
   { label: 'strong', color: 'bg-green-500', textColor: 'text-green-500' }
 ];
 
+const analyzePassword = (pwd) => {
+  let score = 0;
+  const suggestions = [];
+
+  // Length check
+  if (pwd.length >= 8) score++;
+  else suggestions.push('suggest8chars');
+
+  if (pwd.length >= 12) score++;
+  else if (pwd.length >= 8) suggestions.push('suggest12chars');
+
+  // Character variety
+  const varietyChecks = [
+    [/[a-z]/.test(pwd) && /[A-Z]/.test(pwd), 'suggestMixCase'],
+    [/\d/.test(pwd), 'suggestNumbers'],
+    [/[^a-zA-Z0-9]/.test(pwd), 'suggestSpecial']
+  ];
+  for (const [passed, suggestion] of varietyChecks) {
+    if (passed) score++;
+    else suggestions.push(suggestion);
+  }
+
+  // Check for common patterns
+  const commonPatterns = [
+    /^123456/,
+    /password/i,
+    /qwerty/i,
+    /^(.)\1+$/, // Repeated characters
+    /^(012|abc|xyz)/i
+  ];
+
+  const hasCommonPattern = commonPatterns.some(pattern => pattern.test(pwd));
+  if (hasCommonPattern) {
+    score = Math.max(0, score - 2);
+    suggestions.push('suggestPatterns');
+  }
+
+  // Calculate entropy (randomness)
+  const entropy = calculateEntropy(pwd);
+  if (entropy < 30) {
+    suggestions.push('suggestEntropy');
+  }
+
+  // Determine label and color
+  const { label, color, textColor } = STRENGTH_LEVELS[Math.min(Math.max(score, 1), 5) - 1];
+
+  return { score, label, color, textColor, suggestions, entropy };
+};
+
+const calculateEntropy = (pwd) => {
+  // Simplified entropy calculation
+  const charSets = [
+    { regex: /[a-z]/, size: 26 },
+    { regex: /[A-Z]/, size: 26 },
+    { regex: /\d/, size: 10 },
+    { regex: /[^a-zA-Z0-9]/, size: 32 }
+  ];
+
+  let poolSize = 0;
+  charSets.forEach(set => {
+    if (set.regex.test(pwd)) {
+      poolSize += set.size;
+    }
+  });
+
+  return pwd.length * Math.log2(poolSize);
+};
+
 /**
  * Password Strength Meter
  * Analyzes password strength and provides visual feedback
@@ -41,74 +109,6 @@ const PasswordStrengthMeter = ({ password, onChange }) => {
       onChange(analysis.score >= 3); // Minimum acceptable strength
     }
   }, [password, onChange]);
-
-  const analyzePassword = (pwd) => {
-    let score = 0;
-    const suggestions = [];
-
-    // Length check
-    if (pwd.length >= 8) score++;
-    else suggestions.push('suggest8chars');
-
-    if (pwd.length >= 12) score++;
-    else if (pwd.length >= 8) suggestions.push('suggest12chars');
-
-    // Character variety
-    const varietyChecks = [
-      [/[a-z]/.test(pwd) && /[A-Z]/.test(pwd), 'suggestMixCase'],
-      [/\d/.test(pwd), 'suggestNumbers'],
-      [/[^a-zA-Z0-9]/.test(pwd), 'suggestSpecial']
-    ];
-    for (const [passed, suggestion] of varietyChecks) {
-      if (passed) score++;
-      else suggestions.push(suggestion);
-    }
-
-    // Check for common patterns
-    const commonPatterns = [
-      /^123456/,
-      /password/i,
-      /qwerty/i,
-      /^(.)\1+$/, // Repeated characters
-      /^(012|abc|xyz)/i
-    ];
-
-    const hasCommonPattern = commonPatterns.some(pattern => pattern.test(pwd));
-    if (hasCommonPattern) {
-      score = Math.max(0, score - 2);
-      suggestions.push('suggestPatterns');
-    }
-
-    // Calculate entropy (randomness)
-    const entropy = calculateEntropy(pwd);
-    if (entropy < 30) {
-      suggestions.push('suggestEntropy');
-    }
-
-    // Determine label and color
-    const { label, color, textColor } = STRENGTH_LEVELS[Math.min(Math.max(score, 1), 5) - 1];
-
-    return { score, label, color, textColor, suggestions, entropy };
-  };
-
-  const calculateEntropy = (pwd) => {
-    // Simplified entropy calculation
-    const charSets = [
-      { regex: /[a-z]/, size: 26 },
-      { regex: /[A-Z]/, size: 26 },
-      { regex: /\d/, size: 10 },
-      { regex: /[^a-zA-Z0-9]/, size: 32 }
-    ];
-
-    let poolSize = 0;
-    charSets.forEach(set => {
-      if (set.regex.test(pwd)) {
-        poolSize += set.size;
-      }
-    });
-
-    return pwd.length * Math.log2(poolSize);
-  };
 
   if (!password) return null;
 

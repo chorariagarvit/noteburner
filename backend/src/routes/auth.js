@@ -38,6 +38,7 @@ router.post('/signup', rateLimitMiddleware(5, 600), async (c) => {
     const { email, password } = body;
     // Cap length and strip control characters / angle brackets (also HTML-escaped in emails)
     const displayName = typeof body.displayName === 'string'
+      // eslint-disable-next-line no-control-regex -- stripping control characters is the point
       ? body.displayName.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80) || null
       : null;
 

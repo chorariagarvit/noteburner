@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { getAuthHeaders, getAuthHeadersWithJSON } from '../../utils/session';
 import { useI18n } from '../../contexts/I18nContext';
@@ -19,11 +19,7 @@ export default function ComplianceDashboard() {
   useModalA11y(deleteDialogRef, showDeleteConfirm, () => setShowDeleteConfirm(false));
   const { t } = useI18n();
 
-  useEffect(() => {
-    void loadData();
-  }, [teamId]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -46,7 +42,11 @@ export default function ComplianceDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [teamId]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const handleSaveSettings = async () => {
     setSaving(true);

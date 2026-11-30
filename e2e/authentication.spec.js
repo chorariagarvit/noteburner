@@ -17,7 +17,6 @@ const testUser = {
   displayName: 'Test User'
 };
 
-const weakPassword = 'weak';
 const invalidEmail = 'invalid-email';
 
 test.describe('Authentication System', () => {

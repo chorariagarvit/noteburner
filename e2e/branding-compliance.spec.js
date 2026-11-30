@@ -3,7 +3,7 @@
  * and that the stored retention / password settings are actually enforced.
  */
 import { test, expect } from './fixtures.js';
-import { API, IV, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv } from './api-helpers.js';
+import { API, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 import { randomPassword } from './secrets.js';

@@ -83,7 +83,7 @@ export const checkInstallability = () => {
       installBtn.addEventListener('click', async () => {
         if (deferredPrompt) {
           deferredPrompt.prompt();
-          const { outcome } = await deferredPrompt.userChoice;
+          await deferredPrompt.userChoice;
           deferredPrompt = null;
           installBtn.style.display = 'none';
         }
