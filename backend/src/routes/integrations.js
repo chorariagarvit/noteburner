@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import crypto from 'node:crypto';
 import { findActiveApiKey } from '../utils/apiKeys.js';
 import { verifySlackSignature } from '../utils/slackSignature.js';
-import { WEBHOOK_EVENTS, MAX_WEBHOOKS_PER_USER, isPublicHttpsUrl, createWebhook } from '../utils/webhooks.js';
+import { WEBHOOK_EVENTS, MAX_WEBHOOKS_PER_USER, isPublicHttpsUrl, createWebhook, webhookRefusal } from '../utils/webhooks.js';
 
 const router = new Hono();
 
@@ -120,13 +120,15 @@ router.post('/webhooks/subscribe', async (c) => {
     const requested = Array.isArray(events) ? events.filter((e) => WEBHOOK_EVENTS.includes(e)) : [];
     const subscribedEvents = requested.length ? [...new Set(requested)] : ['message.burned'];
 
-    const count = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM webhooks WHERE user_id = ? AND active = 1`)
-      .bind(validKey.user_id).first();
-    if ((count?.n || 0) >= MAX_WEBHOOKS_PER_USER) {
-      return c.json({ error: `At most ${MAX_WEBHOOKS_PER_USER} webhooks per account` }, 400);
+    // One atomic insert enforces both the per-account cap and "one subscription per URL"
+    const created = await createWebhook(c.env, { userId: validKey.user_id, url: webhook_url, events: subscribedEvents });
+    if (!created) {
+      if ((await webhookRefusal(c.env, { userId: validKey.user_id, url: webhook_url })) === 'duplicate') {
+        return c.json({ error: 'This URL is already subscribed. Delete the existing webhook first.', code: 'WEBHOOK_EXISTS' }, 409);
+      }
+      return c.json({ error: `At most ${MAX_WEBHOOKS_PER_USER} webhooks per account`, code: 'WEBHOOK_LIMIT' }, 400);
     }
-
-    const { id, secret } = await createWebhook(c.env, { userId: validKey.user_id, url: webhook_url, events: subscribedEvents });
+    const { id, secret } = created;
 
     return c.json({
       success: true,
@@ -149,7 +151,11 @@ router.get('/webhooks', async (c) => {
      FROM webhooks WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`
   ).bind(owner.user_id).all();
   return c.json({
-    webhooks: (results || []).map((w) => ({ ...w, events: JSON.parse(w.events), active: w.active === 1 }))
+    webhooks: (results || []).map((w) => {
+      let events = [];
+      try { events = JSON.parse(w.events); } catch { /* a malformed row lists no events instead of failing the whole list */ }
+      return { ...w, events, active: w.active === 1 };
+    })
   });
 });
 

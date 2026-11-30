@@ -117,8 +117,11 @@ router.get('/messages', async (c) => {
   }
   const { total } = await c.env.DB.prepare(countQuery).bind(...countParams).first();
 
+  // message_id is what webhook events carry (the SHA-256 of the token): lets you match an event to a message
+  const rows = await Promise.all((messages.results || []).map(async (m) => ({ ...m, message_id: await sha256hex(m.token) })));
+
   return c.json({
-    messages: messages.results || [],
+    messages: rows,
     pagination: {
       total,
       limit,
@@ -268,6 +271,7 @@ router.post('/messages', async (c) => {
   return c.json({
     success: true,
     token: token,
+    message_id: await sha256hex(token),
     creator_token: creatorToken,
     url: messageUrl,
     expires_at: new Date(expiresAt).toISOString()
@@ -293,7 +297,7 @@ router.get('/messages/:id', async (c) => {
     return c.json({ error: 'Message not found', code: 'NOT_FOUND' }, 404);
   }
 
-  return c.json({ message });
+  return c.json({ message: { ...message, message_id: await sha256hex(message.token) } });
 });
 
 /**
@@ -304,17 +308,14 @@ router.delete('/messages/:id', async (c) => {
   const userId = c.get('userId');
   const messageId = c.req.param('id');
 
+  // One atomic statement: two concurrent deletes cannot both succeed (and both send a burned event)
   const message = await c.env.DB.prepare(`
-    SELECT token, team_id FROM messages WHERE token = ? AND user_id = ?
+    DELETE FROM messages WHERE token = ? AND user_id = ? RETURNING token, team_id
   `).bind(messageId, userId).first();
 
   if (!message) {
     return c.json({ error: 'Message not found', code: 'NOT_FOUND' }, 404);
   }
-
-  await c.env.DB.prepare(`
-    DELETE FROM messages WHERE token = ?
-  `).bind(messageId).run();
 
   // Log the burn
   await c.env.DB.prepare(`

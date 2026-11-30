@@ -115,6 +115,17 @@ export default function APIDocumentationPage() {
             {t('apiDocs.subtitle')}
           </p>
 
+          <p className="mb-6 text-gray-700 dark:text-gray-300">
+            <a
+              href="/openapi.json"
+              download="noteburner-openapi.json"
+              className="font-semibold text-blue-700 dark:text-blue-400 underline hover:no-underline"
+            >
+              {t('apiDocs.openapiLink')}
+            </a>
+            <span className="block text-sm text-gray-600 dark:text-gray-400 mt-1">{t('apiDocs.openapiHelp')}</span>
+          </p>
+
           {/* Quick Stats */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             <div className="bg-white dark:bg-gray-800 rounded-lg p-4 border border-gray-200 dark:border-gray-700">

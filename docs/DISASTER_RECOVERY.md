@@ -10,7 +10,7 @@ What is stored where, how it is backed up, and the exact steps to recover. Writt
 | **R2** `noteburner-media` | Encrypted attachments, deleted after download or expiry | Unread attachments are gone | None needed beyond expiry: the data is short-lived by design |
 | **KV** `CACHE` | Cached counters | Nothing important | Rebuilds itself |
 | **Durable Object** `RATE_LIMITER` | Rate-limit counters | Counters reset | Rebuilds itself |
-| **Worker secrets** | `APP_TOKEN_SECRET`, `TOTP_ENCRYPTION_KEY`, `STRIPE_WEBHOOK_SECRET`, ... | Losing `TOTP_ENCRYPTION_KEY` locks every user with 2FA out | Keep a copy in your password manager (not in the repo) |
+| **Worker secrets** | `APP_TOKEN_SECRET`, `TOTP_ENCRYPTION_KEY`, `STRIPE_WEBHOOK_SECRET`, ... | Losing `TOTP_ENCRYPTION_KEY` locks every user with 2FA out and breaks every webhook signing secret created after it was set | Keep a copy in your password manager (not in the repo) |
 
 Messages are encrypted in the browser, so a database backup never contains readable message text.
 

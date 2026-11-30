@@ -58,10 +58,10 @@ async function enforceAuthTag(c, message) {
     return c.json({ error: 'Message not found or already accessed' }, 404);
   }
   if (!unlimited && row.password_attempts === max) {
-    await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, message.token, message);
+    const burned = await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, message.token, message);
     await incrementStat(c.env.DB, 'messages_burned');
     await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
-    await emitWebhookEvent(c, message.user_id, 'message.burned', { message_id: message.token, reason: 'password_attempts' });
+    if (burned) await emitWebhookEvent(c, message.user_id, 'message.burned', { message_id: message.token, reason: 'password_attempts' });
     return c.json({ error: 'Too many incorrect attempts. The message has been destroyed.', code: 'BURNED_ATTEMPTS' }, 410);
   }
   const suspicious = await recordFailure(c, message, 'password');
@@ -420,7 +420,9 @@ app.get('/:identifier', async (c) => {
        RETURNING token, view_count, max_views`
     ).bind(result.token).first();
     if (!claimed) {
-      await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result);
+      if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
+        await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'views_exhausted' });
+      }
       return c.json({ error: 'This message has already been viewed and is destroyed.', code: 'ALREADY_VIEWED' }, 410);
     }
 
@@ -486,7 +488,9 @@ app.post('/:identifier/verify-totp', async (c) => {
        WHERE token = ? AND accessed = 0 RETURNING totp_attempts`
     ).bind(result.token).first();
     if (counted && counted.totp_attempts > 10) {
-      await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result);
+      if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
+        await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'totp_attempts' });
+      }
       return c.json({ error: 'Too many 2FA attempts. The message has been destroyed.', code: 'BURNED_2FA' }, 410);
     }
 

@@ -8,12 +8,15 @@
  *   the response). A failure is retried by the hourly job, up to MAX_ATTEMPTS attempts in total.
  * - Requests are signed: `X-NoteBurner-Signature: sha256=<hex>`, an HMAC-SHA256 of
  *   `<timestamp>.<body>` with the webhook's secret; `X-NoteBurner-Timestamp` lets receivers reject replays.
- * - The payload never contains message content, only the identifier and counters.
+ * - The payload never contains message content, only counters and `message_id`, which is the SHA-256 (hex) of
+ *   the message token. The token itself is a bearer secret (anyone holding it can burn a message that has no
+ *   password), so it is never sent to webhook endpoints; the owner can hash the token they got at creation.
  * - A webhook that fails MAX_CONSECUTIVE_FAILURES deliveries in a row is switched off.
  * - Emitting never throws: a webhook problem must not break creating, viewing or burning a message.
  */
 import { nanoid } from 'nanoid';
 import { sealSecret, openSecret } from './secretBox.js';
+import { sha256hex } from './password.js';
 
 export const WEBHOOK_EVENTS = ['message.created', 'message.viewed', 'message.burned'];
 export const MAX_ATTEMPTS = 5;
@@ -21,6 +24,10 @@ export const MAX_CONSECUTIVE_FAILURES = 20;
 export const MAX_WEBHOOKS_PER_USER = 10;
 const REQUEST_TIMEOUT_MS = 5000;
 const RETRY_BATCH = 50;
+const RETRY_PER_WEBHOOK = 5;        // one dead endpoint must not use up a whole retry run
+const MAX_PENDING_PER_WEBHOOK = 100; // a backlog this long means the endpoint is not coming back soon
+const MAX_EVENTS_PER_MINUTE = 60;    // per webhook; more are dropped (a view-heavy message must not flood an endpoint)
+const FIRST_ATTEMPT_GRACE_MS = 120_000; // the hourly job leaves a new delivery alone while its first attempt runs
 const RETENTION_DAYS = 7;
 // Wait before attempt 2, 3, 4 and 5 (the retry job runs hourly, so the real wait is "at least this long")
 const BACKOFF_MS = [5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000];
@@ -28,15 +35,24 @@ const BACKOFF_MS = [5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000];
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Only public HTTPS endpoints: no http, localhost, private ranges or IP-literal IPv6. */
+/** Is this dotted IPv4 address in a private, loopback, link-local, shared, benchmarking, multicast or reserved range? */
+function isReservedIPv4(host) {
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+}
+
+/** Only public HTTPS endpoints: no http, localhost, internal names, private or reserved IPv4, or IPv6 literals. */
 export function isPublicHttpsUrl(value) {
   let url;
   try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password) return false;
-  const host = url.hostname.toLowerCase();
-  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false;
-  if (host.startsWith('[')) return false;
-  return !/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host);
+  const host = url.hostname.toLowerCase().replace(/\.$/, ''); // "localhost." is localhost too
+  if (!host || host.startsWith('[')) return false;
+  if (host === 'localhost' || ['.localhost', '.local', '.internal'].some((suffix) => host.endsWith(suffix))) return false;
+  return !isReservedIPv4(host);
 }
 
 export function newWebhookSecret() {
@@ -54,13 +70,27 @@ export function retryDelayMs(attempts) {
   return attempts >= MAX_ATTEMPTS ? null : BACKOFF_MS[attempts - 1] ?? BACKOFF_MS.at(-1);
 }
 
+/**
+ * Create a webhook, enforcing "one active subscription per URL" and the per-account cap in ONE statement, so
+ * two simultaneous requests cannot both pass a check-then-insert. Returns { id, secret }, or null when refused
+ * (use `webhookRefusal` to tell the caller why).
+ */
 export async function createWebhook(env, { userId, url, events }) {
   const id = nanoid(16);
   const secret = newWebhookSecret();
-  await env.DB.prepare(
-    `INSERT INTO webhooks (id, user_id, url, events, active, secret) VALUES (?, ?, ?, ?, 1, ?)`
-  ).bind(id, userId, url, JSON.stringify(events), await sealSecret(env, secret, id)).run();
-  return { id, secret };
+  const result = await env.DB.prepare(
+    `INSERT INTO webhooks (id, user_id, url, events, active, secret)
+     SELECT ?1, ?2, ?3, ?4, 1, ?5
+     WHERE (SELECT COUNT(*) FROM webhooks WHERE user_id = ?2 AND active = 1) < ?6
+       AND NOT EXISTS (SELECT 1 FROM webhooks WHERE user_id = ?2 AND url = ?3 AND active = 1)`
+  ).bind(id, userId, url, JSON.stringify(events), await sealSecret(env, secret, id), MAX_WEBHOOKS_PER_USER).run();
+  return (result?.meta?.changes ?? 0) > 0 ? { id, secret } : null;
+}
+
+/** Why was `createWebhook` refused? 'duplicate' (URL already subscribed) or 'limit' (too many webhooks). */
+export async function webhookRefusal(env, { userId, url }) {
+  const duplicate = await env.DB.prepare(`SELECT id FROM webhooks WHERE user_id = ? AND url = ? AND active = 1`).bind(userId, url).first();
+  return duplicate ? 'duplicate' : 'limit';
 }
 
 /** One attempt. Returns { ok, status, error }. Never follows redirects (an endpoint must not bounce us elsewhere). */
@@ -81,6 +111,7 @@ export async function sendWebhook({ url, secret, event, deliveryId, body, now = 
       },
       body
     });
+    try { await res.body?.cancel(); } catch { /* nothing to release */ }
     return { ok: res.status >= 200 && res.status < 300, status: res.status, error: null };
   } catch (err) {
     return { ok: false, status: null, error: err?.name === 'TimeoutError' ? 'timeout' : 'network error' };
@@ -92,10 +123,10 @@ export async function attemptDelivery(env, row, { fetchImpl, now = Date.now() } 
   const attempts = row.attempts + 1;
   let outcome;
   try {
-    outcome = await sendWebhook({
-      url: row.url, event: row.event, deliveryId: row.id, body: row.payload, now, fetchImpl,
-      secret: await openSecret(env, row.secret, row.webhook_id)
-    });
+    // A webhook without a secret (created before delivery existed) must never be signed with a made-up key
+    const secret = row.secret ? await openSecret(env, row.secret, row.webhook_id) : null;
+    if (!secret) throw new Error('no secret');
+    outcome = await sendWebhook({ url: row.url, event: row.event, deliveryId: row.id, body: row.payload, now, fetchImpl, secret });
   } catch {
     outcome = { ok: false, status: null, error: 'secret unavailable' };
   }
@@ -103,7 +134,7 @@ export async function attemptDelivery(env, row, { fetchImpl, now = Date.now() } 
   if (outcome.ok) {
     await env.DB.batch([
       env.DB.prepare(
-        `UPDATE webhook_deliveries SET status = 'delivered', attempts = ?, last_status = ?, last_error = NULL, delivered_at = ? WHERE id = ?`
+        `UPDATE webhook_deliveries SET status = 'delivered', attempts = ?, last_status = ?, last_error = NULL, delivered_at = ? WHERE id = ? AND status = 'pending'`
       ).bind(attempts, outcome.status, now, row.id),
       env.DB.prepare(`UPDATE webhooks SET failure_count = 0, last_triggered_at = datetime('now') WHERE id = ?`).bind(row.webhook_id)
     ]);
@@ -114,7 +145,7 @@ export async function attemptDelivery(env, row, { fetchImpl, now = Date.now() } 
   const status = delay === null ? 'failed' : 'pending';
   await env.DB.batch([
     env.DB.prepare(
-      `UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, last_status = ?, last_error = ? WHERE id = ?`
+      `UPDATE webhook_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, last_status = ?, last_error = ? WHERE id = ? AND status = 'pending'`
     ).bind(status, attempts, now + (delay ?? 0), outcome.status, outcome.error, row.id),
     // Count a failure once per delivery that gave up, so a slow endpoint is not switched off by one event's retries
     ...(status === 'failed'
@@ -142,23 +173,29 @@ export async function emitWebhookEvent(c, userId, event, data) {
   if (!userId) return;
   try {
     const env = c.env;
+    const now = Date.now();
+    // The token is a bearer secret: receivers get its hash (see the header comment)
+    const safeData = data?.message_id ? { ...data, message_id: await sha256hex(data.message_id) } : data;
     const { results } = await env.DB.prepare(
-      `SELECT id, events FROM webhooks WHERE user_id = ? AND active = 1`
-    ).bind(userId).all();
+      `SELECT w.id, w.events,
+         (SELECT COUNT(*) FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.status = 'pending') AS pending,
+         (SELECT COUNT(*) FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.created_at > ?) AS recent
+       FROM webhooks w WHERE w.user_id = ? AND w.active = 1 AND w.secret IS NOT NULL`
+    ).bind(now - 60_000, userId).all();
     const targets = (results || []).filter((w) => {
+      if (w.pending >= MAX_PENDING_PER_WEBHOOK || w.recent >= MAX_EVENTS_PER_MINUTE) return false;
       try { return JSON.parse(w.events).includes(event); } catch { return false; }
     });
     if (!targets.length) return;
 
-    const now = Date.now();
     const queued = targets.map((w) => {
       const id = nanoid(21);
-      const payload = JSON.stringify({ id, event, created_at: new Date(now).toISOString(), data });
+      const payload = JSON.stringify({ id, event, created_at: new Date(now).toISOString(), data: safeData });
       return { id, webhookId: w.id, payload };
     });
     await env.DB.batch(queued.map((q) => env.DB.prepare(
       `INSERT INTO webhook_deliveries (id, webhook_id, event, payload, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`
-    ).bind(q.id, q.webhookId, event, q.payload, now, now)));
+    ).bind(q.id, q.webhookId, event, q.payload, now + FIRST_ATTEMPT_GRACE_MS, now)));
 
     const work = (async () => {
       for (const q of queued) {
@@ -172,23 +209,30 @@ export async function emitWebhookEvent(c, userId, event, data) {
   }
 }
 
-/** Hourly job: retry due deliveries, then drop old finished ones. Returns how many were attempted. */
+/** Hourly job: retry due deliveries, then end and drop old ones. Returns how many were attempted. */
 export async function retryDueDeliveries(env, { limit = RETRY_BATCH, fetchImpl } = {}) {
   const now = Date.now();
+  // At most RETRY_PER_WEBHOOK per webhook, oldest first, so one dead endpoint cannot starve the others
   const { results } = await env.DB.prepare(
-    `SELECT d.id, d.webhook_id, d.event, d.payload, d.attempts, w.url, w.secret
-     FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-     WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.active = 1
-     ORDER BY d.next_attempt_at LIMIT ?`
-  ).bind(now, limit).all();
-  for (const row of results || []) await attemptDelivery(env, row, { fetchImpl, now });
+    `SELECT id, webhook_id, event, payload, attempts, url, secret FROM (
+       SELECT d.id, d.webhook_id, d.event, d.payload, d.attempts, d.next_attempt_at, w.url, w.secret,
+              ROW_NUMBER() OVER (PARTITION BY d.webhook_id ORDER BY d.next_attempt_at) AS rn
+       FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+       WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.active = 1
+     ) WHERE rn <= ? ORDER BY next_attempt_at LIMIT ?`
+  ).bind(now, RETRY_PER_WEBHOOK, limit).all();
+  for (const row of results || []) await attemptDelivery(env, row, { fetchImpl }); // each attempt signs with its own clock
 
   // Deliveries of a webhook that was switched off or deleted will never be sent
   await env.DB.prepare(
     `UPDATE webhook_deliveries SET status = 'failed', last_error = 'webhook inactive'
      WHERE status = 'pending' AND webhook_id NOT IN (SELECT id FROM webhooks WHERE active = 1)`
   ).run();
-  await env.DB.prepare(`DELETE FROM webhook_deliveries WHERE created_at < ?`)
-    .bind(now - RETENTION_DAYS * 86_400_000).run();
+  // A delivery still pending after the retention period is given up on (counted as failed), then old rows are dropped
+  const cutoff = now - RETENTION_DAYS * 86_400_000;
+  await env.DB.prepare(
+    `UPDATE webhook_deliveries SET status = 'failed', last_error = 'expired' WHERE status = 'pending' AND created_at < ?`
+  ).bind(cutoff).run();
+  await env.DB.prepare(`DELETE FROM webhook_deliveries WHERE created_at < ?`).bind(cutoff).run();
   return (results || []).length;
 }

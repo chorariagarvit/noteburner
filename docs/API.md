@@ -1,5 +1,7 @@
 # NoteBurner API
 
+**OpenAPI 3.1:** [`https://noteburner.work/openapi.json`](https://noteburner.work/openapi.json) describes **every endpoint** of the API (messages, files, accounts, teams, branding, compliance, premium, the programmatic `/api/v1` API and the webhooks); import it in Postman, Insomnia, Bruno or Swagger Editor, or feed it to a code generator.
+
 Base URL: `https://noteburner.work/api` (the Worker is served under `/api/*` on the site's domain). Request and response bodies are JSON.
 
 NoteBurner is zero-knowledge: **clients encrypt before sending**. The server stores ciphertext and never sees a plaintext message or a password. The reference implementations of the crypto are `frontend/src/utils/crypto.js` (web app) and `extension/crypto.js` (identical, with a parity test): AES-256-GCM with a key from PBKDF2-SHA256 (300,000 iterations), plus a separate password-derived **auth tag** (`deriveAuthTag`) that proves knowledge of the password to the server without revealing it. `iv` and `salt` are 16 random bytes, base64.
@@ -79,11 +81,11 @@ Typical errors: `401 AUTH_TAG_REQUIRED` / `BAD_AUTH_TAG`, `403 TOTP_REQUIRED`, `
 201 { "success": true, "token": "...", "creator_token": "...", "url": "https://noteburner.work/m/<token>", "expires_at": "2026-12-01T12:00:00.000Z" }
 ```
 
-The list and read calls never return `creator_token`; a message can only be read through the one-time link. Errors carry a `code`: `INVALID_IV_OR_SALT`, `MESSAGE_TOO_LARGE` (413), `INVALID_EXPIRY`, `INVALID_SLUG`, `SLUG_TAKEN`, `TEAM_ACCESS_DENIED`.
+Create, list and read responses include `message_id` (the SHA-256 of the token): it is the id webhook events carry, so you can match an event to a message without storing tokens in your event handler. The list and read calls never return `creator_token`; a message can only be read through the one-time link. Errors carry a `code`: `INVALID_IV_OR_SALT`, `MESSAGE_TOO_LARGE` (413), `INVALID_EXPIRY`, `INVALID_SLUG`, `SLUG_TAKEN`, `TEAM_ACCESS_DENIED`.
 
 ## Webhooks
 
-Webhooks tell your server when a message you created through the API is created, viewed or burned. Authenticate with an API key (`X-API-Key` header).
+Step-by-step setup, with receivers in Node.js and Python, is in [WEBHOOKS.md](./WEBHOOKS.md). Webhooks tell your server when a message you created through the API is created, viewed or burned. Authenticate with an API key (`X-API-Key` header).
 
 | Call | What it does |
 |---|---|
@@ -91,13 +93,13 @@ Webhooks tell your server when a message you created through the API is created,
 | `GET /api/integrations/webhooks` | Lists your webhooks (never the secret), with `active` and `failure_count`. |
 | `DELETE /api/integrations/webhooks/:id` | Removes one. |
 
-**Events** are sent for messages created through the API (`POST /api/v1/messages`), never for messages created on the website. They carry the message identifier and counters, never its content:
+**Events** are sent for messages created through the API (`POST /api/v1/messages`), never for messages created on the website. They carry the message identifier and counters, never its content. **`message_id` is the SHA-256 (hex) of the message token, not the token itself**: the token is a bearer secret (anyone holding it can burn a message that has no password), so it is never sent to your endpoint. To match an event to a message, use the `message_id` that `POST /api/v1/messages` and the list and get calls return, or hash the token you got at creation: `crypto.createHash('sha256').update(token).digest('hex')` (Node), `hashlib.sha256(token.encode()).hexdigest()` (Python).
 
 | Event | When | `data` |
 |---|---|---|
 | `message.created` | The message was created | `message_id`, `expires_at`, `created_via` |
 | `message.viewed` | The ciphertext was released to a reader | `message_id`, `view_count`, `views_remaining` (`null` = unlimited) |
-| `message.burned` | The message was destroyed by a delete, by the API or by too many wrong passwords | `message_id`, `reason` (`deleted`, `api`, `password_attempts`) |
+| `message.burned` | The message was destroyed by a delete, by the API, by too many wrong passwords or by an auto-burn protection | `message_id`, `reason` (`deleted`, `api`, `password_attempts`, `totp_attempts`, `views_exhausted`, `suspicious`) |
 
 Expiry is not an event. Every delivery is a `POST` with this JSON body: `{ "id": "...", "event": "message.burned", "created_at": "2026-12-01T10:00:00.000Z", "data": { ... } }`.
 
@@ -108,10 +110,11 @@ Expiry is not an event. Every delivery is a `POST` with this JSON body: `{ "id":
 ```js
 import crypto from 'node:crypto';
 const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
-const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatureHeader));
+const a = Buffer.from(expected), b = Buffer.from(signatureHeader);
+const ok = a.length === b.length && crypto.timingSafeEqual(a, b); // timingSafeEqual throws on different lengths
 ```
 
-**Answer with a 2xx within 5 seconds.** Redirects are not followed and count as failures. A failed delivery is retried by the hourly job, 5 attempts in total (so a retry can arrive up to an hour after it is due). A webhook whose deliveries fail 20 times in a row is switched off (`active: false`); delete it and subscribe again after fixing the endpoint. Delivery records are kept for 7 days.
+**Answer with a 2xx within 5 seconds.** Redirects are not followed and count as failures. A failed delivery is retried by the hourly job, 5 attempts in total (so a retry can arrive up to an hour after it is due). Limits: one URL can be subscribed once per account (`409 WEBHOOK_EXISTS`), at most 10 webhooks per account (`400 WEBHOOK_LIMIT`); each webhook receives at most 60 events a minute and keeps at most 100 undelivered ones (events beyond that are dropped, not queued). A webhook whose deliveries fail 20 times in a row is switched off (`active: false`); delete it and subscribe again after fixing the endpoint. Delivery records are kept for 7 days.
 
 ## Audit log: `GET /api/audit/:token`
 

@@ -32,12 +32,12 @@ test('System follows the OS; Light and Dark override it (shipped CSS)', async ({
   await page.emulateMedia({ colorScheme: 'light' });
   expect(await brightness(page)).toBeGreaterThan(0.85);
 
-  const toggle = page.locator('button[data-scheme]');
-  await toggle.click(); // Light
+  await page.goto('/settings');
+  await page.getByRole('radio', { name: 'Light' }).check();
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
   expect(await brightness(page)).toBeGreaterThan(0.85); // OS is dark, the page stays light
-  await toggle.click(); // Dark
+  await page.getByRole('radio', { name: 'Dark' }).check();
   await page.emulateMedia({ colorScheme: 'light' });
   expect(await brightness(page)).toBeLessThan(0.25); // OS is light, the page stays dark
 });
