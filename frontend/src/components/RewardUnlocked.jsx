@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Gift, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -13,27 +13,34 @@ export default function RewardUnlocked({ reward, onClose }) {
     return () => clearTimeout(timer);
   }, []);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setVisible(false);
     setTimeout(onClose, 300);
-  };
+  }, [onClose]);
+
+  useEffect(() => {
+    const onKeyDown = (e) => { if (e.key === 'Escape') handleClose(); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [handleClose]);
 
   return (
-    <div 
-      className={`fixed inset-0 flex items-center justify-center z-50 p-4 bg-black bg-opacity-50 transition-opacity duration-300 ${
+    <div
+      className={`fixed inset-0 flex items-center justify-center z-50 p-4 transition-opacity duration-300 ${
         visible ? 'opacity-100' : 'opacity-0'
       }`}
-      role="presentation"
-      onClick={handleClose}
-      onKeyDown={(e) => { if (e.key === 'Escape') handleClose(); }}
     >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="absolute inset-0 bg-black bg-opacity-50 cursor-default"
+        onClick={handleClose}
+      />
       <div
-        className={`bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-md w-full p-8 transform transition-all duration-300 ${
+        className={`relative bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-md w-full p-8 transform transition-all duration-300 ${
           visible ? 'scale-100' : 'scale-95'
         }`}
-        role="presentation"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
       >
         {/* Close button */}
         <button

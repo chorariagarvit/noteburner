@@ -22,7 +22,7 @@ test.describe('UI/UX Polish', () => {
       await expect(page.getByRole('heading', { name: 'Getting Started' }).first()).toBeVisible();
       
       // Check progress bar
-      const progressBar = page.locator('[role="progressbar"]').first();
+      const progressBar = page.getByRole('progressbar').first();
       await expect(progressBar).toBeVisible();
       
       // Close modal for cleanup
@@ -121,7 +121,7 @@ test.describe('UI/UX Polish', () => {
       }
       
       // Modal should close (check dialog is gone)
-      await expect(page.locator('[role="dialog"]')).not.toBeVisible({ timeout: 2000 });
+      await expect(page.getByRole('dialog')).not.toBeVisible({ timeout: 2000 });
     });
 
     test('should not show onboarding for returning users', async ({ page }) => {

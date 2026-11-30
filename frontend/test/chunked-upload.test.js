@@ -12,6 +12,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'chunked-'));
 const copy = path.join(tmp, 'chunkedUpload.mjs');
 // its small helper is copied next to it (Vite resolves './logSafe' without an extension, Node does not)
 fs.copyFileSync(path.resolve(path.dirname(src), 'logSafe.js'), path.join(tmp, 'logSafe.mjs'));
+fs.copyFileSync(path.resolve(path.dirname(src), 'sequence.js'), path.join(tmp, 'sequence.js'));
 fs.writeFileSync(copy, fs.readFileSync(src, 'utf8')
   .replace("import { API_BASE } from './apiBase';", "const API_BASE = '';")
   .replace("from './logSafe'", "from './logSafe.mjs'"));

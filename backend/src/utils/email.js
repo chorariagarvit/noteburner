@@ -4,6 +4,7 @@
  */
 
 import { emailTemplates } from './emailTemplates.js';
+import { stripTags } from './strings.js';
 
 /**
  * Send email using Cloudflare Email Workers
@@ -37,7 +38,7 @@ export async function sendEmail(env, { to, subject, html, text }) {
       text: text || stripHtml(html),
       headers: {
         'Reply-To': fromEmail,
-        'X-Entity-Ref-ID': `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        'X-Entity-Ref-ID': `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
         'X-Mailer': 'NoteBurner Email Service',
         'List-Unsubscribe': `<mailto:unsubscribe@noteburner.work?subject=unsubscribe>`,
         'Precedence': 'bulk'
@@ -173,8 +174,7 @@ export async function sendTeamInvitationEmail(env, email, teamName, inviterName,
  * @returns {string} - Plain text
  */
 function stripHtml(html) {
-  return html
-    .replace(/<[^>]*>/g, '')
+  return stripTags(html)
     .replaceAll('&nbsp;', ' ')
     .replaceAll('&amp;', '&')
     .replaceAll('&lt;', '<')

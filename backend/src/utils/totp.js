@@ -4,6 +4,7 @@
  */
 
 import crypto from 'node:crypto';
+import { trimEnd } from './strings.js';
 
 function safeEqual(a, b) {
   const bufA = Buffer.from(String(a));
@@ -36,7 +37,7 @@ export function generateTOTPSecret(length = 32) {
  * @returns {Buffer} Decoded buffer
  */
 function base32Decode(base32) {
-  const cleanedBase32 = base32.toUpperCase().replace(/=+$/, '');
+  const cleanedBase32 = trimEnd(base32.toUpperCase(), '=');
   let bits = '';
   
   for (const char of cleanedBase32) {

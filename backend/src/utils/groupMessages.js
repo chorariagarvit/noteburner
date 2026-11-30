@@ -1,4 +1,5 @@
 import { nanoid } from 'nanoid';
+import { eachInOrder } from './sequence.js';
 
 /**
  * Create a group message with multiple recipient links
@@ -43,9 +44,9 @@ export async function createGroupMessage(db, messageData, groupOptions) {
   // Generate unique tokens for each recipient
   const recipientLinks = [];
   
-  for (let i = 0; i < recipientCount; i++) {
+  await eachInOrder(Array.from({ length: recipientCount }, (_, i) => i), async (i) => {
     const token = nanoid(32);
-    
+
     // Create individual message with group_id reference
     await db.prepare(
       `INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, group_id)
@@ -56,7 +57,7 @@ export async function createGroupMessage(db, messageData, groupOptions) {
       recipientIndex: i + 1,
       token
     });
-  }
+  });
 
   return {
     groupId,
@@ -139,11 +140,9 @@ export async function cleanupExpiredGroups(db) {
   }
 
   // Delete messages for each expired group
-  for (const group of expiredGroups.results) {
-    await db.prepare(
-      'DELETE FROM messages WHERE group_id = ?'
-    ).bind(group.group_id).run();
-  }
+  await eachInOrder(expiredGroups.results, (group) => db.prepare(
+    'DELETE FROM messages WHERE group_id = ?'
+  ).bind(group.group_id).run());
 
   // Delete expired group metadata
   const result = await db.prepare(

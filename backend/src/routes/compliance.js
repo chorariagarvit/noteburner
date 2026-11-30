@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
+import { eachInOrder, chunksOf } from '../utils/sequence.js';
 
 const router = new Hono();
 
@@ -70,6 +71,25 @@ router.get('/:teamId/settings', requireAuth, async (c) => {
   });
 });
 
+// Whole-number settings: [field, minimum, maximum, message when outside the range]
+const NUMBER_SETTINGS = [
+  ['data_retention_days', 1, 3650, 'Retention days must be a whole number between 1 and 3650'],
+  ['audit_log_retention', 1, MAX_AUDIT_RETENTION_DAYS, `Audit log retention must be a whole number between 1 and ${MAX_AUDIT_RETENTION_DAYS} days`],
+  ['min_password_strength', 0, 4, 'Password strength must be a whole number between 0 and 4'],
+];
+
+/** Returns a message for the first bad value (numbers must be whole and in range, flags real booleans), or null. */
+function settingsProblem(body) {
+  for (const [name, min, max, message] of NUMBER_SETTINGS) {
+    const value = body[name];
+    if (value !== undefined && (!isInteger(value) || value < min || value > max)) return message;
+  }
+  for (const name of ['gdpr_enabled', 'auto_delete_enabled', 'require_password']) {
+    if (body[name] !== undefined && typeof body[name] !== 'boolean') return `${name} must be true or false`;
+  }
+  return null;
+}
+
 /**
  * PUT /api/compliance/:teamId/settings
  * Update compliance settings
@@ -96,21 +116,8 @@ router.put('/:teamId/settings', requireAuth, async (c) => {
     require_password,
     min_password_strength
   } = body;
-
-  // Validate values: whole numbers in range, real booleans
-  const invalid = (message) => c.json({ error: message, code: 'INVALID_VALUE' }, 400);
-  if (data_retention_days !== undefined && (!isInteger(data_retention_days) || data_retention_days < 1 || data_retention_days > 3650)) {
-    return invalid('Retention days must be a whole number between 1 and 3650');
-  }
-  if (audit_log_retention !== undefined && (!isInteger(audit_log_retention) || audit_log_retention < 1 || audit_log_retention > MAX_AUDIT_RETENTION_DAYS)) {
-    return invalid(`Audit log retention must be a whole number between 1 and ${MAX_AUDIT_RETENTION_DAYS} days`);
-  }
-  if (min_password_strength !== undefined && (!isInteger(min_password_strength) || min_password_strength < 0 || min_password_strength > 4)) {
-    return invalid('Password strength must be a whole number between 0 and 4');
-  }
-  for (const [name, value] of Object.entries({ gdpr_enabled, auto_delete_enabled, require_password })) {
-    if (value !== undefined && typeof value !== 'boolean') return invalid(`${name} must be true or false`);
-  }
+  const problem = settingsProblem(body);
+  if (problem) return c.json({ error: problem, code: 'INVALID_VALUE' }, 400);
 
   const updates = [];
   const params = [];
@@ -289,7 +296,7 @@ router.post('/:teamId/gdpr/delete-all', requireAuth, async (c) => {
     SELECT owner_id FROM teams WHERE id = ?
   `).bind(teamId).first();
 
-  if (!team || team.owner_id !== userId) {
+  if (team?.owner_id !== userId) {
     return c.json({ error: 'Team owner access required', code: 'ACCESS_DENIED' }, 403);
   }
 
@@ -311,12 +318,11 @@ router.post('/:teamId/gdpr/delete-all', requireAuth, async (c) => {
   const tokens = rows.map(r => r.token);
   const mediaIds = rows.flatMap(r => (r.media_files ? JSON.parse(r.media_files) : []));
   await Promise.allSettled(mediaIds.map(id => c.env.MEDIA_BUCKET.delete(id)));
-  for (let i = 0; i < tokens.length; i += 90) {
-    const chunk = tokens.slice(i, i + 90);
+  await eachInOrder(chunksOf(tokens, 90), async (chunk) => {
     const ph = chunk.map(() => '?').join(', ');
     await c.env.DB.prepare(`DELETE FROM audit_logs WHERE message_id IN (${ph})`).bind(...chunk).run();
     await c.env.DB.prepare(`DELETE FROM messages WHERE token IN (${ph})`).bind(...chunk).run();
-  }
+  });
   await c.env.DB.prepare(`DELETE FROM audit_logs WHERE team_id = ?`).bind(teamId).run();
   await c.env.DB.prepare(`DELETE FROM teams WHERE id = ?`).bind(teamId).run();
 

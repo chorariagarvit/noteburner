@@ -71,66 +71,57 @@ self.addEventListener('fetch', (event) => {
 
   // Network first strategy for HTML
   if ((request.headers.get('accept') || '').includes('text/html')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Never persist capability URLs (/m/<token>), reset/verify links, or error pages on the device
-          const path = new URL(request.url).pathname;
-          const sensitive = path.startsWith('/m/') || path.startsWith('/reset-password') || path.startsWith('/verify-email');
-          if (!sensitive && response.ok && (request.url.startsWith('http://') || request.url.startsWith('https://'))) {
-            const responseClone = response.clone();
-            caches.open(DYNAMIC_CACHE)
-              .then((cache) => cache.put(request, responseClone))
-              .catch(() => { /* caching is best effort */ });
-          }
-          return response;
-        })
-        .catch(() => {
-          // Fall back to cache
-          return caches.match(request)
-            .then((cachedResponse) => {
-              if (cachedResponse) {
-                return cachedResponse;
-              }
-              // Return offline page if no cache
-              return caches.match('/offline.html');
-            });
-        })
-    );
+    event.respondWith(networkFirst(request));
     return;
   }
 
   // Cache first strategy for static assets
-  event.respondWith(
-    caches.match(request)
-      .then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        // Fetch and cache
-        return fetch(request)
-          .then((response) => {
-            // Don't cache non-200 responses
-            if (response?.status !== 200 || response.type === 'error') {
-              return response;
-            }
-            // Never cache an HTML SPA-fallback as a static asset (e.g. missing image/script)
-            const contentType = response.headers.get('content-type') || '';
-            if (contentType.includes('text/html') && /\.[a-z0-9]+$/i.test(new URL(request.url).pathname)) {
-              return response;
-            }
-            // Only cache http/https URLs
-            if (request.url.startsWith('http://') || request.url.startsWith('https://')) {
-              const responseClone = response.clone();
-              caches.open(DYNAMIC_CACHE)
-                .then((cache) => cache.put(request, responseClone))
-                .catch(() => { /* caching is best effort */ });
-            }
-            return response;
-          });
-      })
-  );
+  event.respondWith(cacheFirst(request));
 });
+
+function isHttp(url) {
+  return url.startsWith('http://') || url.startsWith('https://');
+}
+
+// Store a copy of a response, best effort (a full or blocked cache must never break the page)
+async function remember(request, response) {
+  try {
+    const cache = await caches.open(DYNAMIC_CACHE);
+    await cache.put(request, response);
+  } catch {
+    // caching is best effort
+  }
+}
+
+async function networkFirst(request) {
+  try {
+    const response = await fetch(request);
+    // Never persist capability URLs (/m/<token>), reset/verify links, or error pages on the device
+    const path = new URL(request.url).pathname;
+    const sensitive = path.startsWith('/m/') || path.startsWith('/reset-password') || path.startsWith('/verify-email');
+    if (!sensitive && response.ok && isHttp(request.url)) {
+      void remember(request, response.clone());
+    }
+    return response;
+  } catch {
+    // Offline: fall back to the cache, then to the offline page
+    return (await caches.match(request)) || caches.match('/offline.html');
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) return cached;
+  const response = await fetch(request);
+  // Don't cache non-200 responses
+  if (response?.status !== 200 || response.type === 'error') return response;
+  // Never cache an HTML SPA-fallback as a static asset (e.g. missing image/script)
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('text/html') && /\.[a-z0-9]+$/i.test(new URL(request.url).pathname)) return response;
+  // Only cache http/https URLs
+  if (isHttp(request.url)) void remember(request, response.clone());
+  return response;
+}
 
 // Push notification event (optional)
 self.addEventListener('push', (event) => {

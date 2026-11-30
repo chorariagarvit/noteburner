@@ -96,11 +96,11 @@ function OnboardingModal({ isOpen, onClose, onComplete }) {
   if (!isOpen) return null;
 
   return (
-    <div 
+    <dialog open 
       ref={dialogRef}
       tabIndex={-1}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in"
-      role="dialog"
+     
       aria-modal="true"
       aria-labelledby="onboarding-title"
       aria-describedby="onboarding-description"
@@ -127,7 +127,8 @@ function OnboardingModal({ isOpen, onClose, onComplete }) {
 
         {/* Progress bar */}
         <div className="px-6 pt-4">
-          <div className="flex gap-2" role="progressbar" aria-valuenow={currentStep} aria-valuemin="1" aria-valuemax={ONBOARDING_STEPS.length} aria-label="Onboarding progress">
+          <progress className="sr-only" value={currentStep} min="1" max={ONBOARDING_STEPS.length} aria-label="Onboarding progress" />
+          <div className="flex gap-2" aria-hidden="true">
             {ONBOARDING_STEPS.map((stepItem, index) => (
               <div
                 key={stepItem.id}
@@ -206,7 +207,7 @@ function OnboardingModal({ isOpen, onClose, onComplete }) {
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
 export default OnboardingModal;

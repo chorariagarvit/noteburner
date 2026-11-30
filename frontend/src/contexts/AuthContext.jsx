@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, useEffect } from 'react';
 import { API_BASE } from '../utils/apiBase';
 import { localStore, sessionStore } from '../utils/storage';
 
@@ -40,7 +40,7 @@ export function AuthProvider({ children }) {
     void checkAuth();
   }, []);
 
-  const login = async (email, password, rememberMe = false) => {
+  const login = useCallback(async (email, password, rememberMe = false) => {
     try {
       const response = await fetch(`${API_BASE}/api/auth/login`, {
         method: 'POST',
@@ -61,9 +61,9 @@ export function AuthProvider({ children }) {
       console.error('Login failed:', error);
       return { success: false, error: 'Login failed' };
     }
-  };
+  }, []);
 
-  const signup = async ({ email, password, displayName }) => {
+  const signup = useCallback(async ({ email, password, displayName }) => {
     try {
       const response = await fetch(`${API_BASE}/api/auth/signup`, {
         method: 'POST',
@@ -82,9 +82,9 @@ export function AuthProvider({ children }) {
       console.error('Signup failed:', error);
       return { success: false, error: 'Signup failed' };
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     const sessionToken = getSessionToken();
     
     if (sessionToken) {
@@ -102,9 +102,9 @@ export function AuthProvider({ children }) {
 
     clearSession();
     setUser(null);
-  };
+  }, []);
 
-  const refreshSession = async () => {
+  const refreshSession = useCallback(async () => {
     const sessionToken = getSessionToken();
     
     if (!sessionToken) {
@@ -133,17 +133,12 @@ export function AuthProvider({ children }) {
       console.error('Session refresh failed:', error);
       return false;
     }
-  };
+  }, []);
 
-  const value = {
-    user,
-    loading,
-    login,
-    signup,
-    logout,
-    refreshSession,
-    isAuthenticated: !!user
-  };
+  const value = useMemo(
+    () => ({ user, loading, login, signup, logout, refreshSession, isAuthenticated: !!user }),
+    [user, loading, login, signup, logout, refreshSession]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

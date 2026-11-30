@@ -231,7 +231,7 @@ export default function ApiKeyManager() {
       {/* Create API Key Modal */}
       {showCreateModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div ref={createDialogRef} role="dialog" aria-modal="true" aria-labelledby="api-key-modal-title" tabIndex={-1} className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full p-6">
+          <dialog open ref={createDialogRef} aria-modal="true" aria-labelledby="api-key-modal-title" tabIndex={-1} className="bg-white dark:bg-gray-800 rounded-lg max-w-md w-full p-6">
             <h2 id="api-key-modal-title" className="text-2xl font-bold mb-4 text-gray-900 dark:text-white">{t('apiKeys.modalTitle')}</h2>
             <form onSubmit={handleCreateKey}>
               <div className="mb-4">
@@ -282,7 +282,7 @@ export default function ApiKeyManager() {
                 </button>
               </div>
             </form>
-          </div>
+          </dialog>
         </div>
       )}
 

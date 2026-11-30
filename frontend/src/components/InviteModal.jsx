@@ -8,8 +8,7 @@ export default function InviteModal({ isOpen, onClose, shareUrl, messagePreview 
   const [copied, setCopied] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const dialogRef = useRef(null);
-  // Escape is handled by the backdrop's own key handler below
-  useModalA11y(dialogRef, isOpen);
+  useModalA11y(dialogRef, isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -70,21 +69,21 @@ export default function InviteModal({ isOpen, onClose, shareUrl, messagePreview 
   };
 
   return (
-    <div 
-      className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4"
-      role="presentation"
-      onClick={onClose}
-      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
-    >
-      <div 
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      {/* Clicking the dimmed page closes the dialog; keyboard users have Escape and the close button */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        className="absolute inset-0 bg-black bg-opacity-50 cursor-default"
+        onClick={onClose}
+      />
+      <dialog open
         ref={dialogRef}
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
-        role="dialog"
+        className="relative bg-white dark:bg-gray-800 rounded-lg shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
         aria-modal="true"
         aria-labelledby="invite-modal-title"
         tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
       >
         {/* Header */}
         <div className="sticky top-0 bg-gradient-to-r from-primary-600 to-blue-600 text-white p-6 rounded-t-lg">
@@ -202,7 +201,7 @@ export default function InviteModal({ isOpen, onClose, shareUrl, messagePreview 
             </ul>
           </div>
         </div>
-      </div>
+      </dialog>
     </div>
   );
 }

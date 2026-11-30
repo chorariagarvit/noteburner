@@ -1,5 +1,6 @@
 import { API_BASE } from './apiBase';
 import { sanitizeForLog } from './logSafe';
+import { eachInOrder } from './sequence.js';
 const API_URL = API_BASE;
 
 const CHUNK_SIZE = 50 * 1024 * 1024; // 50MB chunks
@@ -58,61 +59,59 @@ async function initializeUpload(file, encryptedData, iv, salt, token, creatorTok
 /**
  * Upload a single chunk with retry logic
  */
-async function uploadChunk(chunkIndex, chunkData, { fileId, uploadId, totalChunks, onProgress, currentProgress, token, creatorToken }) {
-  let lastError = null;
-
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    try {
-      // Smooth progress animation
-      const targetProgress = Math.floor(((chunkIndex + 0.5) / totalChunks) * 100);
-      if (onProgress && targetProgress > currentProgress.value) {
-        const progressInterval = setInterval(() => {
-          if (currentProgress.value < targetProgress) {
-            currentProgress.value++;
-            onProgress(currentProgress.value);
-          }
-        }, 50);
-        
-        setTimeout(() => clearInterval(progressInterval), 1000);
-      }
-
-      const chunkResponse = await fetchWithTimeout(`${API_URL}/api/media/chunk`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Creator-Token': creatorToken },
-        body: JSON.stringify({
-          token,
-          fileId,
-          uploadId,
-          chunkIndex,
-          chunkData
-        })
-      });
-
-      if (!chunkResponse.ok) {
-        const error = await chunkResponse.json();
-        throw new Error(error.error || 'Chunk upload failed');
-      }
-
-      const { partNumber, etag } = await chunkResponse.json();
-      
-      // Update progress after successful upload
-      currentProgress.value = Math.floor(((chunkIndex + 1) / totalChunks) * 100);
-      if (onProgress) {
+async function sendChunk(chunkIndex, chunkData, { fileId, uploadId, totalChunks, onProgress, currentProgress, token, creatorToken }) {
+  // Smooth progress animation
+  const targetProgress = Math.floor(((chunkIndex + 0.5) / totalChunks) * 100);
+  if (onProgress && targetProgress > currentProgress.value) {
+    const progressInterval = setInterval(() => {
+      if (currentProgress.value < targetProgress) {
+        currentProgress.value++;
         onProgress(currentProgress.value);
       }
+    }, 50);
 
-      return { partNumber, etag };
-    } catch (error) {
-      lastError = error;
-      console.warn(`Chunk ${chunkIndex + 1}/${totalChunks} upload attempt ${attempt + 1} failed:`, sanitizeForLog(error?.message));
-      
-      if (attempt < MAX_RETRIES - 1) {
-        await sleep(RETRY_DELAY * (attempt + 1));
-      }
-    }
+    setTimeout(() => clearInterval(progressInterval), 1000);
   }
 
-  throw new Error(`Failed to upload chunk ${chunkIndex + 1}/${totalChunks} after ${MAX_RETRIES} attempts: ${lastError?.message || 'Unknown error'}`, { cause: lastError });
+  const chunkResponse = await fetchWithTimeout(`${API_URL}/api/media/chunk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Creator-Token': creatorToken },
+    body: JSON.stringify({
+      token,
+      fileId,
+      uploadId,
+      chunkIndex,
+      chunkData
+    })
+  });
+
+  if (!chunkResponse.ok) {
+    const error = await chunkResponse.json();
+    throw new Error(error.error || 'Chunk upload failed');
+  }
+
+  const { partNumber, etag } = await chunkResponse.json();
+
+  // Update progress after successful upload
+  currentProgress.value = Math.floor(((chunkIndex + 1) / totalChunks) * 100);
+  if (onProgress) {
+    onProgress(currentProgress.value);
+  }
+
+  return { partNumber, etag };
+}
+
+async function uploadChunk(chunkIndex, chunkData, context, attempt = 0) {
+  try {
+    return await sendChunk(chunkIndex, chunkData, context);
+  } catch (error) {
+    console.warn(`Chunk ${chunkIndex + 1}/${context.totalChunks} upload attempt ${attempt + 1} failed:`, sanitizeForLog(error?.message));
+    if (attempt >= MAX_RETRIES - 1) {
+      throw new Error(`Failed to upload chunk ${chunkIndex + 1}/${context.totalChunks} after ${MAX_RETRIES} attempts: ${error?.message || 'Unknown error'}`, { cause: error });
+    }
+    await sleep(RETRY_DELAY * (attempt + 1));
+    return uploadChunk(chunkIndex, chunkData, context, attempt + 1);
+  }
 }
 
 /**
@@ -161,17 +160,14 @@ export async function uploadLargeFile(file, encryptedData, iv, salt, token, crea
 
   // Step 2: Upload chunks with retry logic
   const totalChunks = Math.ceil(encryptedData.length / chunkSize);
-  const parts = [];
   const currentProgress = { value: 0 }; // Use object to pass by reference
 
-  for (let i = 0; i < totalChunks; i++) {
+  // One chunk at a time and in order: the parts are completed in that order
+  const parts = await eachInOrder(Array.from({ length: totalChunks }, (_, i) => i), (i) => {
     const start = i * chunkSize;
-    const end = Math.min(start + chunkSize, encryptedData.length);
-    const chunkData = encryptedData.slice(start, end);
-    
-    const part = await uploadChunk(i, chunkData, { fileId, uploadId, totalChunks, onProgress, currentProgress, token, creatorToken });
-    parts.push(part);
-  }
+    const chunkData = encryptedData.slice(start, Math.min(start + chunkSize, encryptedData.length));
+    return uploadChunk(i, chunkData, { fileId, uploadId, totalChunks, onProgress, currentProgress, token, creatorToken });
+  });
 
   // Step 3: Complete upload
   const result = await completeUpload(fileId, uploadId, parts, file.name, token, encryptedData.length, creatorToken);

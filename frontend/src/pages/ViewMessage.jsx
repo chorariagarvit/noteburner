@@ -12,6 +12,79 @@ import { useI18n } from '../contexts/I18nContext';
 import { API_BASE } from '../utils/apiBase';
 import { downloadBlob } from '../utils/download';
 
+/** What the visitor sees when the link points at nothing (invalid) or the check could not run (unavailable). */
+function LinkProblem({ invalid, onRetry, t }) {
+  return (
+    <div className="min-h-[calc(100vh-8rem)] bg-gradient-to-br from-orange-50 to-red-50 dark:from-gray-800 dark:to-gray-900 py-12">
+      <div className="max-w-xl mx-auto px-4">
+        <div className="card text-center animate-fade-in">
+          <div className="inline-flex rounded-full bg-amber-100 dark:bg-amber-900/30 p-6 mb-6">
+            <AlertTriangle className="w-12 h-12 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-3">
+            {invalid ? t('view.invalidTitle') : t('view.unavailableTitle')}
+          </h1>
+          <p className="text-lg text-gray-600 dark:text-gray-300 mb-8">
+            {invalid ? t('view.invalidDesc') : t('view.unavailableDesc')}
+          </p>
+          {invalid ? (
+            <Link to="/create" className="btn-primary inline-block">{t('view.invalidCta')}</Link>
+          ) : (
+            <button type="button" onClick={onRetry} className="btn-primary">{t('view.retry')}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The files attached to a message; each one is decrypted and downloaded on demand. */
+function AttachedFiles({ fileIds, downloading, onDownload, t }) {
+  if (fileIds.length === 0) return null;
+  return (
+    <div className="space-y-3 mb-6">
+      <h3 className="font-semibold text-gray-900 dark:text-white">Attached Files ({fileIds.length})</h3>
+      <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">⚠️ Files are decrypted and downloaded on-demand to save memory. You have 24 hours to download them before they're permanently deleted.</p>
+      {fileIds.map((fileId, index) => (
+        <div key={fileId} className="flex items-center justify-between bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+          <span className="text-gray-700 dark:text-gray-200">File {index + 1}</span>
+          <button
+            onClick={() => onDownload(fileId, index)}
+            disabled={downloading[index]}
+            className="btn-secondary flex items-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            {downloading[index] ? t('view.downloading') : t('view.fileDownload')}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Decryption worked. Burn the message now only if this was the last allowed view (the server tells us);
+ * for max-views > 1 or "unlimited" it stays until its views or expiry run out.
+ */
+async function burnAfterLastView(identifier, data, protection) {
+  if (data.viewsRemaining !== 0 && data.viewsRemaining !== undefined) return;
+  try {
+    await deleteMessage(identifier, protection);
+  } catch (err) {
+    console.error('Failed to delete message:', err);
+    // Continue anyway - the message was decrypted successfully
+  }
+}
+
+/** Confetti: a burst from the middle, then a second one from each side. */
+function celebrate() {
+  fireConfetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+  setTimeout(() => {
+    fireConfetti({ particleCount: 50, angle: 60, spread: 55, origin: { x: 0 } });
+    fireConfetti({ particleCount: 50, angle: 120, spread: 55, origin: { x: 1 } });
+  }, 200);
+}
+
 function ViewMessage() {
   const { identifier } = useParams();
   const messageIdentifier = identifier; // Can be either token or custom slug
@@ -173,42 +246,11 @@ function ViewMessage() {
       // Wait for unlock animation to complete
       await new Promise(resolve => setTimeout(resolve, 1500));
       
-      // Decryption successful. Burn now only if this was the last allowed view (the server tells us);
-      // for max-views > 1 or "unlimited" the message stays until its views/expiry run out.
-      if (data.viewsRemaining === 0 || data.viewsRemaining === undefined) {
-        try {
-          await deleteMessage(messageIdentifier, protection);
-        } catch (err) {
-          console.error('Failed to delete message:', err);
-          // Continue anyway - message was decrypted successfully
-        }
-      }
+      await burnAfterLastView(messageIdentifier, data, protection);
 
       setUnlocking(false);
       setDecrypted(true);
-      
-      // Trigger confetti celebration 🎉
-      fireConfetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-      
-      // Second burst for extra celebration
-      setTimeout(() => {
-        fireConfetti({
-          particleCount: 50,
-          angle: 60,
-          spread: 55,
-          origin: { x: 0 }
-        });
-        fireConfetti({
-          particleCount: 50,
-          angle: 120,
-          spread: 55,
-          origin: { x: 1 }
-        });
-      }, 200);
+      celebrate();
     } catch (err) {
       setError(err.message || 'Failed to decrypt message. Check your password.');
       setUnlocking(false); // Reset unlocking state on error
@@ -254,37 +296,15 @@ function ViewMessage() {
 
   if (!decrypted && linkStatus === 'checking') {
     return (
-      <div role="status" data-page-loading="true" className="min-h-[calc(100vh-8rem)] flex items-center justify-center text-gray-600 dark:text-gray-300">
+      <output data-page-loading="true" className="min-h-[calc(100vh-8rem)] flex items-center justify-center text-gray-600 dark:text-gray-300">
         <span className="w-5 h-5 mr-3 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true" />
         {t('view.checkingLink')}
-      </div>
+      </output>
     );
   }
 
   if (!decrypted && (linkStatus === 'invalid' || linkStatus === 'unavailable')) {
-    const invalid = linkStatus === 'invalid';
-    return (
-      <div className="min-h-[calc(100vh-8rem)] bg-gradient-to-br from-orange-50 to-red-50 dark:from-gray-800 dark:to-gray-900 py-12">
-        <div className="max-w-xl mx-auto px-4">
-          <div className="card text-center animate-fade-in">
-            <div className="inline-flex rounded-full bg-amber-100 dark:bg-amber-900/30 p-6 mb-6">
-              <AlertTriangle className="w-12 h-12 text-amber-700 dark:text-amber-400" aria-hidden="true" />
-            </div>
-            <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-3">
-              {invalid ? t('view.invalidTitle') : t('view.unavailableTitle')}
-            </h1>
-            <p className="text-lg text-gray-600 dark:text-gray-300 mb-8">
-              {invalid ? t('view.invalidDesc') : t('view.unavailableDesc')}
-            </p>
-            {invalid ? (
-              <Link to="/create" className="btn-primary inline-block">{t('view.invalidCta')}</Link>
-            ) : (
-              <button type="button" onClick={() => setCheckAttempt((n) => n + 1)} className="btn-primary">{t('view.retry')}</button>
-            )}
-          </div>
-        </div>
-      </div>
-    );
+    return <LinkProblem invalid={linkStatus === 'invalid'} onRetry={() => setCheckAttempt((n) => n + 1)} t={t} />;
   }
 
   if (decrypted) {
@@ -315,25 +335,7 @@ function ViewMessage() {
               </div>
             )}
 
-            {mediaFileIds.length > 0 && (
-              <div className="space-y-3 mb-6">
-                <h3 className="font-semibold text-gray-900 dark:text-white">Attached Files ({mediaFileIds.length})</h3>
-                <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">⚠️ Files are decrypted and downloaded on-demand to save memory. You have 24 hours to download them before they're permanently deleted.</p>
-                {mediaFileIds.map((fileId, index) => (
-                  <div key={fileId} className="flex items-center justify-between bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
-                    <span className="text-gray-700 dark:text-gray-200">File {index + 1}</span>
-                    <button
-                      onClick={() => handleDownload(fileId, index)}
-                      disabled={downloading[index]}
-                      className="btn-secondary flex items-center gap-2"
-                    >
-                      <Download className="w-4 h-4" />
-                      {downloading[index] ? t('view.downloading') : t('view.fileDownload')}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachedFiles fileIds={mediaFileIds} downloading={downloading} onDownload={handleDownload} t={t} />
 
             <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-6">
               <div className="flex items-start gap-3">
@@ -500,7 +502,6 @@ function ViewMessage() {
                   placeholder={t('view.passwordPlaceholder')}
                   className="input-field pr-10"
                   required
-                  autoFocus
                 />
                 <button
                   type="button"

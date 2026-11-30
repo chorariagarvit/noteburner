@@ -1,6 +1,6 @@
 {
   "name": "noteburner",
-  "version": "1.17.0",
+  "version": "1.17.1",
   "description": "Secure one-time message encryption and decryption app",
   "private": true,
   "workspaces": [
@@ -46,6 +46,7 @@
     "@playwright/test": "^1.65.1",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.14.0"
   }
 }

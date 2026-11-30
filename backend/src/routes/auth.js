@@ -17,6 +17,7 @@ import { createSession, revokeSessionById, revokeSession, revokeAllUserSessions,
 import { sendVerificationEmail, sendAccountExistsEmail, sendPasswordResetEmail } from '../utils/email.js';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { isEmailShaped } from '../utils/strings.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
 // Computed lazily once per isolate with the real hashing helper (no hash literal in source).
@@ -48,8 +49,7 @@ router.post('/signup', rateLimitMiddleware(5, 600), async (c) => {
     }
 
     // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
+    if (!isEmailShaped(email)) {
       return c.json({ error: 'Invalid email format', code: 'INVALID_EMAIL' }, 400);
     }
 

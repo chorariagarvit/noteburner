@@ -17,6 +17,7 @@
 import { nanoid } from 'nanoid';
 import { sealSecret, openSecret } from './secretBox.js';
 import { sha256hex } from './password.js';
+import { eachInOrder } from './sequence.js';
 
 export const WEBHOOK_EVENTS = ['message.created', 'message.viewed', 'message.burned'];
 export const MAX_ATTEMPTS = 5;
@@ -62,7 +63,8 @@ export function newWebhookSecret() {
 /** HMAC-SHA256 signature header value for a body sent at `timestamp` (seconds). */
 export async function signPayload(secret, timestamp, body) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return `sha256=${hex(await crypto.subtle.sign('HMAC', key, enc.encode(`${timestamp}.${body}`)))}`;
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(`${timestamp}.${body}`));
+  return `sha256=${hex(mac)}`;
 }
 
 /** Milliseconds to wait after `attempts` failed attempts, or null when no attempt is left. */
@@ -197,12 +199,11 @@ export async function emitWebhookEvent(c, userId, event, data) {
       `INSERT INTO webhook_deliveries (id, webhook_id, event, payload, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`
     ).bind(q.id, q.webhookId, event, q.payload, now + FIRST_ATTEMPT_GRACE_MS, now)));
 
-    const work = (async () => {
-      for (const q of queued) {
-        const row = await loadDelivery(env, q.id);
-        if (row) await attemptDelivery(env, row);
-      }
-    })().catch((err) => console.error('Webhook delivery error:', err.message));
+    // One at a time, so a receiver sees the events of one message in the order they happened
+    const work = eachInOrder(queued, async (q) => {
+      const row = await loadDelivery(env, q.id);
+      if (row) await attemptDelivery(env, row);
+    }).catch((err) => console.error('Webhook delivery error:', err.message));
     try { c.executionCtx.waitUntil(work); } catch { await work; } // no execution context (tests): finish inline
   } catch (err) {
     console.error('Webhook emit error:', err.message);
@@ -221,7 +222,8 @@ export async function retryDueDeliveries(env, { limit = RETRY_BATCH, fetchImpl }
        WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.active = 1
      ) WHERE rn <= ? ORDER BY next_attempt_at LIMIT ?`
   ).bind(now, RETRY_PER_WEBHOOK, limit).all();
-  for (const row of results || []) await attemptDelivery(env, row, { fetchImpl }); // each attempt signs with its own clock
+  // one at a time: each attempt signs with its own clock
+  await eachInOrder(results || [], (row) => attemptDelivery(env, row, { fetchImpl }));
 
   // Deliveries of a webhook that was switched off or deleted will never be sent
   await env.DB.prepare(

@@ -6,6 +6,9 @@
    all agree, and with no JavaScript at all the page simply follows the system. */
 :root {
   color-scheme: light dark;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-gray-500) var(--color-gray-100);
+  scrollbar-color: light-dark(var(--color-gray-500), var(--color-gray-400)) light-dark(var(--color-gray-100), var(--color-gray-800));
 }
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   color-scheme: dark;
@@ -84,6 +87,19 @@
     color: light-dark(var(--color-gray-900), var(--color-gray-100));
     @apply antialiased;
   }
+
+  /* The app's dialogs are native <dialog open> elements styled with utility classes. Undo the browser's own
+     dialog look (shrink-to-fit size, absolute position, canvas colours) so those classes decide. */
+  dialog[open] {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    color: inherit;
+    background-color: transparent;
+  }
 }
 
 @layer components {
@@ -136,13 +152,9 @@
   }
 }
 
-/* Custom scrollbar: the standard properties, themed with light-dark() (thumb vs track contrast is at least 3:1);
-   the WebKit pseudo-elements stay only as a fallback for browsers without scrollbar-color. */
-:root {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-gray-500) var(--color-gray-100);
-  scrollbar-color: light-dark(var(--color-gray-500), var(--color-gray-400)) light-dark(var(--color-gray-100), var(--color-gray-800));
-}
+/* Custom scrollbar: the standard properties (in the :root block at the top) are themed with light-dark()
+   (thumb vs track contrast is at least 3:1); the WebKit pseudo-elements stay only as a fallback for browsers
+   without scrollbar-color. */
 
 @supports not (scrollbar-color: auto) {
   ::-webkit-scrollbar {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getAuthHeadersWithJSON } from '../utils/session';
 import { useI18n } from '../contexts/I18nContext';
 import { API_BASE } from '../utils/apiBase';
+import StatusMessage from '../components/StatusMessage';
 
 export default function TeamCreationPage() {
   const navigate = useNavigate();
@@ -52,13 +53,13 @@ export default function TeamCreationPage() {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">{t('teamCreation.title')}</h1>
 
           {message && (
-            <div role={message.type === 'error' ? 'alert' : 'status'} className={`p-4 rounded-md mb-6 ${
+            <StatusMessage type={message.type} className={`p-4 rounded-md mb-6 ${
               message.type === 'success' 
                 ? 'bg-green-50 dark:bg-green-900/20 text-green-800 dark:text-green-200' 
                 : 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200'
             }`}>
               {message.text}
-            </div>
+            </StatusMessage>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">

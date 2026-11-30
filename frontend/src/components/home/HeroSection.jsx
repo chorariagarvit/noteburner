@@ -13,6 +13,7 @@ import { useCustomSlug } from '../../hooks/useCustomSlug';
 import { useFileUpload } from '../../hooks/useFileUpload';
 import PasswordStrengthMeter from '../PasswordStrengthMeter';
 import { useI18n } from '../../contexts/I18nContext';
+import { eachInOrder } from '../../utils/sequence';
 
 function HeroSection({ stats, statsLoading }) {
     const navigate = useNavigate();
@@ -55,9 +56,8 @@ function HeroSection({ stats, statsLoading }) {
     };
 
     const uploadFiles = async (result, password) => {
-        for (let i = 0; i < files.length; i++) {
-            const file = files[i];
-
+        // One file at a time, in order
+        await eachInOrder(files, async (file, i) => {
             try {
                 const encryptedFile = await encryptFile(file, password);
 
@@ -92,7 +92,7 @@ function HeroSection({ stats, statsLoading }) {
                 // Provide more context on upload errors
                 throw new Error(`Failed to upload ${file.name}: ${error_.message}`, { cause: error_ });
             }
-        }
+        });
     };
 
     const handleSubmit = async (e) => {

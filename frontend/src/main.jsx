@@ -16,11 +16,6 @@ initGTM();        // Google Tag Manager
 initGA4();        // Google Analytics 4
 initClarity();    // Microsoft Clarity
 
-// Register service worker for PWA functionality
-if ('serviceWorker' in navigator) {
-  registerServiceWorker().catch((error) => console.warn('[PWA] Service Worker registration failed:', error));
-}
-
 // Check PWA installability
 checkInstallability();
 
@@ -46,4 +41,18 @@ const render = () => ReactDOM.createRoot(document.getElementById('root')).render
     <App />
   </React.StrictMode>,
 );
-loadLocale(detectLocale()).catch(() => { /* offline: English is bundled */ }).finally(render);
+try {
+  await loadLocale(detectLocale());
+} catch {
+  // offline: English is bundled
+}
+render();
+
+// Register the service worker for PWA functionality once the page is up, so it never delays the first paint
+if ('serviceWorker' in navigator) {
+  try {
+    await registerServiceWorker();
+  } catch (error) {
+    console.warn('[PWA] Service Worker registration failed:', error);
+  }
+}

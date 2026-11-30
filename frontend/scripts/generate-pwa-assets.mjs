@@ -12,6 +12,7 @@
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { eachInOrder } from '../src/utils/sequence.js';
 
 const PUBLIC = path.resolve('frontend/public');
 const ICONS = path.join(PUBLIC, 'icons');
@@ -63,7 +64,7 @@ async function render(svg, size, file, { transparent = false } = {}) {
 }
 
 fs.mkdirSync(ICONS, { recursive: true });
-for (const size of [72, 96, 128, 144, 152, 192, 384, 512]) await render(appIcon(size), size, path.join(ICONS, `icon-${size}x${size}.png`));
+await eachInOrder([72, 96, 128, 144, 152, 192, 384, 512], (size) => render(appIcon(size), size, path.join(ICONS, `icon-${size}x${size}.png`)));
 await render(badge(72), 72, path.join(ICONS, 'badge-72x72.png'), { transparent: true });
 await render(shortcutBase(96, plus), 96, path.join(ICONS, 'create-shortcut.png'), { transparent: true });
 await render(shortcutBase(96, trophy), 96, path.join(ICONS, 'trophy-shortcut.png'), { transparent: true });

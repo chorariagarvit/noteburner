@@ -95,61 +95,55 @@ const SelfDestructOptions = ({ options, onChange }) => {
 
       {/* Geographic restrictions */}
       <div>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="grid grid-cols-[auto_1fr] items-center gap-x-2 cursor-pointer">
           <input
             type="checkbox"
             checked={options.requireGeoMatch || false}
             onChange={(e) => handleChange('requireGeoMatch', e.target.checked)}
-            className="w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+            className="row-span-2 w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
           />
-          <div>
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
               {t('selfDestruct.geoLabel')}
             </span>
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {t('selfDestruct.geoDesc')}
             </p>
-          </div>
         </label>
       </div>
 
       {/* Auto-burn on suspicious activity */}
       <div>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="grid grid-cols-[auto_1fr] items-center gap-x-2 cursor-pointer">
           <input
             type="checkbox"
             checked={options.autoBurnOnSuspicious || false}
             onChange={(e) => handleChange('autoBurnOnSuspicious', e.target.checked)}
-            className="w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+            className="row-span-2 w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
           />
-          <div>
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
               {t('selfDestruct.suspiciousLabel')}
             </span>
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {t('selfDestruct.suspiciousDesc')}
             </p>
-          </div>
         </label>
       </div>
 
       {/* Require 2FA */}
       <div>
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="grid grid-cols-[auto_1fr] items-center gap-x-2 cursor-pointer">
           <input
             type="checkbox"
             checked={options.require2FA || false}
             onChange={(e) => handleChange('require2FA', e.target.checked)}
-            className="w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
+            className="row-span-2 w-4 h-4 text-orange-600 bg-gray-100 border-gray-300 rounded focus:ring-orange-500 dark:focus:ring-orange-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
           />
-          <div>
             <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
               {t('selfDestruct.totpLabel')}
             </span>
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {t('selfDestruct.totpDesc')}
             </p>
-          </div>
         </label>
       </div>
 

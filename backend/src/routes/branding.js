@@ -68,12 +68,7 @@ function validHttpsUrl(value) {
  * Validate the editable fields. Returns { fields } (only what was sent; null/'' clears optional
  * fields) or { error, code }.
  */
-function parseBranding(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    return { error: 'Request body must be a JSON object', code: 'INVALID_BODY' };
-  }
-  const fields = {};
-
+function parseColors(body, fields) {
   for (const key of ['primary_color', 'secondary_color']) {
     if (body[key] === undefined) continue;
     if (typeof body[key] !== 'string' || !HEX_COLOR.test(body[key])) {
@@ -81,7 +76,10 @@ function parseBranding(body) {
     }
     fields[key] = body[key];
   }
+  return null;
+}
 
+function parseUrls(body, fields) {
   for (const key of ['logo_url', 'custom_favicon']) {
     if (body[key] === undefined) continue;
     if (body[key] === null || body[key] === '') { fields[key] = null; continue; }
@@ -90,15 +88,27 @@ function parseBranding(body) {
     }
     fields[key] = body[key];
   }
+  return null;
+}
 
-  if (body.custom_footer !== undefined) {
-    const footer = body.custom_footer;
-    if (footer !== null && footer !== '' && (typeof footer !== 'string' || footer.length > MAX_FOOTER_LENGTH)) {
-      return { error: `custom_footer must be text of at most ${MAX_FOOTER_LENGTH} characters`, code: 'INVALID_FOOTER' };
-    }
-    fields.custom_footer = footer || null;
+function parseFooter(body, fields) {
+  if (body.custom_footer === undefined) return null;
+  const footer = body.custom_footer;
+  const empty = footer === null || footer === '';
+  if (!empty && (typeof footer !== 'string' || footer.length > MAX_FOOTER_LENGTH)) {
+    return { error: `custom_footer must be text of at most ${MAX_FOOTER_LENGTH} characters`, code: 'INVALID_FOOTER' };
   }
+  fields.custom_footer = footer || null;
+  return null;
+}
 
+function parseBranding(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Request body must be a JSON object', code: 'INVALID_BODY' };
+  }
+  const fields = {};
+  const failure = parseColors(body, fields) || parseUrls(body, fields) || parseFooter(body, fields);
+  if (failure) return failure;
   if (body.white_label !== undefined) fields.white_label = Boolean(body.white_label);
   return { fields };
 }
@@ -140,7 +150,10 @@ router.put('/:teamId', requireAuth, async (c) => {
 
   // One upsert for both "first save" and "update"; only the fields that were sent change
   const columns = Object.keys(fields);
-  const values = columns.map((key) => (key === 'white_label' ? (fields[key] ? 1 : 0) : fields[key]));
+  const values = columns.map((key) => {
+    if (key !== 'white_label') return fields[key];
+    return fields[key] ? 1 : 0;
+  });
   await c.env.DB.prepare(`
     INSERT INTO branding_config (id, team_id, ${columns.join(', ')})
     VALUES (?, ?, ${columns.map(() => '?').join(', ')})

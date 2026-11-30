@@ -31,7 +31,7 @@ export async function solveChallenge(siteKey) {
 
   return new Promise((resolve, reject) => {
     const box = document.createElement('div');
-    box.setAttribute('data-testid', 'turnstile-box');
+    box.dataset.testid = 'turnstile-box';
     box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483000;';
     document.body.appendChild(box);
 
