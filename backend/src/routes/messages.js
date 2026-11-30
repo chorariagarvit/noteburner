@@ -4,6 +4,7 @@ import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
+import { emitWebhookEvent } from '../utils/webhooks.js';
 import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage } from '../utils/messageHelpers.js';
 import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
@@ -60,6 +61,7 @@ async function enforceAuthTag(c, message) {
     await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, message.token, message);
     await incrementStat(c.env.DB, 'messages_burned');
     await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
+    await emitWebhookEvent(c, message.user_id, 'message.burned', { message_id: message.token, reason: 'password_attempts' });
     return c.json({ error: 'Too many incorrect attempts. The message has been destroyed.', code: 'BURNED_ATTEMPTS' }, 410);
   }
   const suspicious = await recordFailure(c, message, 'password');
@@ -428,6 +430,9 @@ app.get('/:identifier', async (c) => {
     const viewsRemaining = claimed.max_views < 0
       ? null
       : Math.max(0, (claimed.max_views || 1) - claimed.view_count);
+    await emitWebhookEvent(c, result.user_id, 'message.viewed', {
+      message_id: result.token, view_count: claimed.view_count, views_remaining: viewsRemaining
+    });
 
     // Return message data for decryption attempt
     const response = {
@@ -575,6 +580,7 @@ app.delete('/:identifier', async (c) => {
     // Increment stats
     await incrementStat(c.env.DB, 'messages_burned');
     await bumpTeamStat(c.env.DB, result.team_id, 'messages_burned');
+    await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'deleted' });
 
     const markedMediaCount = await markMediaForCleanup(c.env.DB, result.media_files);
 

@@ -10,7 +10,8 @@
     "signup": "Registrarse",
     "profile": "Perfil",
     "logout": "Cerrar sesión",
-    "premium": "Premium"
+    "premium": "Premium",
+    "settings": "Ajustes"
   },
   "home": {
     "hero": {
@@ -674,7 +675,9 @@
     "hoursAgo": "hace {n} hora{s}",
     "daysAgo": "hace {n} día{s}",
     "privacyTitle": "🔒 Privacidad Ante Todo",
-    "privacyDesc": "Solo registramos la ubicación a nivel de país (sin IPs, sin ciudades). Los registros de auditoría se eliminan automáticamente 30 días después de la expiración del mensaje."
+    "privacyDesc": "Solo registramos la ubicación a nivel de país (sin IPs, sin ciudades). Los registros de auditoría se eliminan automáticamente 30 días después de la expiración del mensaje.",
+    "eventSucceeded": "Correcto",
+    "eventFailed": "Fallido"
   },
   "onboarding": {
     "header": "Primeros Pasos",
@@ -890,5 +893,11 @@
   },
   "camera": {
     "dialogLabel": "Cámara"
+  },
+  "settings": {
+    "title": "Ajustes",
+    "intro": "Opciones que solo se aplican a este navegador. Nada de esto se envía al servidor.",
+    "themeLegend": "Tema",
+    "themeHelp": "Sistema sigue a tu dispositivo y cambia con él. Claro y Oscuro se mantienen como los elijas, haga lo que haga el dispositivo."
   }
 }

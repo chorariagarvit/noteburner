@@ -54,22 +54,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Check if there's selected text in the active tab
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (tab && tab.id) {
+    if (tab?.id) {
       // Read the selection only now, from the tab the user is on (activeTab grants this
       // for the click that opened the popup). Nothing runs on pages the user does not use us on.
       const [injection] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => String(window.getSelection() || '')
       });
-      const text = injection && injection.result;
-      if (text && text.trim()) {
+      const text = injection?.result;
+      if (text?.trim()) {
         selectedPreview.textContent = text;
         selectedTextSection.classList.remove('hidden');
         messageInput.value = text;
       }
     }
   } catch (error) {
-    console.log('No selection available on this page:', error && error.message); // chrome:// pages, the web store, etc.
+    console.log('No selection available on this page:', error?.message); // chrome:// pages, the web store, etc.
   }
 });
 

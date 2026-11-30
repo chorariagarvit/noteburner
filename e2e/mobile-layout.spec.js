@@ -5,7 +5,7 @@
 import { test, expect } from './fixtures.js';
 
 const APP_URL = process.env.APP_URL || 'http://localhost:5173';
-const PAGES = ['/', '/create', '/pricing', '/login', '/signup', '/privacy', '/changelog', '/support'];
+const PAGES = ['/', '/create', '/pricing', '/login', '/signup', '/privacy', '/changelog', '/support', '/settings'];
 
 test.describe('Small screens', () => {
   test.use({ viewport: { width: 390, height: 844 } });

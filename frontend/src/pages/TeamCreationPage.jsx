@@ -37,7 +37,8 @@ export default function TeamCreationPage() {
       } else {
         setMessage({ type: 'error', text: data.error || 'Failed to create team' });
       }
-    } catch (error) {
+    } catch {
+      // network failure: the message below is all the user needs
       setMessage({ type: 'error', text: 'Error creating team' });
     } finally {
       setLoading(false);

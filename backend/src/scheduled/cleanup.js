@@ -3,6 +3,7 @@
 import { migrateLegacyCreatorTokens } from '../utils/creatorToken.js';
 import { migrateLegacyTotpSecrets } from '../utils/secretBox.js';
 import { cleanupExpiredGroups } from '../utils/groupMessages.js';
+import { retryDueDeliveries } from '../utils/webhooks.js';
 
 const BATCH_LIMIT = 500;
 const R2_CONCURRENCY = 25;
@@ -108,6 +109,7 @@ export async function cleanupScheduled(env) {
     for (const [label, run] of [
       ['legacy creator tokens', () => migrateLegacyCreatorTokens(env.DB)],
       ['legacy TOTP secrets', () => migrateLegacyTotpSecrets(env)],
+      ['webhook deliveries', () => retryDueDeliveries(env)],
       ['expired group records', () => cleanupExpiredGroups(env.DB)],
     ]) {
       try {

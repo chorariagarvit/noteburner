@@ -199,7 +199,8 @@ export async function healthCheck(env) {
         status: 'up',
         responseTime: Date.now() - dbStart
       };
-    } catch (error) {
+    } catch {
+      // reported as "down" below; details are logged elsewhere, never sent to callers
       checks.checks.database = {
         status: 'down',
         error: 'unavailable' /* details only in logs */
@@ -216,7 +217,8 @@ export async function healthCheck(env) {
           status: 'up',
           responseTime: Date.now() - kvStart
         };
-      } catch (error) {
+      } catch {
+        // reported as "down" below; details are never sent to callers
         checks.checks.cache = {
           status: 'down',
           error: 'unavailable' /* details only in logs */
@@ -233,7 +235,8 @@ export async function healthCheck(env) {
     }
 
     return checks;
-  } catch (error) {
+  } catch {
+    // the health check itself failed: report "error" without details
     return {
       timestamp: new Date().toISOString(),
       status: 'error',

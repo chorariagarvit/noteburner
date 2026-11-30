@@ -61,7 +61,7 @@ export const getOrientation = () => {
 // Lock orientation (PWA only)
 export const lockOrientation = async (orientation = 'portrait') => {
   try {
-    if (screen.orientation && screen.orientation.lock) {
+    if (screen.orientation?.lock) {
       await screen.orientation.lock(orientation);
       return true;
     }
@@ -74,7 +74,7 @@ export const lockOrientation = async (orientation = 'portrait') => {
 // Unlock orientation
 export const unlockOrientation = () => {
   try {
-    if (screen.orientation && screen.orientation.unlock) {
+    if (screen.orientation?.unlock) {
       screen.orientation.unlock();
     }
   } catch (error) {

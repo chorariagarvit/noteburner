@@ -2,7 +2,7 @@
 
 **Mission**: Make NoteBurner the go-to platform for secure, self-destructing messages.
 
-**Current version**: v1.16.0 (Nov 26, 2026) · **Next**: v1.17.0, picked from section 2
+**Current version**: v1.17.0 (Nov 30, 2026) · **Next**: v1.18.0, picked from section 2
 
 > This file covers **status and what's next**. Details live elsewhere:
 > - [CHANGELOG.md](CHANGELOG.md): what shipped in each version
@@ -13,6 +13,15 @@
 ---
 
 ## 1. Where we are
+
+### v1.17.0: webhook delivery, a Settings page and cleanup (Nov 30, 2026)
+
+Makes webhooks real, moves the theme choice out of the header and finishes the safety net for the database.
+
+- **Webhooks deliver:** signed `message.created`, `message.viewed` and `message.burned` events for API-created messages, with retries, automatic switch-off after repeated failures, and list and delete calls (see [docs/API.md](docs/API.md)).
+- **Settings page** with the System, Light and Dark choice; the header keeps a Settings link instead of the theme button.
+- **Recoverable:** every migration (0001 to 0015) has a rollback file.
+- **Cleaner:** a batch of SonarCloud items (optional chains, icon names, silent catch blocks).
 
 ### v1.16.0: reliability and accessibility (Nov 26, 2026)
 
@@ -48,6 +57,7 @@ The release that turns the app from "stores the settings" into "enforces them", 
 
 | Version | Released | Focus |
 |---|---|---|
+| v1.17.0 | Nov 30, 2026 | Webhook delivery (signed, retried), Settings page with the theme choice, rollback files for every migration, SonarCloud cleanup |
 | v1.16.0 | Nov 26, 2026 | Error screen, safe-read retry, recovery guide, migration rollback, pinch-zoom and 390 px header |
 | v1.15.1 | Nov 26, 2026 | Screen reader support, faster loading, "Message not found" for invalid links, extension follows the system theme |
 | v1.15.0 | Nov 24, 2026 | Security hardening, server-enforced protections, team data, three-state theme, accessibility, code quality |
@@ -72,7 +82,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 ## 2. What's next
 
-**v1.17.0** is picked from the open items below. In order of urgency:
+**v1.18.0** is picked from the open items below. In order of urgency:
 
 ### To finish the v1.15 rollout
 - [ ] Ignore the remaining Snyk false positive in the Snyk app (Turnstile script without an integrity hash, which cannot be pinned)
@@ -83,8 +93,8 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 ### Follow-ups from this release
 - [ ] Optional off-account database backup (scheduled export, encrypted; either a GitHub Action or a Cloudflare scheduled Worker writing to R2). Shelved: Time Travel covers 30 days (see [docs/DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md))
-- [ ] Remaining SonarCloud items: `await` inside loops where order does not matter, optional chains, SVG names, the duplicated crypto code between the web app and the extension
-- [ ] A three-state theme choice in a settings surface instead of the header (the guidance recommends this for rarely used controls), and optional `light-dark()` tokens for more of the interface
+- [ ] Remaining SonarCloud items: `await` inside loops where order does not matter, role attributes that could be native elements (`<dialog>`, `<output>`), slow regular expressions, the duplicated crypto code between the web app and the extension
+- [ ] Optional `light-dark()` tokens for more of the interface
 
 ### Launch checklist (still open)
 - [ ] Set up custom domain
@@ -95,13 +105,11 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 ### Features not built yet (switched off or stubbed)
 - [ ] Payments: there is no checkout flow, only the signature-verified Stripe webhook; plans change only through it. Set `STRIPE_WEBHOOK_SECRET` when billing goes live
-- [ ] Webhook delivery: `POST /api/integrations/webhooks/subscribe` stores subscriptions, but nothing sends `message.created` / `message.viewed` / `message.burned` events to them; build delivery with request signing and retries
 - [ ] Slack message creator (`/slack/command`, `/slack/actions`): returns 501. The old version put plaintext and the password in the link, so it needs a redesign around client-side encryption
 - [ ] Zapier message creator (`/zapier/create`): returns 501, same redesign needed
 - [ ] Discord message creator (`/discord/create`): returns 501, same redesign needed
 
 ### Technical debt
-- [ ] Rollback files for migrations 0001-0012 (0013 onward have them)
 - [ ] Snyk: replace the hard-coded test passwords in the end-to-end tests with random ones, and ignore the Turnstile false positive in the Snyk app
 
 ### Ideas (unscheduled)
@@ -168,4 +176,4 @@ Solo project for now, open to collaboration in Q2:
 
 ---
 
-**Last updated**: Nov 26, 2026 · **Current version**: v1.16.0 · **Next release**: v1.17.0
+**Last updated**: Nov 30, 2026 · **Current version**: v1.17.0 · **Next release**: v1.18.0

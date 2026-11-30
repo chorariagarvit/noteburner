@@ -170,6 +170,38 @@ test.describe('Platform Integrations', () => {
       expect(data.subscribed_events).toContain('message.burned');
     });
 
+    test('shows the signing secret once; list never repeats it; delete removes the webhook', async ({ request }) => {
+      const sub = await request.post('/api/integrations/webhooks/subscribe', {
+        headers: { 'X-API-Key': apiKey },
+        data: { webhook_url: 'https://hooks.example.com/lifecycle', events: ['message.viewed'] }
+      });
+      expect(sub.status()).toBe(200);
+      const { webhook_id, secret } = await sub.json();
+      expect(secret).toMatch(/^whsec_[0-9a-f]{64}$/);
+
+      const list = await request.get('/api/integrations/webhooks', { headers: { 'X-API-Key': apiKey } });
+      expect(list.status()).toBe(200);
+      const body = await list.json();
+      const mine = body.webhooks.find((w) => w.id === webhook_id);
+      expect(mine).toMatchObject({ url: 'https://hooks.example.com/lifecycle', events: ['message.viewed'], active: true });
+      expect(JSON.stringify(body)).not.toContain(secret);
+      expect(mine.secret).toBeUndefined();
+
+      // Another account's key can neither see nor remove it
+      const otherKey = await createApiKey(request);
+      const otherList = await (await request.get('/api/integrations/webhooks', { headers: { 'X-API-Key': otherKey } })).json();
+      expect(otherList.webhooks.find((w) => w.id === webhook_id)).toBeUndefined();
+      expect((await request.delete(`/api/integrations/webhooks/${webhook_id}`, { headers: { 'X-API-Key': otherKey } })).status()).toBe(404);
+
+      expect((await request.delete(`/api/integrations/webhooks/${webhook_id}`, { headers: { 'X-API-Key': apiKey } })).status()).toBe(200);
+      expect((await request.delete(`/api/integrations/webhooks/${webhook_id}`, { headers: { 'X-API-Key': apiKey } })).status()).toBe(404);
+    });
+
+    test('webhook calls need an API key', async ({ request }) => {
+      expect((await request.get('/api/integrations/webhooks')).status()).toBe(401);
+      expect((await request.delete('/api/integrations/webhooks/nope')).status()).toBe(401);
+    });
+
     test('should require HTTPS webhook URL', async ({ request }) => {
       const response = await request.post('/api/integrations/webhooks/subscribe', {
         data: {

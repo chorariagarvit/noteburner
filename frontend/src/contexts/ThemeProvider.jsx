@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ThemeContext } from './ThemeContext';
-import { STORAGE_KEY, getStorage, readScheme, writeScheme, nextScheme, metaContent, isDark } from '../utils/theme';
+import { STORAGE_KEY, getStorage, readScheme, writeScheme, metaContent, isDark } from '../utils/theme';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
@@ -39,7 +39,6 @@ export function ThemeProvider({ children }) {
   const value = useMemo(() => ({
     scheme,
     setScheme,
-    cycleScheme: () => setScheme((current) => nextScheme(current)),
     darkMode: isDark(scheme, systemDark),
   }), [scheme, systemDark]);
 

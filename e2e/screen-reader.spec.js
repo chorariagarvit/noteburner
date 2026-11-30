@@ -51,7 +51,7 @@ test.describe('Names', () => {
 
 test.describe('Headings', () => {
   test('every public page has exactly one level 1 heading, and it is not just the site name', async ({ page }) => {
-    for (const path of ['/', '/create', '/privacy', '/support', '/changelog', '/login', '/signup', '/forgot-password', '/pricing', '/docs/api', '/leaderboard', '/achievements']) {
+    for (const path of ['/', '/create', '/privacy', '/support', '/changelog', '/login', '/signup', '/forgot-password', '/pricing', '/docs/api', '/leaderboard', '/achievements', '/settings']) {
       await page.goto(path);
       const headings = page.getByRole('heading', { level: 1 });
       await expect(headings, `${path} should have one h1`).toHaveCount(1);

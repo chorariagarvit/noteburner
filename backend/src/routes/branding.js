@@ -12,7 +12,7 @@ async function checkTeamAdmin(db, teamId, userId) {
     SELECT role FROM team_members WHERE team_id = ? AND user_id = ?
   `).bind(teamId, userId).first();
 
-  return member && member.role === 'admin';
+  return member?.role === 'admin';
 }
 
 /**

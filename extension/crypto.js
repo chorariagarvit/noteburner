@@ -144,7 +144,7 @@ async function fetchWithTimeout(url, options = {}) {
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (err) {
-    if (err && err.name === 'AbortError') {
+    if (err?.name === 'AbortError') {
       throw new Error('The server took too long to respond. Please try again.');
     }
     throw new Error('Could not reach NoteBurner. Check your connection and try again.');
