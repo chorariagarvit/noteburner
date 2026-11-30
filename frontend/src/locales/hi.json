@@ -10,7 +10,8 @@
     "signup": "साइन अप",
     "profile": "प्रोफ़ाइल",
     "logout": "साइन आउट",
-    "premium": "प्रीमियम"
+    "premium": "प्रीमियम",
+    "settings": "सेटिंग्स"
   },
   "home": {
     "hero": {
@@ -674,7 +675,9 @@
     "hoursAgo": "{n} hour{s} ago",
     "daysAgo": "{n} day{s} ago",
     "privacyTitle": "🔒 Privacy First",
-    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration."
+    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration.",
+    "eventSucceeded": "सफल",
+    "eventFailed": "विफल"
   },
   "onboarding": {
     "header": "Getting Started",
@@ -890,5 +893,11 @@
   },
   "camera": {
     "dialogLabel": "कैमरा"
+  },
+  "settings": {
+    "title": "सेटिंग्स",
+    "intro": "ये विकल्प केवल इस ब्राउज़र पर लागू होते हैं। इनमें से कुछ भी सर्वर को नहीं भेजा जाता।",
+    "themeLegend": "थीम",
+    "themeHelp": "“सिस्टम” आपके डिवाइस का अनुसरण करता है और उसके साथ बदलता है। “हल्का” और “गहरा” वैसे ही रहते हैं जैसा आप चुनें, डिवाइस कुछ भी करे।"
   }
 }

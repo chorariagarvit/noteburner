@@ -45,7 +45,7 @@ npx wrangler d1 execute noteburner-db --remote --file backup.sql
 1. Roll back the Worker release first (`git revert`, push to `main`), so the code no longer needs the new columns.
 2. Note the Time Travel bookmark (`wrangler d1 time-travel info noteburner-db`) so you can restore to it if needed.
 3. `scripts/migrate-down.sh 0014 --remote` (type the number again to confirm). Only the newest migration should be rolled back.
-4. Every migration from 0013 on has a rollback file in `backend/migrations-rollback/`, and a test fails if one is missing.
+4. Every migration has a rollback file in `backend/migrations-rollback/`, and a test fails if one is missing.
 
 ## If the whole site is down
 

@@ -1,13 +1,11 @@
-import React, { useContext, useState } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Flame, Moon, Sun, Monitor, Trophy, Gift, Users, UserCircle, LogOut, LogIn, Star } from 'lucide-react';
-import { ThemeContext } from '../contexts/ThemeContext';
+import { Flame, Settings, Trophy, Gift, Users, UserCircle, LogOut, LogIn, Star } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useI18n } from '../contexts/I18nContext';
 import LanguageSwitcher from './LanguageSwitcher';
 
 function Header() {
-  const { scheme, cycleScheme } = useContext(ThemeContext);
   const { user, isAuthenticated, logout } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -19,7 +17,6 @@ function Header() {
     navigate('/');
   };
   
-  const themeLabel = [t('a11y.theme'), t('a11y.theme_' + scheme)].join(': ');
   const userMenuLabel = user?.displayName ? [t('a11y.userMenu'), user.displayName].join(': ') : t('a11y.userMenu');
 
   return (
@@ -78,18 +75,14 @@ function Header() {
             
             <LanguageSwitcher />
             
-            <button
-              type="button"
-              onClick={cycleScheme}
+            <Link
+              to="/settings"
               className="p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
-              aria-label={themeLabel}
-              title={themeLabel}
-              data-scheme={scheme}
+              aria-label={t('nav.settings')}
+              title={t('nav.settings')}
             >
-              {scheme === 'dark' && <Moon className="w-5 h-5 text-gray-700 dark:text-gray-200" aria-hidden="true" />}
-              {scheme === 'light' && <Sun className="w-5 h-5 text-yellow-500" aria-hidden="true" />}
-              {scheme === 'system' && <Monitor className="w-5 h-5 text-gray-700 dark:text-gray-200" aria-hidden="true" />}
-            </button>
+              <Settings className="w-5 h-5 text-gray-700 dark:text-gray-200" aria-hidden="true" />
+            </Link>
 
             {/* Authentication / User Menu */}
             {isAuthenticated ? (

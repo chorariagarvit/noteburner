@@ -10,7 +10,8 @@
     "signup": "Registrieren",
     "profile": "Profil",
     "logout": "Abmelden",
-    "premium": "Premium"
+    "premium": "Premium",
+    "settings": "Einstellungen"
   },
   "home": {
     "hero": {
@@ -674,7 +675,9 @@
     "hoursAgo": "{n} hour{s} ago",
     "daysAgo": "{n} day{s} ago",
     "privacyTitle": "🔒 Privacy First",
-    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration."
+    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration.",
+    "eventSucceeded": "Erfolgreich",
+    "eventFailed": "Fehlgeschlagen"
   },
   "onboarding": {
     "header": "Getting Started",
@@ -890,5 +893,11 @@
   },
   "camera": {
     "dialogLabel": "Kamera"
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "intro": "Auswahlmöglichkeiten, die nur für diesen Browser gelten. Nichts davon wird an den Server gesendet.",
+    "themeLegend": "Design",
+    "themeHelp": "System folgt Ihrem Gerät und wechselt mit ihm. Hell und Dunkel bleiben, wie Sie sie wählen, unabhängig vom Gerät."
   }
 }

@@ -1,4 +1,4 @@
-// Every migration from 0013 on must ship a rollback file, so a bad release can be undone (docs/DISASTER_RECOVERY.md).
+// Every migration must ship a rollback file, so a bad release can be undone (docs/DISASTER_RECOVERY.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const up = fs.readdirSync(path.join(root, 'migrations')).filter((f) => f.endsWith('.sql')).sort();
 const down = fs.readdirSync(path.join(root, 'migrations-rollback')).filter((f) => f.endsWith('.down.sql'));
-const FIRST_WITH_ROLLBACK = 13;
+const FIRST_WITH_ROLLBACK = 1;
 
-test('every migration from 0013 on has a rollback file', () => {
+test('every migration has a rollback file', () => {
   const missing = up
     .filter((f) => Number(f.slice(0, 4)) >= FIRST_WITH_ROLLBACK)
     .filter((f) => !down.includes(f.replace(/\.sql$/, '.down.sql')));

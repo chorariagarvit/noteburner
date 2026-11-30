@@ -20,7 +20,7 @@ async function authorizeUpload(c, token) {
     `SELECT media_files, creator_token FROM messages
      WHERE token = ? AND accessed = 0 AND (expires_at IS NULL OR expires_at > ?)`
   ).bind(token, Date.now()).first();
-  if (!message || !message.creator_token) return null;
+  if (!message?.creator_token) return null;
   const verdict = await matchesCreatorToken(message.creator_token, creatorToken);
   if (!verdict.ok) return null;
   if (verdict.legacy) await upgradeCreatorToken(c.env.DB, token, creatorToken);

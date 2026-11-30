@@ -10,7 +10,8 @@
     "signup": "Sign Up",
     "profile": "Profile",
     "logout": "Sign out",
-    "premium": "Premium"
+    "premium": "Premium",
+    "settings": "Settings"
   },
   "home": {
     "hero": {
@@ -674,7 +675,9 @@
     "hoursAgo": "{n} hour{s} ago",
     "daysAgo": "{n} day{s} ago",
     "privacyTitle": "🔒 Privacy First",
-    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration."
+    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration.",
+    "eventSucceeded": "Succeeded",
+    "eventFailed": "Failed"
   },
   "onboarding": {
     "header": "Getting Started",
@@ -890,5 +893,11 @@
   },
   "camera": {
     "dialogLabel": "Camera"
+  },
+  "settings": {
+    "title": "Settings",
+    "intro": "Choices that apply to this browser only. Nothing here is sent to the server.",
+    "themeLegend": "Theme",
+    "themeHelp": "System follows your device and switches with it. Light and Dark stay as you choose, whatever the device does."
   }
 }

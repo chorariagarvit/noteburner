@@ -81,11 +81,37 @@ Typical errors: `401 AUTH_TAG_REQUIRED` / `BAD_AUTH_TAG`, `403 TOTP_REQUIRED`, `
 
 The list and read calls never return `creator_token`; a message can only be read through the one-time link. Errors carry a `code`: `INVALID_IV_OR_SALT`, `MESSAGE_TOO_LARGE` (413), `INVALID_EXPIRY`, `INVALID_SLUG`, `SLUG_TAKEN`, `TEAM_ACCESS_DENIED`.
 
-## Webhooks (subscriptions only)
+## Webhooks
 
-`POST /api/integrations/webhooks/subscribe` with `{ "api_key": "...", "webhook_url": "https://...", "events": ["message.created", "message.viewed", "message.burned"] }` stores a public HTTPS endpoint (private and local hosts are refused; the default event is `message.burned`).
+Webhooks tell your server when a message you created through the API is created, viewed or burned. Authenticate with an API key (`X-API-Key` header).
 
-**Delivery is not implemented yet:** the subscription is saved, but the backend does not send events to it. Do not rely on webhooks until delivery (with request signing) is built; it is on the [roadmap](../ROADMAP.md).
+| Call | What it does |
+|---|---|
+| `POST /api/integrations/webhooks/subscribe` with `{ "webhook_url": "https://...", "events": ["message.created", "message.viewed", "message.burned"] }` | Subscribes a public HTTPS endpoint (private and local hosts are refused; the default event is `message.burned`; at most 10 per account). The answer contains `webhook_id` and a signing `secret`, **shown once**. |
+| `GET /api/integrations/webhooks` | Lists your webhooks (never the secret), with `active` and `failure_count`. |
+| `DELETE /api/integrations/webhooks/:id` | Removes one. |
+
+**Events** are sent for messages created through the API (`POST /api/v1/messages`), never for messages created on the website. They carry the message identifier and counters, never its content:
+
+| Event | When | `data` |
+|---|---|---|
+| `message.created` | The message was created | `message_id`, `expires_at`, `created_via` |
+| `message.viewed` | The ciphertext was released to a reader | `message_id`, `view_count`, `views_remaining` (`null` = unlimited) |
+| `message.burned` | The message was destroyed by a delete, by the API or by too many wrong passwords | `message_id`, `reason` (`deleted`, `api`, `password_attempts`) |
+
+Expiry is not an event. Every delivery is a `POST` with this JSON body: `{ "id": "...", "event": "message.burned", "created_at": "2026-12-01T10:00:00.000Z", "data": { ... } }`.
+
+**Headers:** `X-NoteBurner-Event`, `X-NoteBurner-Delivery` (the `id`, the same on every retry: use it to ignore duplicates), `X-NoteBurner-Timestamp` (seconds) and `X-NoteBurner-Signature: sha256=<hex>`.
+
+**Verify the signature** with the secret from subscribe time: it is the HMAC-SHA256 of `<timestamp>.<raw body>`. Compare in constant time and reject a timestamp more than 5 minutes old.
+
+```js
+import crypto from 'node:crypto';
+const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex');
+const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatureHeader));
+```
+
+**Answer with a 2xx within 5 seconds.** Redirects are not followed and count as failures. A failed delivery is retried by the hourly job, 5 attempts in total (so a retry can arrive up to an hour after it is due). A webhook whose deliveries fail 20 times in a row is switched off (`active: false`); delete it and subscribe again after fixing the endpoint. Delivery records are kept for 7 days.
 
 ## Audit log: `GET /api/audit/:token`
 

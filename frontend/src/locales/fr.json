@@ -10,7 +10,8 @@
     "signup": "S'inscrire",
     "profile": "Profil",
     "logout": "Se déconnecter",
-    "premium": "Premium"
+    "premium": "Premium",
+    "settings": "Paramètres"
   },
   "home": {
     "hero": {
@@ -674,7 +675,9 @@
     "hoursAgo": "{n} hour{s} ago",
     "daysAgo": "{n} day{s} ago",
     "privacyTitle": "🔒 Privacy First",
-    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration."
+    "privacyDesc": "We only log country-level location (no IPs, no cities). Audit logs are automatically deleted 30 days after message expiration.",
+    "eventSucceeded": "Réussi",
+    "eventFailed": "Échec"
   },
   "onboarding": {
     "header": "Getting Started",
@@ -890,5 +893,11 @@
   },
   "camera": {
     "dialogLabel": "Caméra"
+  },
+  "settings": {
+    "title": "Paramètres",
+    "intro": "Des choix qui ne s’appliquent qu’à ce navigateur. Rien de tout cela n’est envoyé au serveur.",
+    "themeLegend": "Thème",
+    "themeHelp": "Système suit votre appareil et change avec lui. Clair et Sombre restent tels que vous les choisissez, quoi que fasse l’appareil."
   }
 }

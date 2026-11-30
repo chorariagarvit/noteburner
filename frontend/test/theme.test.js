@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { STORAGE_KEY, SCHEMES, getStorage, readScheme, writeScheme, nextScheme, metaContent, isDark } from '../src/utils/theme.js';
+import { STORAGE_KEY, SCHEMES, getStorage, readScheme, writeScheme, metaContent, isDark } from '../src/utils/theme.js';
 
 const memoryStorage = (initial = {}) => {
   const data = new Map(Object.entries(initial));
@@ -53,13 +53,6 @@ test('writeScheme: light and dark are stored, system clears the entry', () => {
   writeScheme(s, 'system');
   assert.deepEqual(s.dump(), {});
   assert.doesNotThrow(() => writeScheme(blockedStorage(), 'dark'));
-});
-
-test('the button cycles system -> light -> dark -> system', () => {
-  assert.equal(nextScheme('system'), 'light');
-  assert.equal(nextScheme('light'), 'dark');
-  assert.equal(nextScheme('dark'), 'system');
-  assert.equal(nextScheme('anything else'), 'system');
 });
 
 test('the <meta> says "light dark" (follow the system) unless a scheme is pinned', () => {

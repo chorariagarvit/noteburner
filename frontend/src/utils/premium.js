@@ -21,7 +21,9 @@ export async function getPremiumStatus(token, { force = false } = {}) {
       if (cached && Date.now() - cached._ts < CACHE_TTL) {
         return cached;
       }
-    } catch (_) {}
+    } catch {
+      // unreadable cache: fall through and fetch fresh data
+    }
   }
 
   try {

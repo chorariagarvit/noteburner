@@ -6,6 +6,7 @@ import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS } from '../utils/messageOptions.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
+import { emitWebhookEvent } from '../utils/webhooks.js';
 
 const router = new Hono();
 
@@ -257,6 +258,7 @@ router.post('/messages', async (c) => {
   `).bind(token, creatorCountry, JSON.stringify({ via: 'api', user_id: userId }), teamId ? String(teamId) : null).run();
 
   await bumpTeamStat(c.env.DB, teamId, 'messages_created');
+  await emitWebhookEvent(c, userId, 'message.created', { message_id: token, expires_at: expiresAt, created_via: 'api' });
 
   const frontendUrl = c.env.FRONTEND_URL || 'https://noteburner.work';
   const messageUrl = finalSlug
@@ -321,6 +323,7 @@ router.delete('/messages/:id', async (c) => {
   `).bind(messageId, JSON.stringify({ via: 'api', user_id: userId }), message.team_id || null).run();
 
   await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
+  await emitWebhookEvent(c, userId, 'message.burned', { message_id: messageId, reason: 'api' });
 
   return c.json({ success: true, message: 'Message deleted' });
 });

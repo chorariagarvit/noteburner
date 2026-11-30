@@ -248,7 +248,7 @@ router.post('/:id/members', requireAuth, async (c) => {
     return c.json({ error: 'Invalid role', code: 'INVALID_ROLE' }, 400);
   }
 
-  if (!email || !email.includes('@')) {
+  if (!email?.includes('@')) {
     return c.json({ error: 'Valid email required', code: 'INVALID_EMAIL' }, 400);
   }
 

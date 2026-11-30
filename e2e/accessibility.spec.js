@@ -13,7 +13,7 @@ test.beforeEach(async ({}, testInfo) => {
 });
 
 const PUBLIC_PAGES = ['/', '/create', '/login', '/signup', '/forgot-password', '/reset-password?token=sample', '/verify-email?token=sample',
-  '/achievements', '/leaderboard', '/referrals', '/invite', '/privacy', '/changelog', '/support', '/docs/api', '/pricing', '/premium',
+  '/achievements', '/leaderboard', '/referrals', '/invite', '/privacy', '/changelog', '/support', '/docs/api', '/pricing', '/premium', '/settings',
   '/m/sample-token-for-the-scan', '/page-that-does-not-exist'];
 const TEAM_PAGES = ['/api-keys', '/teams', '/teams/new', '/teams/:id', '/teams/:id/branding', '/teams/:id/compliance'];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];

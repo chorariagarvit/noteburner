@@ -33,9 +33,6 @@ export function writeScheme(storage, scheme) {
   }
 }
 
-/** The order the header button cycles through. */
-export const nextScheme = (scheme) => ({ system: 'light', light: 'dark', dark: 'system' })[scheme] ?? 'system';
-
 /** Value of <meta name="color-scheme">: "light dark" means "follow the system". */
 export const metaContent = (scheme) => (scheme === 'light' || scheme === 'dark' ? scheme : 'light dark');
 

@@ -355,13 +355,11 @@ test.describe('Message Creation', () => {
   });
 
   test('should persist the chosen colour scheme across a reload', async ({ page }) => {
-    await page.goto('/');
-    const toggle = page.locator('button[data-scheme]');
+    await page.goto('/settings');
     const meta = page.locator('meta[name="color-scheme"]');
     await expect(meta).toHaveAttribute('content', 'light dark'); // default: follow the system
 
-    await toggle.click(); // System -> Light
-    await toggle.click(); // Light -> Dark
+    await page.getByRole('radio', { name: 'Dark' }).check();
     await expect(meta).toHaveAttribute('content', 'dark');
 
     await page.reload();

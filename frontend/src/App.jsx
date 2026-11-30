@@ -34,6 +34,7 @@ const BrandingCustomizer = lazy(() => import('./components/enterprise/BrandingCu
 const ComplianceDashboard = lazy(() => import('./components/enterprise/ComplianceDashboard'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const PremiumPage = lazy(() => import('./pages/PremiumPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 // A failed prefetch (offline, or the visitor navigated away mid-download) is harmless: the page loads normally when opened
 const preloadCoreFlows = () => {
   import('./pages/CreateMessage').catch(() => {});
@@ -110,6 +111,7 @@ function App() {
                 {/* Pricing & Premium */}
                 <Route path="/pricing" element={<PricingPage />} />
                 <Route path="/premium" element={<PremiumPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
 
                 <Route path="*" element={<HomePage />} />
               </Routes>

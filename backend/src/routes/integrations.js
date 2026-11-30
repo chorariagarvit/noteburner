@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
-import { nanoid } from 'nanoid';
 import crypto from 'node:crypto';
 import { findActiveApiKey } from '../utils/apiKeys.js';
 import { verifySlackSignature } from '../utils/slackSignature.js';
+import { WEBHOOK_EVENTS, MAX_WEBHOOKS_PER_USER, isPublicHttpsUrl, createWebhook } from '../utils/webhooks.js';
 
 const router = new Hono();
 
@@ -93,57 +93,74 @@ router.get('/zapier/auth', async (c) => {
 });
 
 /**
- * Webhook Events (for Zapier triggers)
- * POST /api/integrations/webhooks/subscribe
+ * Webhooks
+ *   POST   /api/integrations/webhooks/subscribe   { webhook_url, events } -> { webhook_id, secret }
+ *   GET    /api/integrations/webhooks             list your webhooks (no secrets)
+ *   DELETE /api/integrations/webhooks/:id         remove one
+ * Authenticated with an API key (X-API-Key header). The signing secret is shown once, on subscribe.
+ * Events are sent for messages created through the API: see docs/API.md.
  */
+async function apiKeyOwner(c, bodyKey) {
+  return findActiveApiKey(c.env.DB, c.req.header('X-API-Key') || bodyKey);
+}
+
 router.post('/webhooks/subscribe', async (c) => {
   try {
     const { api_key, webhook_url, events } = await c.req.json();
 
-    // Verify API key
-    const validKey = await findActiveApiKey(c.env.DB, c.req.header('X-API-Key') || api_key);
-
+    const validKey = await apiKeyOwner(c, api_key);
     if (!validKey) {
       return c.json({ error: 'Invalid API key' }, 401);
     }
 
-    // Validate webhook URL
-    let hostname = '';
-    try { hostname = new URL(webhook_url).hostname.toLowerCase(); } catch { /* invalid */ }
-    const isPrivateHost = !hostname || hostname === 'localhost' || hostname.endsWith('.local') ||
-      hostname.endsWith('.internal') || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(hostname) ||
-      hostname === '[::1]' || hostname.startsWith('[');
-    if (!webhook_url || !webhook_url.startsWith('https://') || isPrivateHost) {
+    if (typeof webhook_url !== 'string' || !isPublicHttpsUrl(webhook_url)) {
       return c.json({ error: 'Valid public HTTPS webhook URL required' }, 400);
     }
 
-    // Supported events: message.created, message.viewed, message.burned
-    const allowedEvents = ['message.created', 'message.viewed', 'message.burned'];
-    const subscribedEvents = events?.filter(e => allowedEvents.includes(e)) || ['message.burned'];
+    const requested = Array.isArray(events) ? events.filter((e) => WEBHOOK_EVENTS.includes(e)) : [];
+    const subscribedEvents = requested.length ? [...new Set(requested)] : ['message.burned'];
 
-    const webhookId = nanoid(16);
+    const count = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM webhooks WHERE user_id = ? AND active = 1`)
+      .bind(validKey.user_id).first();
+    if ((count?.n || 0) >= MAX_WEBHOOKS_PER_USER) {
+      return c.json({ error: `At most ${MAX_WEBHOOKS_PER_USER} webhooks per account` }, 400);
+    }
 
-    // Store webhook subscription
-    await c.env.DB.prepare(`
-      INSERT INTO webhooks (id, user_id, url, events, active)
-      VALUES (?, ?, ?, ?, 1)
-    `).bind(
-      webhookId,
-      validKey.user_id,
-      webhook_url,
-      JSON.stringify(subscribedEvents)
-    ).run();
+    const { id, secret } = await createWebhook(c.env, { userId: validKey.user_id, url: webhook_url, events: subscribedEvents });
 
     return c.json({
       success: true,
-      webhook_id: webhookId,
-      subscribed_events: subscribedEvents
+      webhook_id: id,
+      subscribed_events: subscribedEvents,
+      secret // shown once: use it to verify the X-NoteBurner-Signature header
     });
 
   } catch (error) {
     console.error('Webhook subscribe error:', error);
     return c.json({ error: 'Failed to subscribe webhook' }, 500);
   }
+});
+
+router.get('/webhooks', async (c) => {
+  const owner = await apiKeyOwner(c);
+  if (!owner) return c.json({ error: 'Invalid API key' }, 401);
+  const { results } = await c.env.DB.prepare(
+    `SELECT id, url, events, active, created_at, last_triggered_at, failure_count
+     FROM webhooks WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`
+  ).bind(owner.user_id).all();
+  return c.json({
+    webhooks: (results || []).map((w) => ({ ...w, events: JSON.parse(w.events), active: w.active === 1 }))
+  });
+});
+
+router.delete('/webhooks/:id', async (c) => {
+  const owner = await apiKeyOwner(c);
+  if (!owner) return c.json({ error: 'Invalid API key' }, 401);
+  const gone = await c.env.DB.prepare(`DELETE FROM webhooks WHERE id = ? AND user_id = ? RETURNING id`)
+    .bind(c.req.param('id'), owner.user_id).first();
+  if (!gone) return c.json({ error: 'Webhook not found' }, 404);
+  await c.env.DB.prepare(`DELETE FROM webhook_deliveries WHERE webhook_id = ?`).bind(gone.id).run();
+  return c.json({ success: true });
 });
 
 /**

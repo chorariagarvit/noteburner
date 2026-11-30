@@ -111,7 +111,7 @@ self.addEventListener('fetch', (event) => {
         return fetch(request)
           .then((response) => {
             // Don't cache non-200 responses
-            if (!response || response.status !== 200 || response.type === 'error') {
+            if (response?.status !== 200 || response.type === 'error') {
               return response;
             }
             // Never cache an HTML SPA-fallback as a static asset (e.g. missing image/script)

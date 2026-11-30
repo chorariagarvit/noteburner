@@ -39,7 +39,7 @@ function ViewMessage() {
   const [linkStatus, setLinkStatus] = useState('checking');
   const [checkAttempt, setCheckAttempt] = useState(0);
   // The server says whether THIS visitor's country may open the message (Cloudflare geolocation)
-  const geoBlocked = !!(meta && meta.geoRestricted && !meta.geoAllowed);
+  const geoBlocked = !!(meta?.geoRestricted && !meta.geoAllowed);
   const [totpError, setTotpError] = useState('');
   const timeLeft = useCountdown(expiresAt);
   

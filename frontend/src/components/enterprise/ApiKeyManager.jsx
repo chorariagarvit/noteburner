@@ -31,7 +31,7 @@ export default function ApiKeyManager() {
 
       if (!response.ok) {
         const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
+        if (contentType?.includes('application/json')) {
           const errorData = await response.json();
           throw new Error(errorData.error || 'Failed to load API keys');
         } else {
@@ -64,7 +64,7 @@ export default function ApiKeyManager() {
 
       if (!response.ok) {
         const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
+        if (contentType?.includes('application/json')) {
           const errorData = await response.json();
           throw new Error(errorData.error || 'Failed to create API key');
         } else {
@@ -95,7 +95,7 @@ export default function ApiKeyManager() {
 
       if (!response.ok) {
         const contentType = response.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
+        if (contentType?.includes('application/json')) {
           const errorData = await response.json();
           throw new Error(errorData.error || 'Failed to revoke API key');
         } else {
