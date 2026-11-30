@@ -3,7 +3,7 @@
  * API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, IV, createMessage, newUser, newApiKey, bareContext } from './api-helpers.js';
+import { API, IV, newUser, newApiKey, bareContext } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 test.describe.configure({ timeout: 120_000 });

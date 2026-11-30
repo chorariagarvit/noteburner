@@ -98,7 +98,7 @@ test.describe('Viral Mechanics Features', () => {
     const progressMessages = ['🚀', '⚡', '🔐', '✨', 'Launching', 'Flying', 'Encrypting', 'Almost there'];
 
     // At least one should appear during upload
-    const foundMessage = await Promise.race([
+    await Promise.race([
       ...progressMessages.map(msg =>
         page.locator(`text=/${msg}/i`).waitFor({ state: 'visible', timeout: 5000 })
           .then(() => true)
@@ -292,7 +292,7 @@ test.describe('Viral Mechanics Features', () => {
     // Check for stat labels
     const statLabels = ['Messages Created', 'Messages Burned', 'Files Encrypted'];
     for (const label of statLabels) {
-      const hasLabel = await statsSection.locator(`text=${label}`).isVisible().catch(() => false);
+      await statsSection.locator(`text=${label}`).isVisible().catch(() => false);
       // Labels might vary, but section should exist
     }
   });
@@ -310,7 +310,7 @@ test.describe('Viral Mechanics Features', () => {
     await submitButton.click();
 
     // Button should change during processing
-    const isDisabled = await submitButton.isDisabled({ timeout: 1000 }).catch(() => false);
+    await submitButton.isDisabled({ timeout: 1000 }).catch(() => false);
     
     await expect(page.getByRole('heading', { name: 'Message Created Successfully' })).toBeVisible({ timeout: 30000 });
   });

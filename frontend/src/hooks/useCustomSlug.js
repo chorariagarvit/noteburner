@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import debounce from 'lodash.debounce';
 import { checkSlugAvailability } from '../utils/api';
 
@@ -12,8 +12,8 @@ export function useCustomSlug() {
   const [slugError, setSlugError] = useState('');
 
   // Debounced slug validation
-  const checkSlug = useCallback(
-    debounce(async (slug) => {
+  const checkSlug = useMemo(
+    () => debounce(async (slug) => {
       if (!slug) {
         setSlugStatus('');
         setSlugError('');

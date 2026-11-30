@@ -371,8 +371,6 @@ test.describe('Message Creation', () => {
     await page.goto('/');
 
     // Look for file size limit information
-    const fileSizeInfo = page.locator('text=/100.*MB|File size|Maximum/i');
-    const hasInfo = await fileSizeInfo.isVisible().catch(() => false);
     
     // Upload a small file and verify it works
     await page.fill('textarea[placeholder="Enter your secret message..."]', 'File size test');

@@ -21,6 +21,7 @@
     "test:e2e:headed": "npm run test:e2e:setup && playwright test --headed",
     "test:e2e:debug": "playwright test --debug",
     "test:report": "playwright show-report",
+    "lint": "eslint . --max-warnings 0",
     "test:extension": "node --test \"extension/test/*.test.js\"",
     "test:csp": "playwright test -c playwright.csp.config.js",
     "test:modern-web": "node --test scripts/*.test.mjs && node scripts/check-modern-web.mjs",
@@ -41,6 +42,10 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.65.1"
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0"
   }
 }

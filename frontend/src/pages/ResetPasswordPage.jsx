@@ -22,7 +22,7 @@ export default function ResetPasswordPage() {
     if (!token) {
       setError(t('auth.resetPassword.errorInvalid'));
     }
-  }, [token]);
+  }, [token, t]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();

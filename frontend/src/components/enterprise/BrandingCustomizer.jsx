@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { getAuthHeaders, getAuthHeadersWithJSON } from '../../utils/session';
 import { useI18n } from '../../contexts/I18nContext';
@@ -20,11 +20,7 @@ export default function BrandingCustomizer() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
 
-  useEffect(() => {
-    void loadBranding();
-  }, [teamId]);
-
-  const loadBranding = async () => {
+  const loadBranding = useCallback(async () => {
     try {
       const response = await fetch(`${API_BASE}/api/branding/${teamId}`, {
         headers: getAuthHeaders()
@@ -36,7 +32,11 @@ export default function BrandingCustomizer() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [teamId]);
+
+  useEffect(() => {
+    void loadBranding();
+  }, [loadBranding]);
 
   const handleSave = async () => {
     setSaving(true);

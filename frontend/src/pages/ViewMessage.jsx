@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Flame, Lock, Eye, EyeOff, Download, AlertTriangle, X as XIcon, MessageSquare, Clock } from 'lucide-react';
 import { fireConfetti } from '../utils/confetti';
@@ -17,6 +17,9 @@ function ViewMessage() {
   const messageIdentifier = identifier; // Can be either token or custom slug
   const navigate = useNavigate();
   const { t } = useI18n();
+  // The link check below must not run again when only the language changes
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
   
   // State declarations MUST come before useEffect
   const [password, setPassword] = useState('');
@@ -68,7 +71,7 @@ function ViewMessage() {
         if (cancelled) return;
         // 404: no such message or already read. 410: expired. The page says the same for all of them.
         const gone = err.status === 404 || err.status === 410;
-        if (gone) document.title = `${t('view.invalidTitle')} - NoteBurner`;
+        if (gone) document.title = `${tRef.current('view.invalidTitle')} - NoteBurner`;
         setLinkStatus(gone ? 'invalid' : 'unavailable');
       });
     return () => { cancelled = true; };

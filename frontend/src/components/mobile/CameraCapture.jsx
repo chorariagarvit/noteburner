@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Camera, X, Check, RotateCw } from 'lucide-react';
 import { useI18n } from '../../contexts/I18nContext';
 import { useModalA11y } from '../../hooks/useModalA11y';
@@ -70,7 +70,7 @@ const CameraCapture = ({ onCapture, onClose, mode = 'photo' }) => {
   const [error, setError] = useState(null);
 
   // Start camera
-  const startCamera = async () => {
+  const startCamera = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { 
@@ -89,15 +89,15 @@ const CameraCapture = ({ onCapture, onClose, mode = 'photo' }) => {
       setError('Camera access denied. Please enable camera permissions.');
       console.error('Camera error:', err);
     }
-  };
+  }, [facingMode, mode]);
 
   // Stop camera
-  const stopCamera = () => {
+  const stopCamera = useCallback(() => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
     }
-  };
+  }, []);
 
   // Take photo
   const takePhoto = () => {
@@ -177,7 +177,7 @@ const CameraCapture = ({ onCapture, onClose, mode = 'photo' }) => {
   React.useEffect(() => {
     void startCamera();
     return () => stopCamera();
-  }, [facingMode]);
+  }, [startCamera, stopCamera]);
 
   return (
     <div

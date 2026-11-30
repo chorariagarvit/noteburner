@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { Star, Crown, Shield, Check, AlertCircle, Loader2, CreditCard, Bitcoin, Zap } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -36,13 +36,7 @@ export default function PremiumPage() {
     }
   }, [isAuthenticated, navigate, planParam]);
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    void fetchStatus();
-    void fetchUsage();
-  }, [isAuthenticated, token]);
-
-  async function fetchStatus() {
+  const fetchStatus = useCallback(async () => {
     try {
       const res = await fetch(`${API_BASE}/api/premium/status`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -55,9 +49,9 @@ export default function PremiumPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [token]);
 
-  async function fetchUsage() {
+  const fetchUsage = useCallback(async () => {
     try {
       const res = await fetch(`${API_BASE}/api/premium/usage`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -67,7 +61,13 @@ export default function PremiumPage() {
     } catch (e) {
       // Usage is non-critical, ignore errors
     }
-  }
+  }, [token]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void fetchStatus();
+    void fetchUsage();
+  }, [isAuthenticated, fetchStatus, fetchUsage]);
 
   async function handleSubscribe(planId) {
     if (!planId) return;

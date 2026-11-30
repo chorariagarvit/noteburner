@@ -6,7 +6,6 @@ import { randomPassword } from './secrets.js';
 const TEST_PASSWORD_1 = randomPassword();
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:5173';
-const API_URL = process.env.API_URL || 'http://localhost:8787';
 
 test.beforeEach(async ({ page }) => {
   // Disable onboarding modal for E2E tests

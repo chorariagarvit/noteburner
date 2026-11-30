@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useI18n } from '../contexts/I18nContext';
 import { API_BASE } from '../utils/apiBase';
 
@@ -12,11 +12,7 @@ const AuditLogViewer = ({ messageId, creatorToken }) => {
   const [error, setError] = useState(null);
   const { t } = useI18n();
 
-  useEffect(() => {
-    void fetchAuditLogs();
-  }, [messageId, creatorToken]);
-
-  const fetchAuditLogs = async () => {
+  const fetchAuditLogs = useCallback(async () => {
     if (!messageId || !creatorToken) return;
 
     try {
@@ -39,7 +35,11 @@ const AuditLogViewer = ({ messageId, creatorToken }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [messageId, creatorToken]);
+
+  useEffect(() => {
+    void fetchAuditLogs();
+  }, [fetchAuditLogs]);
 
   if (loading) {
     return (
