@@ -10,19 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.17.0] - 2026-11-30
 
 ### Added - Webhook delivery and a Settings page
-- **Webhooks now deliver.** `message.created`, `message.viewed` and `message.burned` are sent to the endpoints you subscribed, for messages created through the API. Every request is signed (`X-NoteBurner-Signature`, an HMAC-SHA256 with a per-webhook secret that is shown once when you subscribe), carries a delivery id that stays the same on retries, and never contains message content. A failed delivery is retried by the hourly job (5 attempts); a webhook that fails 20 deliveries in a row is switched off. See [docs/API.md](docs/API.md).
+- **Webhooks now deliver.** `message.created`, `message.viewed` and `message.burned` are sent to the endpoints you subscribed, for messages created through the API. Every request is signed (`X-NoteBurner-Signature`, an HMAC-SHA256 with a per-webhook secret that is shown once when you subscribe), carries a delivery id that stays the same on retries, and never contains message content (its `message_id` is the SHA-256 of the message token, because the token itself lets anyone holding it burn a message that has no password). A failed delivery is retried by the hourly job (5 attempts, fairly shared between webhooks); a webhook that fails 20 deliveries in a row is switched off. Each webhook receives at most 60 events a minute and keeps at most 100 undelivered ones. `message.burned` also covers auto-burn protections. See [docs/API.md](docs/API.md).
 - **List and delete webhooks:** `GET /api/integrations/webhooks` and `DELETE /api/integrations/webhooks/:id`. At most 10 per account.
 - **Settings page** (`/settings`): the System, Light and Dark choice lives there, as three radio buttons, instead of cycling in the header. The header has a Settings link in its place, which also frees room on phones.
+- **API documentation:** every endpoint of the API (about 80 operations) and the webhooks are published as an OpenAPI 3.1 file at `/openapi.json` (import it in Postman, Insomnia, Bruno or Swagger Editor; linked from the API page), and [docs/WEBHOOKS.md](docs/WEBHOOKS.md) is a step-by-step setup guide with receivers in Node.js and Python. A test fails if the file and the code disagree.
 - Rollback files for migrations 0001 to 0012 (every migration now has one), and `scripts/migrate-down.sh` accepts a full name where two migrations share a number (0002).
 
 ### Changed
+- **License:** the project is MIT licensed everywhere. The `LICENSE` file said GPLv3 while the README and package files said MIT; the file now carries the MIT text, and a test keeps all four places in step.
 - The theme button is gone from the header (the Settings page replaces it).
 - SonarCloud cleanup: optional chains, decorative icons hidden from screen readers, the success and failure icons in the audit log now have names ("Succeeded", "Failed"), and silent `catch` blocks explain themselves.
 
 ### Technical - Upgrading from 1.16.0
 - Apply migration `0015_webhook_delivery.sql` **before** deploying the Worker (it adds a `secret` column to `webhooks` and a `webhook_deliveries` table): `npx wrangler d1 migrations apply noteburner-db --remote`.
-- Webhooks created before this version have no signing secret and are not delivered to: delete them and subscribe again to get a secret.
-- No new Worker secrets. Setting `TOTP_ENCRYPTION_KEY` (already recommended) also encrypts the webhook secrets at rest.
+- Webhooks created before this version have no signing secret: the migration switches them off (`active: false`). Delete them and subscribe again to get a secret.
+- No new Worker secrets. Setting `TOTP_ENCRYPTION_KEY` (already recommended) also encrypts the webhook secrets of webhooks created after it is set. Losing that key breaks every webhook (they fail, then switch off), so keep it with the other secrets.
 - Rollback: `scripts/migrate-down.sh 0015 --remote`, after rolling the Worker back.
 
 ---

@@ -857,7 +857,9 @@
     "subtitle": "Integrate NoteBurner into your applications",
     "authTitle": "Authentication",
     "authDesc": "Include your API key in the X-API-Key header for all requests.",
-    "baseUrl": "Base URL"
+    "baseUrl": "Base URL",
+    "openapiLink": "OpenAPI 3.1 डाउनलोड करें (JSON)",
+    "openapiHelp": "इसे Postman, Insomnia, Bruno या Swagger Editor में इम्पोर्ट करें, या क्लाइंट बनाने में उपयोग करें। इसमें हर endpoint और वेबहुक इवेंट का विवरण है। सोर्स कोड GitHub पर है।"
   },
   "a11y": {
     "github": "GitHub पर NoteBurner",
@@ -898,6 +900,6 @@
     "title": "सेटिंग्स",
     "intro": "ये विकल्प केवल इस ब्राउज़र पर लागू होते हैं। इनमें से कुछ भी सर्वर को नहीं भेजा जाता।",
     "themeLegend": "थीम",
-    "themeHelp": "“सिस्टम” आपके डिवाइस का अनुसरण करता है और उसके साथ बदलता है। “हल्का” और “गहरा” वैसे ही रहते हैं जैसा आप चुनें, डिवाइस कुछ भी करे।"
+    "themeHelp": "“सिस्टम” आपके डिवाइस का अनुसरण करता है और उसके साथ बदलता है। “लाइट” और “डार्क” वैसे ही रहते हैं जैसा आप चुनें, डिवाइस कुछ भी करे।"
   }
 }

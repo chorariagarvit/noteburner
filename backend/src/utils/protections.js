@@ -10,6 +10,7 @@
  * Privacy-first: only country codes are stored (audit_logs), never IP addresses.
  * The creator (holder of the creator token) is never restricted.
  */
+import { emitWebhookEvent } from './webhooks.js';
 import { readCountry } from './geo.js';
 import { deleteExpiredMessage } from './messageHelpers.js';
 import { incrementStat } from './stats.js';
@@ -43,6 +44,7 @@ async function autoBurn(c, message, reason, country) {
   await incrementStat(c.env.DB, 'messages_burned');
   await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
   await logEvent(c, message, 'auto_burned', country, true, { reason });
+  await emitWebhookEvent(c, message.user_id, 'message.burned', { message_id: message.token, reason: 'suspicious' });
   return c.json({
     error: 'This message was destroyed because of suspicious activity.',
     code: 'AUTO_BURNED'

@@ -1,0 +1,6398 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NoteBurner API",
+    "version": "1.17.0",
+    "description": "Programmatic API and webhooks for NoteBurner, a zero-knowledge self-destructing message service. Clients encrypt before sending: the server only ever stores ciphertext. See https://noteburner.work/docs/api and docs/API.md for the crypto format (AES-256-GCM, PBKDF2-SHA256 300,000 iterations, a separate password-derived auth tag). Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls. Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT",
+      "url": "https://github.com/chorariagarvit/noteburner/blob/main/LICENSE"
+    },
+    "contact": {
+      "name": "NoteBurner on GitHub",
+      "url": "https://github.com/chorariagarvit/noteburner"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://noteburner.work/api",
+      "description": "Production (also reachable at https://api.noteburner.work)"
+    },
+    {
+      "url": "http://localhost:8787/api",
+      "description": "Local development (npm run dev in backend/)"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Messages",
+      "description": "Create, read and burn messages (browser, extension and any client that encrypts itself). Anonymous clients authenticate with an app token"
+    },
+    {
+      "name": "Files",
+      "description": "Encrypted file attachments, uploaded in 50 MB chunks"
+    },
+    {
+      "name": "Programmatic API",
+      "description": "`/api/v1`: manage your messages with an API key"
+    },
+    {
+      "name": "Webhooks",
+      "description": "Subscribe an HTTPS endpoint to message events"
+    },
+    {
+      "name": "Auth",
+      "description": "Accounts, sessions and the anonymous app token"
+    },
+    {
+      "name": "API keys",
+      "description": "Create and revoke API keys (from a signed-in session)"
+    },
+    {
+      "name": "Teams",
+      "description": "Teams, members and team message lists"
+    },
+    {
+      "name": "Branding",
+      "description": "Team branding (Team and Enterprise plans)"
+    },
+    {
+      "name": "Compliance",
+      "description": "Retention, GDPR and exports (team admins)"
+    },
+    {
+      "name": "Premium",
+      "description": "Plans, usage and the Stripe webhook"
+    },
+    {
+      "name": "Integrations",
+      "description": "Slack, Zapier and Discord (message creators are disabled)"
+    },
+    {
+      "name": "Monitoring",
+      "description": "Health, ping and public statistics"
+    },
+    {
+      "name": "Account",
+      "description": "Statistics and API keys of the API-key owner"
+    }
+  ],
+  "paths": {
+    "/app-token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Get a signed app token",
+        "description": "For anonymous clients (the web app, the extension). Lasts about an hour. If the operator enabled Cloudflare Turnstile the first call answers 403 CHALLENGE_REQUIRED with a siteKey; send the solved widget as turnstileToken and retry.",
+        "security": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "turnstileToken": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "token",
+                    "expiresAt"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "integer",
+                      "description": "ms since epoch"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Human check required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "const": "CHALLENGE_REQUIRED"
+                    },
+                    "siteKey": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "description": "Server has no signing secret (AUTH_NOT_CONFIGURED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/messages": {
+      "get": {
+        "tags": [
+          "Programmatic API"
+        ],
+        "operationId": "listMessages",
+        "summary": "List your messages",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this team's messages"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of messages (never includes creator tokens)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MessageSummary"
+                      }
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Programmatic API"
+        ],
+        "operationId": "createMessage",
+        "summary": "Create a message",
+        "description": "Send ciphertext you encrypted yourself. Keep creator_token: it is shown once and is the only credential that can burn the message without its password.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMessageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateMessageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request. Codes: ENCRYPTION_DATA_REQUIRED, INVALID_IV_OR_SALT, INVALID_AUTH_TAG, INVALID_EXPIRY, INVALID_SLUG, PASSWORD_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "TEAM_ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SLUG_TAKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "MESSAGE_TOO_LARGE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/v1/messages/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Message token (or the webhook / API key id)"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Programmatic API"
+        ],
+        "operationId": "getMessage",
+        "summary": "Message metadata (never its content)",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": {
+                      "$ref": "#/components/schemas/MessageDetail"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Programmatic API"
+        ],
+        "operationId": "deleteMessage",
+        "summary": "Delete (burn) a message",
+        "description": "Sends a message.burned webhook event with reason api.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "getStats",
+        "summary": "Usage statistics for your messages",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only this team's messages"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stats": {
+                      "$ref": "#/components/schemas/Stats"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/api-keys": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "listApiKeys",
+        "summary": "List your API keys",
+        "description": "Keys cannot be created with an API key: use POST /api/api-keys with a session so a leaked key cannot mint more.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Keys (the key values are never returned)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "api_keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/v1/api-keys/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Message token (or the webhook / API key id)"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "revokeApiKey",
+        "summary": "Revoke an API key",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/integrations/webhooks/subscribe": {
+      "post": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "subscribeWebhook",
+        "summary": "Subscribe an endpoint",
+        "description": "Public HTTPS URLs only. At most 10 per account and one subscription per URL. The signing secret is returned once.",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookSubscribeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Subscribed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookSubscribeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid URL, or WEBHOOK_LIMIT (10 active webhooks)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "WEBHOOK_EXISTS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/webhooks": {
+      "get": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "listWebhooks",
+        "summary": "List your webhooks (never the secret)",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhooks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "webhooks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Webhook"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/integrations/webhooks/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Message token (or the webhook / API key id)"
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Webhooks"
+        ],
+        "operationId": "deleteWebhook",
+        "summary": "Delete a webhook and its pending deliveries",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/messages/check-slug/{slug}": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Is a custom link name free?",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 30 per minute.",
+        "operationId": "checkSlug",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Availability",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlugCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/messages": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Create a message (browser and extension clients)",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Encrypt in the client first. For programs with an API key, use POST /v1/messages. Rate limit: 10 per minute per client.",
+        "operationId": "createBrowserMessage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrowserCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid fields, or GEO_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This custom URL is already taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Message too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/messages/group": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Create one link per recipient",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 5 per minute.",
+        "operationId": "createGroupMessage",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupCreateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Message too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/messages/{identifier}/meta": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Message settings, without the ciphertext",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 60 per minute.",
+        "operationId": "getMessageMeta",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token or custom slug"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Meta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageMeta"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or already accessed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Expired or already viewed (ALREADY_VIEWED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/messages/{identifier}": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Open a message (counts one view)",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "A wrong tag counts against maxPasswordAttempts; the message is destroyed at the limit.",
+        "operationId": "openMessage",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Token or custom slug"
+          },
+          {
+            "name": "X-Auth-Tag",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Password proof (required when the message has a password)"
+          },
+          {
+            "name": "X-TOTP-Proof",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From verify-totp, for 2FA messages"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ciphertext, or {totpRequired:true} when a 2FA proof is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TotpRequired"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "AUTH_TAG_REQUIRED or BAD_AUTH_TAG",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GEO_RESTRICTED or TOTP_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "ALREADY_VIEWED, BURNED_ATTEMPTS or AUTO_BURNED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Burn a message",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "burnMessage",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Creator-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The creator token (burns without the password)"
+          },
+          {
+            "name": "X-Auth-Tag",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Password proof, for a recipient burning after reading"
+          },
+          {
+            "name": "X-TOTP-Proof",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "For 2FA messages"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Burned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BurnResult"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INVALID_CREATOR_TOKEN or TOTP_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or already deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/messages/{identifier}/verify-totp": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Check an authenticator code",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "verifyTotp",
+        "parameters": [
+          {
+            "name": "identifier",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyTotpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyTotpResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid code format, or the message does not require 2FA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "BURNED_2FA (too many attempts)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/audit/{messageId}": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Access history of a message",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getAuditLog",
+        "parameters": [
+          {
+            "name": "messageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Creator-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Events (country codes only; deleted after 30 days)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditLog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Creator token required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/init": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Start a chunked upload",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 5 per minute.",
+        "operationId": "initUpload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaInitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaInitResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing fields or file over 2 GB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized to upload to this message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/media/chunk": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Upload one chunk",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 50 per minute.",
+        "operationId": "uploadChunk",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaChunkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaChunkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid chunk index",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized to upload to this message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/media/complete": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Finish a chunked upload",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "completeUpload",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaCompleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Complete",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized, or the upload belongs to another message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/media": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Upload a small file in one request",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Rate limit: 5 per minute.",
+        "operationId": "uploadFile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaUploaded"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized to upload to this message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/media/{fileId}": {
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Download an encrypted file",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "downloadFile",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The encrypted file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid file ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or already downloaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Confirm a download (removes the file)",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "confirmDownload",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_DELETABLE: not found, or still attached to an active message",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/stats": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Public site statistics",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getSiteStats",
+        "responses": {
+          "200": {
+            "description": "Counters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Health check (database and cache)",
+        "security": [],
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Healthy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Degraded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/deep": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Detailed performance metrics",
+        "security": [],
+        "operationId": "getDeepHealth",
+        "responses": {
+          "200": {
+            "description": "Metrics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ping": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Uptime ping",
+        "security": [],
+        "operationId": "ping",
+        "responses": {
+          "200": {
+            "description": "Pong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ping"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "servers": [
+        {
+          "url": "https://api.noteburner.work"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Service information",
+        "security": [],
+        "description": "Served at the root of https://api.noteburner.work (and https://noteburner.work/api/).",
+        "operationId": "getServiceInfo",
+        "responses": {
+          "200": {
+            "description": "Name, version and feature list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/signup": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Create an account",
+        "security": [],
+        "description": "Rate limit: 5 per 10 minutes.",
+        "operationId": "signup",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Check your email (the answer is the same whether or not the address exists)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_FIELDS, INVALID_EMAIL or WEAK_PASSWORD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in",
+        "security": [],
+        "description": "Repeated failures lock the account for a while. Rate limit: 10 per 5 minutes.",
+        "operationId": "login",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_FIELDS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_CREDENTIALS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out this session",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "logout",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Extend a session",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "refreshSession",
+        "responses": {
+          "200": {
+            "description": "New token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "sessionToken": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "INVALID_SESSION",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "The signed-in user",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "description": "User",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "user": {
+                      "$ref": "#/components/schemas/UserPublic"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "USER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Confirm an email address",
+        "security": [],
+        "description": "Rate limit: 10 per 5 minutes.",
+        "operationId": "verifyEmail",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_TOKEN or INVALID_TOKEN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Request a password reset email",
+        "security": [],
+        "description": "Rate limit: 5 per 5 minutes.",
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always the same answer, so it does not reveal which emails exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_EMAIL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Set a new password from a reset link",
+        "security": [],
+        "description": "Rate limit: 5 per 5 minutes.",
+        "operationId": "resetPassword",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token",
+                  "newPassword"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "newPassword": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_FIELDS, WEAK_PASSWORD, INVALID_TOKEN or TOKEN_EXPIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/auth/profile": {
+      "put": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Update display name or avatar",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "updateProfile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "displayName": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "avatarUrl": {
+                    "type": "string",
+                    "description": "Public https URL"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_DISPLAY_NAME, INVALID_AVATAR_URL or NO_UPDATES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/account": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Delete your account",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "deleteAccount",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "password"
+                ],
+                "properties": {
+                  "password": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "PASSWORD_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "INVALID_PASSWORD",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "USER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/sessions": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "List your sessions",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listSessions",
+        "responses": {
+          "200": {
+            "description": "Sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sessions": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Session"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign out everywhere",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "revokeAllSessions",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/sessions/{sessionId}": {
+      "delete": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Revoke one session",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "revokeSession",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SESSION_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api-keys": {
+      "get": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "List your API keys",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listKeys",
+        "responses": {
+          "200": {
+            "description": "Keys (values are never returned)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "keys": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ApiKey"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Create an API key",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "createKey",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "rate_limit": {
+                    "enum": [
+                      100,
+                      1000,
+                      10000,
+                      100000
+                    ],
+                    "default": 1000,
+                    "description": "Requests per day"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created. The key is shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKeyCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "NAME_REQUIRED or INVALID_RATE_LIMIT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api-keys/{id}": {
+      "delete": {
+        "tags": [
+          "API keys"
+        ],
+        "summary": "Revoke an API key",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "revokeKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "List your teams",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listTeams",
+        "responses": {
+          "200": {
+            "description": "Teams",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "teams": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Team"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Create a team",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "createTeam",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 3
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_NAME",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "USER_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "One team",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getTeam",
+        "responses": {
+          "200": {
+            "description": "Team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "team": {
+                      "$ref": "#/components/schemas/Team"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Rename a team or set its custom domain (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "updateTeam",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "custom_domain": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "NO_UPDATES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Delete a team (owner)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "deleteTeam",
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}/members": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "List members",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listMembers",
+        "responses": {
+          "200": {
+            "description": "Members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "members": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TeamMember"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Add a member by email (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "addMember",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "role": {
+                    "enum": [
+                      "admin",
+                      "member",
+                      "viewer"
+                    ],
+                    "default": "member"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Added. The answer does not reveal whether the email has an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "member": {
+                          "$ref": "#/components/schemas/TeamMember"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "success": {
+                          "type": "boolean"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_EMAIL, INVALID_ROLE or MEMBER_LIMIT_REACHED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ALREADY_MEMBER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{teamId}/members/{memberId}": {
+      "parameters": [
+        {
+          "name": "teamId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "memberId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "put": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Change a member's role (admin; only the owner can grant or revoke admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "updateMember",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role"
+                ],
+                "properties": {
+                  "role": {
+                    "enum": [
+                      "admin",
+                      "member",
+                      "viewer"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_ROLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED, CANNOT_MODIFY_OWNER or OWNER_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Remove a member (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "removeMember",
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "CANNOT_REMOVE_OWNER",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED or OWNER_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}/messages": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "The team's messages (metadata only)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listTeamMessages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "pagination": {
+                      "$ref": "#/components/schemas/Pagination"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}/stats": {
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Team statistics (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getTeamStats",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stats": {
+                      "$ref": "#/components/schemas/TeamStats"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/branding/{teamId}": {
+      "parameters": [
+        {
+          "name": "teamId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Branding"
+        ],
+        "summary": "A team's branding (defaults if none is set)",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getBranding",
+        "responses": {
+          "200": {
+            "description": "Branding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "branding": {
+                      "$ref": "#/components/schemas/Branding"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Branding"
+        ],
+        "summary": "Update branding (admin; Team or Enterprise plan)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "updateBranding",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BrandingUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_COLOR, INVALID_URL, INVALID_FOOTER or NO_UPDATES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED or UPGRADE_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/branding/{teamId}/upload-logo": {
+      "post": {
+        "tags": [
+          "Branding"
+        ],
+        "summary": "Upload a logo (not implemented)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "uploadLogo",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "Not implemented",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/branding/{teamId}/logo": {
+      "post": {
+        "tags": [
+          "Branding"
+        ],
+        "summary": "Remove the logo",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Despite the verb and path, this removes the logo.",
+        "operationId": "removeLogo",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/branding/preview/{teamId}": {
+      "get": {
+        "tags": [
+          "Branding"
+        ],
+        "summary": "CSS variables for a team's theme",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "previewBranding",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "css": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "white_label": {
+                      "type": "boolean"
+                    },
+                    "logo_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/compliance/{teamId}/settings": {
+      "parameters": [
+        {
+          "name": "teamId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Compliance settings (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getComplianceSettings",
+        "responses": {
+          "200": {
+            "description": "Settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "settings": {
+                      "$ref": "#/components/schemas/ComplianceSettings"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Update compliance settings (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "updateComplianceSettings",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplianceUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_BODY, INVALID_VALUE or NO_UPDATES",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/compliance/{teamId}/export/audit-logs": {
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Export audit logs (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "exportAuditLogs",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Logs (or a CSV file with format=csv)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "audit_logs": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "exported_at": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/compliance/{teamId}/export/messages": {
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Export message metadata (admin; never the content)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "exportMessages",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "messages": {
+                      "type": "array",
+                      "items": {}
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "exported_at": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/compliance/{teamId}/gdpr/delete-all": {
+      "post": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Delete the team and all its data (owner)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "description": "Irreversible.",
+        "operationId": "gdprDeleteAll",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "confirmation"
+                ],
+                "properties": {
+                  "confirmation": {
+                    "const": "DELETE_ALL_DATA"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "deleted_messages": {
+                      "type": "integer"
+                    },
+                    "deleted_at": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "CONFIRMATION_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/compliance/{teamId}/report": {
+      "get": {
+        "tags": [
+          "Compliance"
+        ],
+        "summary": "Compliance report (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getComplianceReport",
+        "parameters": [
+          {
+            "name": "teamId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "report": {
+                      "type": "object",
+                      "description": "team, compliance_settings, statistics and audit information"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/premium/plans": {
+      "get": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Available plans",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listPlans",
+        "responses": {
+          "200": {
+            "description": "Plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "plans": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Plan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/premium/status": {
+      "get": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Your plan and subscription",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getPremiumStatus",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PremiumStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/premium/subscribe": {
+      "post": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Start a subscription (not enabled yet)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "subscribe",
+        "responses": {
+          "501": {
+            "description": "PAYMENTS_NOT_ENABLED: there is no checkout flow yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/premium/webhook": {
+      "post": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Stripe webhook",
+        "security": [],
+        "description": "Called by Stripe, not by clients. Plans change only through it.",
+        "operationId": "stripeWebhook",
+        "parameters": [
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Stripe's signature header (verified with STRIPE_WEBHOOK_SECRET)"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "A Stripe event"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "received": {
+                      "type": "boolean"
+                    },
+                    "ignored": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/premium/cancel": {
+      "delete": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Cancel a subscription (access continues to period end)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "cancelSubscription",
+        "responses": {
+          "200": {
+            "description": "Cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active subscription, or a lifetime plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/premium/usage": {
+      "get": {
+        "tags": [
+          "Premium"
+        ],
+        "summary": "Usage this month",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getUsage",
+        "responses": {
+          "200": {
+            "description": "Usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PremiumUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/integrations/slack/command": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Slack slash command",
+        "description": "Disabled: always answers 501 INTEGRATION_DISABLED. The earlier version put plaintext and the password in the link; it needs a redesign around client-side encryption.",
+        "operationId": "slackCommand",
+        "security": [
+          {
+            "SlackSignature": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "INTEGRATION_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/slack/actions": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Slack interactive actions",
+        "description": "Disabled: always answers 501 INTEGRATION_DISABLED. The earlier version put plaintext and the password in the link; it needs a redesign around client-side encryption.",
+        "operationId": "slackActions",
+        "security": [
+          {
+            "SlackSignature": []
+          }
+        ],
+        "responses": {
+          "501": {
+            "description": "INTEGRATION_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/zapier/create": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Zapier message creator",
+        "description": "Disabled: always answers 501 INTEGRATION_DISABLED. The earlier version put plaintext and the password in the link; it needs a redesign around client-side encryption.",
+        "operationId": "zapierCreate",
+        "security": [],
+        "responses": {
+          "501": {
+            "description": "INTEGRATION_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/discord/create": {
+      "post": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Discord message creator",
+        "description": "Disabled: always answers 501 INTEGRATION_DISABLED. The earlier version put plaintext and the password in the link; it needs a redesign around client-side encryption.",
+        "operationId": "discordCreate",
+        "security": [],
+        "responses": {
+          "501": {
+            "description": "INTEGRATION_DISABLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/integrations/zapier/auth": {
+      "get": {
+        "tags": [
+          "Integrations"
+        ],
+        "summary": "Check an API key (used by Zapier's connection test)",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "operationId": "zapierAuth",
+        "responses": {
+          "200": {
+            "description": "Valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "API key required or invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "message.created": {
+      "post": {
+        "summary": "message.created",
+        "description": "A message was created through POST /v1/messages. Answer with any 2xx within 5 seconds; redirects count as failures. Failed deliveries are retried by the hourly job (5 attempts in total). See docs/WEBHOOKS.md.",
+        "parameters": [
+          {
+            "name": "X-NoteBurner-Event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "message.created"
+              ]
+            }
+          },
+          {
+            "name": "X-NoteBurner-Delivery",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Same value on every retry of this delivery: use it to ignore duplicates"
+          },
+          {
+            "name": "X-NoteBurner-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unix seconds when this attempt was signed. Reject anything older than 5 minutes"
+          },
+          {
+            "name": "X-NoteBurner-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[0-9a-f]{64}$"
+            },
+            "description": "sha256=HMAC-SHA256(secret, \"<timestamp>.<raw body>\") in hex"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEnvelope"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "message.created"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/MessageCreatedData"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Delivery accepted"
+          }
+        }
+      }
+    },
+    "message.viewed": {
+      "post": {
+        "summary": "message.viewed",
+        "description": "The ciphertext was released to a reader. Answer with any 2xx within 5 seconds; redirects count as failures. Failed deliveries are retried by the hourly job (5 attempts in total). See docs/WEBHOOKS.md.",
+        "parameters": [
+          {
+            "name": "X-NoteBurner-Event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "message.viewed"
+              ]
+            }
+          },
+          {
+            "name": "X-NoteBurner-Delivery",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Same value on every retry of this delivery: use it to ignore duplicates"
+          },
+          {
+            "name": "X-NoteBurner-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unix seconds when this attempt was signed. Reject anything older than 5 minutes"
+          },
+          {
+            "name": "X-NoteBurner-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[0-9a-f]{64}$"
+            },
+            "description": "sha256=HMAC-SHA256(secret, \"<timestamp>.<raw body>\") in hex"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEnvelope"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "message.viewed"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/MessageViewedData"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Delivery accepted"
+          }
+        }
+      }
+    },
+    "message.burned": {
+      "post": {
+        "summary": "message.burned",
+        "description": "The message was destroyed: deleted, deleted through the API, too many wrong passwords, or an auto-burn protection. Answer with any 2xx within 5 seconds; redirects count as failures. Failed deliveries are retried by the hourly job (5 attempts in total). See docs/WEBHOOKS.md.",
+        "parameters": [
+          {
+            "name": "X-NoteBurner-Event",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "message.burned"
+              ]
+            }
+          },
+          {
+            "name": "X-NoteBurner-Delivery",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Same value on every retry of this delivery: use it to ignore duplicates"
+          },
+          {
+            "name": "X-NoteBurner-Timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Unix seconds when this attempt was signed. Reject anything older than 5 minutes"
+          },
+          {
+            "name": "X-NoteBurner-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^sha256=[0-9a-f]{64}$"
+            },
+            "description": "sha256=HMAC-SHA256(secret, \"<timestamp>.<raw body>\") in hex"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/WebhookEnvelope"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "event": {
+                        "const": "message.burned"
+                      },
+                      "data": {
+                        "$ref": "#/components/schemas/MessageBurnedData"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Delivery accepted"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Create a key in the app (Account, API keys) or with POST /api/api-keys from a session. Shown once, stored hashed."
+      },
+      "SessionAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Session token from POST /api/auth/login (also accepted as X-Session-Token)"
+      },
+      "AppToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-App-Token",
+        "description": "Anonymous clients: from POST /api/app-token"
+      },
+      "SlackSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Slack-Signature",
+        "description": "HMAC of the request with SLACK_SIGNING_SECRET (with X-Slack-Request-Timestamp)"
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing or invalid API key (API_KEY_MISSING, API_KEY_INVALID)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found (NOT_FOUND)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Rate limit exceeded (RATE_LIMIT_EXCEEDED); see the X-RateLimit-* headers",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateMessageRequest": {
+        "type": "object",
+        "required": [
+          "encryptedData",
+          "iv",
+          "salt"
+        ],
+        "properties": {
+          "encryptedData": {
+            "type": "string",
+            "description": "Base64 AES-256-GCM ciphertext"
+          },
+          "iv": {
+            "type": "string",
+            "description": "16 random bytes, base64 (24 characters)"
+          },
+          "salt": {
+            "type": "string",
+            "description": "16 random bytes, base64 (24 characters)"
+          },
+          "authTag": {
+            "type": "string",
+            "minLength": 32,
+            "maxLength": 128,
+            "description": "Password proof from deriveAuthTag(password, salt). Required when a team's compliance settings require a password"
+          },
+          "expiresInMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 43200,
+            "default": 1440
+          },
+          "maxViews": {
+            "type": "integer",
+            "description": "1 to 10, or -1 for unlimited",
+            "default": 1
+          },
+          "maxPasswordAttempts": {
+            "type": "integer",
+            "description": "1 to 10, or -1 for unlimited",
+            "default": 3
+          },
+          "requireGeoMatch": {
+            "type": "boolean",
+            "default": false
+          },
+          "autoBurnOnSuspicious": {
+            "type": "boolean",
+            "default": false
+          },
+          "customSlug": {
+            "type": "string"
+          },
+          "teamId": {
+            "type": "string",
+            "description": "You must be a member or admin of the team"
+          }
+        }
+      },
+      "CreateMessageResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "creator_token": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the token: the id webhook events carry, so you can match an event to this message"
+          }
+        }
+      },
+      "MessageSummary": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "view_count": {
+            "type": "integer"
+          },
+          "max_views": {
+            "type": "integer"
+          },
+          "custom_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the token: the id webhook events carry, so you can match an event to this message"
+          }
+        }
+      },
+      "MessageDetail": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "view_count": {
+            "type": "integer"
+          },
+          "max_views": {
+            "type": "integer"
+          },
+          "custom_slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accessed": {
+            "type": "integer"
+          },
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the token: the id webhook events carry, so you can match an event to this message"
+          }
+        }
+      },
+      "Pagination": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "properties": {
+          "total_messages": {
+            "type": "integer"
+          },
+          "viewed_messages": {
+            "type": "integer"
+          },
+          "total_views": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "ApiKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rate_limit": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "integer"
+          },
+          "requests_today": {
+            "type": "integer"
+          },
+          "requests_month": {
+            "type": "integer"
+          }
+        }
+      },
+      "WebhookEvent": {
+        "type": "string",
+        "enum": [
+          "message.created",
+          "message.viewed",
+          "message.burned"
+        ]
+      },
+      "WebhookSubscribeRequest": {
+        "type": "object",
+        "required": [
+          "webhook_url"
+        ],
+        "properties": {
+          "webhook_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Public HTTPS URL"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEvent"
+            },
+            "description": "Defaults to message.burned"
+          }
+        }
+      },
+      "WebhookSubscribeResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "webhook_id": {
+            "type": "string"
+          },
+          "subscribed_events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEvent"
+            }
+          },
+          "secret": {
+            "type": "string",
+            "description": "whsec_..., shown once. Use it to verify X-NoteBurner-Signature"
+          }
+        }
+      },
+      "Webhook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookEvent"
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Switched off automatically after 20 failed deliveries in a row"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "last_triggered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "WebhookEnvelope": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "created_at",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Delivery id, same on retries"
+          },
+          "event": {
+            "$ref": "#/components/schemas/WebhookEvent"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "data": {
+            "type": "object"
+          }
+        }
+      },
+      "MessageCreatedData": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the message token. Hash the token you got at creation to match it. The token itself is never sent."
+          },
+          "expires_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_via": {
+            "const": "api"
+          }
+        }
+      },
+      "MessageViewedData": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the message token. Hash the token you got at creation to match it. The token itself is never sent."
+          },
+          "view_count": {
+            "type": "integer"
+          },
+          "views_remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null means unlimited"
+          }
+        }
+      },
+      "MessageBurnedData": {
+        "type": "object",
+        "properties": {
+          "message_id": {
+            "type": "string",
+            "description": "SHA-256 (hex) of the message token. Hash the token you got at creation to match it. The token itself is never sent."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "deleted",
+              "api",
+              "password_attempts",
+              "totp_attempts",
+              "views_exhausted",
+              "suspicious"
+            ]
+          }
+        }
+      },
+      "BrowserCreateRequest": {
+        "type": "object",
+        "required": [
+          "encryptedData",
+          "iv",
+          "salt"
+        ],
+        "properties": {
+          "encryptedData": {
+            "type": "string",
+            "description": "Base64 AES-256-GCM ciphertext"
+          },
+          "iv": {
+            "type": "string",
+            "description": "16 random bytes, base64"
+          },
+          "salt": {
+            "type": "string",
+            "description": "16 random bytes, base64"
+          },
+          "authTag": {
+            "type": "string",
+            "description": "Password proof from deriveAuthTag(password, salt); 32 to 128 characters"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2592000,
+            "description": "Seconds (1 second to 30 days). Omit for the default"
+          },
+          "maxViews": {
+            "type": "integer",
+            "description": "1 to 10, or -1 for unlimited",
+            "default": 1
+          },
+          "maxPasswordAttempts": {
+            "type": "integer",
+            "description": "1 to 10, or -1 for unlimited",
+            "default": 3
+          },
+          "requireGeoMatch": {
+            "type": "boolean"
+          },
+          "autoBurnOnSuspicious": {
+            "type": "boolean"
+          },
+          "require2FA": {
+            "type": "boolean"
+          },
+          "customSlug": {
+            "type": "string"
+          }
+        }
+      },
+      "BrowserCreateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "token": {
+            "type": "string"
+          },
+          "creatorToken": {
+            "type": "string",
+            "description": "Shown once. The only credential that can burn the message without its password"
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          },
+          "totp": {
+            "type": "object",
+            "properties": {
+              "secret": {
+                "type": "string"
+              },
+              "uri": {
+                "type": "string",
+                "description": "otpauth:// URI"
+              }
+            }
+          }
+        }
+      },
+      "GroupCreateRequest": {
+        "type": "object",
+        "required": [
+          "encryptedData",
+          "iv",
+          "salt"
+        ],
+        "properties": {
+          "encryptedData": {
+            "type": "string"
+          },
+          "iv": {
+            "type": "string"
+          },
+          "salt": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer"
+          },
+          "recipientCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 1
+          },
+          "maxViews": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "1 to 100: burned links after which the whole group burns"
+          },
+          "burnOnFirstView": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GroupCreateResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "groupId": {
+            "type": "string"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "recipientIndex": {
+                  "type": "integer"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            }
+          },
+          "expiresAt": {
+            "type": "integer"
+          },
+          "burnOnFirstView": {
+            "type": "boolean"
+          },
+          "maxViews": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "SlugCheck": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MessageMeta": {
+        "type": "object",
+        "properties": {
+          "salt": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "totpRequired": {
+            "type": "boolean"
+          },
+          "authRequired": {
+            "type": "boolean"
+          },
+          "geoRestricted": {
+            "type": "boolean"
+          },
+          "geoAllowed": {
+            "type": "boolean"
+          },
+          "autoBurn": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MessageContent": {
+        "type": "object",
+        "properties": {
+          "viewsRemaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "null means unlimited"
+          },
+          "encryptedData": {
+            "type": "string"
+          },
+          "iv": {
+            "type": "string"
+          },
+          "salt": {
+            "type": "string"
+          },
+          "mediaFiles": {
+            "type": "array",
+            "items": {}
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "TotpRequired": {
+        "type": "object",
+        "properties": {
+          "totpRequired": {
+            "const": true
+          },
+          "expiresAt": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "integer"
+          }
+        }
+      },
+      "VerifyTotpRequest": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        }
+      },
+      "VerifyTotpResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "proof": {
+            "type": "string",
+            "description": "Send as X-TOTP-Proof; valid 10 minutes"
+          }
+        }
+      },
+      "BurnResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "markedMedia": {
+            "type": "integer"
+          },
+          "groupBurned": {
+            "type": "boolean"
+          },
+          "groupId": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditLog": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "created_at": {
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "max_views": {
+                "type": "integer"
+              },
+              "view_count": {
+                "type": "integer"
+              },
+              "password_attempts": {
+                "type": "integer"
+              }
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                },
+                "country": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Country code only: IP addresses are never stored"
+                },
+                "success": {
+                  "type": "boolean"
+                },
+                "timestamp": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "MediaInitRequest": {
+        "type": "object",
+        "required": [
+          "fileName",
+          "fileSize",
+          "token"
+        ],
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "fileSize": {
+            "type": "integer",
+            "maximum": 2147483648
+          },
+          "iv": {
+            "type": "string"
+          },
+          "salt": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The message the file belongs to"
+          }
+        }
+      },
+      "MediaInitResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "chunkSize": {
+            "type": "integer",
+            "description": "52428800 (50 MB)"
+          }
+        }
+      },
+      "MediaChunkRequest": {
+        "type": "object",
+        "required": [
+          "fileId",
+          "uploadId",
+          "chunkIndex",
+          "chunkData",
+          "token"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "chunkIndex": {
+            "type": "integer"
+          },
+          "chunkData": {
+            "type": "string",
+            "description": "Base64"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaChunkResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "partNumber": {
+            "type": "integer"
+          },
+          "etag": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaCompleteRequest": {
+        "type": "object",
+        "required": [
+          "fileId",
+          "uploadId",
+          "parts",
+          "token"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "uploadId": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "partNumber": {
+                  "type": "integer"
+                },
+                "etag": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaUploadRequest": {
+        "type": "object",
+        "required": [
+          "fileData",
+          "fileName",
+          "token"
+        ],
+        "properties": {
+          "fileData": {
+            "type": "string",
+            "description": "Base64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "iv": {
+            "type": "string"
+          },
+          "salt": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaUploaded": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          }
+        }
+      },
+      "MediaFile": {
+        "type": "object",
+        "properties": {
+          "fileData": {
+            "type": "string",
+            "description": "Base64"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "fileType": {
+            "type": "string"
+          },
+          "iv": {
+            "type": "string"
+          },
+          "salt": {
+            "type": "string"
+          }
+        }
+      },
+      "SiteStats": {
+        "type": "object",
+        "description": "Counters per period: all_time, today, this_week (messages_created, messages_burned, files_encrypted, total_file_size, avg_file_size ...)",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "healthy",
+              "degraded",
+              "error"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "description": "database, cache: { status: up|down, responseTime }"
+          }
+        }
+      },
+      "Ping": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "const": "ok"
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceInfo": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "SignupRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string",
+            "description": "Must pass the password rules (WEAK_PASSWORD lists what is missing)"
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "password": {
+            "type": "string"
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "UserPublic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "avatarUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastLoginAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "sessionToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserPublic"
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "lastAccessedAt": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userAgent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rememberMe": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Team": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "max_members": {
+            "type": "integer"
+          },
+          "custom_domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "TeamMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "admin",
+              "member",
+              "viewer"
+            ]
+          },
+          "joined_at": {
+            "type": "string"
+          }
+        }
+      },
+      "TeamStats": {
+        "type": "object",
+        "properties": {
+          "total_messages": {
+            "type": "integer"
+          },
+          "viewed_messages": {
+            "type": "integer"
+          },
+          "total_views": {
+            "type": "integer"
+          },
+          "burned_messages": {
+            "type": "integer"
+          },
+          "active_messages": {
+            "type": "integer"
+          },
+          "member_count": {
+            "type": "integer"
+          },
+          "recent_activity": {
+            "type": "array",
+            "items": {}
+          }
+        }
+      },
+      "Branding": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string"
+          },
+          "primary_color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "default": "#f59e0b"
+          },
+          "secondary_color": {
+            "type": "string",
+            "default": "#1f2937"
+          },
+          "white_label": {
+            "type": "boolean",
+            "description": "Enterprise plan only"
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom_favicon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom_footer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BrandingUpdate": {
+        "type": "object",
+        "properties": {
+          "primary_color": {
+            "type": "string"
+          },
+          "secondary_color": {
+            "type": "string"
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "https URL, no credentials; null or empty clears"
+          },
+          "custom_favicon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custom_footer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "white_label": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ComplianceSettings": {
+        "type": "object",
+        "properties": {
+          "team_id": {
+            "type": "string"
+          },
+          "data_retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "gdpr_enabled": {
+            "type": "boolean"
+          },
+          "auto_delete_enabled": {
+            "type": "boolean"
+          },
+          "audit_log_retention": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "require_password": {
+            "type": "boolean"
+          },
+          "min_password_strength": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        }
+      },
+      "ComplianceUpdate": {
+        "type": "object",
+        "properties": {
+          "data_retention_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
+          "gdpr_enabled": {
+            "type": "boolean"
+          },
+          "auto_delete_enabled": {
+            "type": "boolean"
+          },
+          "audit_log_retention": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "require_password": {
+            "type": "boolean"
+          },
+          "min_password_strength": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        }
+      },
+      "Plan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price_monthly": {
+            "type": "number",
+            "description": "In currency units (dollars)"
+          },
+          "price_lifetime": {
+            "type": "number"
+          },
+          "file_size_limit": {
+            "type": "integer"
+          },
+          "custom_urls_limit": {
+            "type": "integer"
+          },
+          "api_calls_limit": {
+            "type": "integer"
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PremiumStatus": {
+        "type": "object",
+        "properties": {
+          "isPremium": {
+            "type": "boolean"
+          },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "file_size_limit": {
+                "type": "integer"
+              },
+              "custom_urls_limit": {
+                "type": "integer"
+              },
+              "api_calls_limit": {
+                "type": "integer"
+              }
+            }
+          },
+          "subscription": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "PremiumUsage": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "messages_created": {
+                "type": "integer"
+              },
+              "files_uploaded": {
+                "type": "integer"
+              },
+              "storage_used": {
+                "type": "integer"
+              },
+              "api_calls": {
+                "type": "integer"
+              },
+              "custom_urls_created": {
+                "type": "integer"
+              }
+            }
+          },
+          "limits": {
+            "type": "object"
+          }
+        }
+      },
+      "ApiKeyCreated": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string",
+            "description": "The raw key. Shown once; only its SHA-256 is stored"
+          },
+          "api_key": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "rate_limit": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "boolean"
+              },
+              "created_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "AppToken": []
+    },
+    {
+      "SessionAuth": []
+    }
+  ],
+  "externalDocs": {
+    "description": "Guides, webhook setup and source code",
+    "url": "https://github.com/chorariagarvit/noteburner/tree/main/docs"
+  }
+}

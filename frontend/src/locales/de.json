@@ -857,7 +857,9 @@
     "subtitle": "Integrate NoteBurner into your applications",
     "authTitle": "Authentication",
     "authDesc": "Include your API key in the X-API-Key header for all requests.",
-    "baseUrl": "Base URL"
+    "baseUrl": "Base URL",
+    "openapiLink": "OpenAPI 3.1 herunterladen (JSON)",
+    "openapiHelp": "In Postman, Insomnia, Bruno oder den Swagger Editor importieren oder zum Erzeugen eines Clients verwenden. Beschreibt jeden Endpunkt und die Webhook-Ereignisse. Der Quellcode liegt auf GitHub."
   },
   "a11y": {
     "github": "NoteBurner auf GitHub",

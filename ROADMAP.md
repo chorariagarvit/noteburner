@@ -19,6 +19,7 @@
 Makes webhooks real, moves the theme choice out of the header and finishes the safety net for the database.
 
 - **Webhooks deliver:** signed `message.created`, `message.viewed` and `message.burned` events for API-created messages, with retries, automatic switch-off after repeated failures, and list and delete calls (see [docs/API.md](docs/API.md)).
+- **Documented:** an OpenAPI 3.1 file at `/openapi.json` that describes every endpoint (kept honest by a test) and a webhook setup guide ([docs/WEBHOOKS.md](docs/WEBHOOKS.md)).
 - **Settings page** with the System, Light and Dark choice; the header keeps a Settings link instead of the theme button.
 - **Recoverable:** every migration (0001 to 0015) has a rollback file.
 - **Cleaner:** a batch of SonarCloud items (optional chains, icon names, silent catch blocks).

@@ -857,7 +857,9 @@
     "subtitle": "Integrate NoteBurner into your applications",
     "authTitle": "Authentication",
     "authDesc": "Include your API key in the X-API-Key header for all requests.",
-    "baseUrl": "Base URL"
+    "baseUrl": "Base URL",
+    "openapiLink": "下载 OpenAPI 3.1（JSON）",
+    "openapiHelp": "可导入 Postman、Insomnia、Bruno 或 Swagger Editor，也可用来生成客户端。内容涵盖所有接口和 Webhook 事件。源代码在 GitHub 上。"
   },
   "a11y": {
     "github": "GitHub 上的 NoteBurner",
@@ -898,6 +900,6 @@
     "title": "设置",
     "intro": "这些选项只适用于此浏览器，不会发送到服务器。",
     "themeLegend": "主题",
-    "themeHelp": "“系统”跟随你的设备并随之切换。“浅色”和“深色”保持你的选择，不受设备影响。"
+    "themeHelp": "“跟随系统”跟随你的设备并随之切换。“浅色”和“深色”保持你的选择，不受设备影响。"
   }
 }

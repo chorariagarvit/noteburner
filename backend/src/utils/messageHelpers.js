@@ -60,12 +60,15 @@ export async function deleteMessageByIdentifier(db, identifier) {
  * @param {Object} mediaBucket - R2 bucket instance
  * @param {string} identifier - Token or custom slug
  * @param {Object} message - Message object (must have token and media_files)
+ * @returns {Promise<boolean>} true when this call deleted the row
  */
 export async function deleteExpiredMessage(db, mediaBucket, identifier, message) {
-  await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
+  const deleted = await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
 
   if (message.media_files) {
     const mediaFiles = JSON.parse(message.media_files);
     await Promise.allSettled(mediaFiles.map(fileId => mediaBucket.delete(fileId)));
   }
+  // Did this call remove the row? (false when a concurrent request already did: no second "burned" event)
+  return (deleted?.meta?.changes ?? 1) > 0;
 }

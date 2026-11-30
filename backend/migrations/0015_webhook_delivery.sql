@@ -4,6 +4,9 @@
 
 ALTER TABLE webhooks ADD COLUMN secret TEXT;
 
+-- Webhooks created before delivery existed have no secret and are never delivered to; switch them off so they show as inactive
+UPDATE webhooks SET active = 0 WHERE secret IS NULL;
+
 CREATE TABLE IF NOT EXISTS webhook_deliveries (
   id TEXT PRIMARY KEY,
   webhook_id TEXT NOT NULL,

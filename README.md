@@ -22,7 +22,7 @@ Send a secret that destroys itself after it is read. Messages are encrypted in y
 ### Accounts, teams and the API
 - 👤 Accounts with email verification, sessions you can review and revoke, password reset and brute-force lockout; signup does not reveal which emails are registered
 - 🏢 **Teams** with roles (owner, admin, member, viewer), team message lists and usage stats, custom branding, and compliance tools (data retention, "require password", audit-log and message exports, GDPR delete)
-- 🔑 **API**: every `/api/*` call needs a session, an API key or a signed app token; API keys and a public `/api/v1` for programmatic message creation ([docs/API.md](./docs/API.md)); webhook subscriptions are stored but events are not delivered yet
+- 🔑 **API**: every `/api/*` call needs a session, an API key or a signed app token; API keys and a public `/api/v1` for programmatic message creation ([docs/API.md](./docs/API.md), importable as [OpenAPI 3.1](https://noteburner.work/openapi.json)); signed webhooks for message events ([setup guide](./docs/WEBHOOKS.md))
 - 💎 Premium and Lifetime plans, with the Stripe webhook in place (the checkout flow is not built yet)
 
 ### Interface
@@ -92,4 +92,4 @@ The suites, what each covers and how they run in CI are described in [docs/E2E_T
 
 ## License
 
-MIT
+[MIT](./LICENSE): use, modify, host and resell it, as long as the copyright notice stays. Paid plans are available for anyone who wants to resell NoteBurner: open an issue on GitHub to ask.

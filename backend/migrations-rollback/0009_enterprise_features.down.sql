@@ -1,9 +1,8 @@
 -- Undo 0009: teams, branding, compliance settings and team statistics are removed.
+-- The three usage columns 0009 added to api_keys are kept: SQLite cannot add last_reset_at back to a table that has rows
+-- (non-constant default), so dropping them would make re-applying 0009 fail. They are harmless.
 DROP INDEX IF EXISTS idx_messages_team;
 ALTER TABLE messages DROP COLUMN team_id;
-ALTER TABLE api_keys DROP COLUMN last_reset_at;
-ALTER TABLE api_keys DROP COLUMN requests_month;
-ALTER TABLE api_keys DROP COLUMN requests_today;
 DROP TABLE IF EXISTS team_stats;
 DROP TABLE IF EXISTS compliance_settings;
 DROP TABLE IF EXISTS branding_config;
