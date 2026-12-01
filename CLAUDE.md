@@ -9,6 +9,9 @@
 - Dev servers and Playwright runs are long-lived: start them with background execution and wait for completion instead of polling.
 - Use the `code-review` skill for diffs and `security-review` for anything touching auth, sessions, one-time access, uploads or billing.
 
+- Extension releases go through the store APIs, not the dashboards: follow `docs/EXTENSION_PUBLISHING_API.md`. Mint tokens in the shell, never print key or token values, and keep the helper scripts out of the repo unless asked. A Chrome upload of the zip fails with `PKG_MUST_UPDATE_AS_CRX`; use the signed `.crx`.
+- Before saying a CI run is green, list every check of the commit, not only the workflow's summary: SonarCloud and the Cloudflare builds report separately.
+
 ## graphify
 
 This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.

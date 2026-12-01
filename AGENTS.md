@@ -35,6 +35,7 @@ cd frontend && npm test    # Unit tests: crypto / auth tag, theme logic, i18n ke
 npm run test:extension     # Extension: crypto parity with the web app, request contract vs a mock API, manifest/source consistency
 npm run test:csp           # Production build with the real security headers: CSP, theme, no-JavaScript (e2e-csp/, own config)
 npm run test:modern-web    # Google's Modern Web Guidance scan (pinned, via npx) for legacy web patterns; also runs in CI
+npm run lint               # ESLint (eslint.config.mjs): bugs, hook rules and cognitive complexity above 15; --max-warnings 0, also runs in CI
 npm run test:release       # Version numbers, the changelog, README and ROADMAP agree (scripts/versions.test.mjs)
 npm run test:e2e           # Playwright, all five browsers (auto-starts servers + applies local migrations)
 npx playwright test --project=chromium   # one browser only
@@ -142,11 +143,11 @@ Deploy is manual. Order matters because the frontend depends on the backend's en
 2. `npm run d1:migrations:apply` (from `backend/`; migrations through `0014`).
 3. `npm run deploy:backend`, then `npm run deploy:frontend` / push `main`. Deploy with the top-level wrangler config (no `--env`): `backend/wrangler.toml` has a single production configuration.
 4. Smoke test: create a message, open the link, decrypt, confirm it's gone; run `npm run check:live-csp --workspace=frontend`.
-5. Publish the extension builds (`./extension/build.sh`) when the extension changed.
+5. Publish the extension builds (`./extension/build.sh`) when the extension changed: see [docs/EXTENSION_PUBLISHING_API.md](docs/EXTENSION_PUBLISHING_API.md) (Chrome needs the signed `.crx`, Firefox the zip; both stores review before users get it).
 
 ## CI
 
-`.github/workflows/e2e-tests.yml` has three kinds of jobs: **unit** (backend, frontend and extension tests, the Modern Web Guidance scan, the frontend build and `npm audit`: the backend runtime audit blocks on high or above, the whole-tree audit is informational), **e2e** (one parallel job per browser project) and **csp** (the production-build checks). Installs run with `npm ci --ignore-scripts` and tools run through `npx --no-install` at the lockfile's version.
+`.github/workflows/e2e-tests.yml` has three kinds of jobs: **unit** (lint, backend, frontend and extension tests, the Modern Web Guidance scan, the frontend build and `npm audit`: the backend runtime audit blocks on high or above, the whole-tree audit is informational), **e2e** (one parallel job per browser project) and **csp** (the production-build checks). Installs run with `npm ci --ignore-scripts` and tools run through `npx --no-install` at the lockfile's version.
 
 ## Key Configuration Files
 
@@ -157,6 +158,8 @@ Deploy is manual. Order matters because the frontend depends on the backend's en
 | `frontend/public/_headers` | CSP, frame-ancestors, HSTS for the SPA (Pages) |
 | `playwright.config.js` | 5 browser projects, 2 workers, test app token |
 | `playwright.csp.config.js` | Production build + real headers (`npm run test:csp`) |
+| `eslint.config.mjs` | Lint rules (`npm run lint`), including the complexity limit SonarCloud also reports |
+| `sonar-project.properties` | SonarCloud settings (the project is analysed automatically, so settings may also need the SonarCloud UI) |
 | `scripts/` | Release (versions, changelog) and Modern Web Guidance checks |
 | `.github/workflows/e2e-tests.yml` | CI: unit tests + build + audit, then one e2e job per browser project (parallel) |
 | `SETUP.md` | First-time setup and required secrets |
@@ -197,8 +200,10 @@ A knowledge graph of this repo (code, docs, migrations) lives in `graphify-out/`
 
 - Before changing code, read the relevant section above; keep changes small and match existing style.
 - After backend changes run `cd backend && npm test`; after frontend changes run `cd frontend && npm run build`; for behaviour changes run the relevant Playwright spec (`npx playwright test e2e/<file> --project=chromium`).
+- Work on a branch, merge through a pull request once CI is green, and delete the branch afterwards (local and remote): no stale branches. Never force-push.
 - Never commit or push unless asked. Never push `main` without confirming the deploy order (see "Deploying").
-- Never print, log or commit secrets, tokens, `.env*` files, `*.pem` or `*.crx`.
+- Never print, log or commit secrets, tokens, `.env*` files, `*.pem`, `*.crx` or store credentials (the Google service-account key and the Mozilla API token live outside the repo, in `../noteburner-keys/`).
+- Publishing the extension changes what users receive: upload and submit to a store only when the user says which version to release, and check status with the read-only calls first. Never edit or delete an applied migration to quiet a lint or Sonar rule.
 - Don't kill processes you didn't start (other `wrangler dev`/`workerd` servers may be running on other ports).
 - Database changes need a new numbered migration in `backend/migrations/`; never edit an applied migration.
 - When behaviour changes, update `CHANGELOG.md` (what shipped) and, if status/next steps change, `ROADMAP.md`. To release: bump the version once (`npm version <x.y.z> --workspaces --include-workspace-root --no-git-tag-version`) and both extension manifests, add the changelog entry and run `npm run test:release`.

@@ -46,7 +46,7 @@ Send a secret that destroys itself after it is read. Messages are encrypted in y
 
 - **Backend**: Cloudflare Workers (Hono), D1 (SQLite, metadata only), R2 (encrypted files), KV, a Durable Object for rate limiting, an hourly cleanup job
 - **Frontend**: React and Tailwind CSS on Cloudflare Pages (PWA)
-- **Extension**: Manifest V3 for Chrome and Firefox
+- **Extension**: Manifest V3 for Chrome and Firefox, released to both stores from the command line ([guide](./docs/EXTENSION_PUBLISHING_API.md))
 - **Tests**: Playwright on five browsers, plus unit, CSP and accessibility checks
 
 ```
@@ -84,11 +84,16 @@ npm test --workspace=backend && npm test --workspace=frontend && npm run test:ex
 npm run test:csp            # production build with the real security headers (CSP, theme, no-JS)
 npx playwright test --project=chromium     # end-to-end on one browser; omit --project for all five
 npm run test:modern-web     # Google's Modern Web Guidance scan for legacy web patterns
+npm run lint                # ESLint: unused and undefined names, React hook rules, function complexity (warnings fail too)
 npm run test:release        # version numbers and changelog agree
 npm run check:live-csp --workspace=frontend   # after a deploy: the live site's headers and CSP
 ```
 
 The suites, what each covers and how they run in CI are described in [docs/E2E_TESTING.md](./docs/E2E_TESTING.md).
+
+## Releasing the extension
+
+The extension has its own version, kept equal to the web app's. [docs/EXTENSION_PUBLISHING_API.md](./docs/EXTENSION_PUBLISHING_API.md) explains how to create the long-lived credentials once (a Google Cloud service account for the Chrome Web Store, an API key pair for Firefox Add-ons) and how to upload and submit a new version with `curl`; [extension/PUBLISHING.md](./extension/PUBLISHING.md) has the store listing text and [extension/CHROME_WEB_STORE_SIGNING.md](./extension/CHROME_WEB_STORE_SIGNING.md) the signing key.
 
 ## License
 

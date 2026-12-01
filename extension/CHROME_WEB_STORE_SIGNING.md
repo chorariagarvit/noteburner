@@ -44,6 +44,8 @@ NOTEBURNER_KEY=../noteburner-keys/noteburner-private-key.pem ./extension/build.s
 This writes `noteburner-extension.zip` (upload this to the store), `noteburner-extension.crx` (signed with the key) and
 `noteburner-firefox.zip` to the repository root. All three are git-ignored.
 
+The dashboard accepts the zip, but the **Chrome Web Store API refuses it** for an item with verified uploads (`PKG_MUST_UPDATE_AS_CRX`): upload the `.crx` with the headers shown in [docs/EXTENSION_PUBLISHING_API.md](../docs/EXTENSION_PUBLISHING_API.md).
+
 ## If the private key is lost or leaked
 
 1. Generate a new pair (outside the repo):
