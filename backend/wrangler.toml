@@ -5,14 +5,33 @@ compatibility_flags = [
   "nodejs_compat_v2"
 ]
 
-# Enable logs
-observability = { enabled = true }
-
 # Routes for production deployment
 routes = [
   { pattern = "noteburner.work/api/*", zone_name = "noteburner.work" },
   { pattern = "api.noteburner.work/*", zone_name = "noteburner.work" }
 ]
+
+# Observability: keep this in step with the Cloudflare dashboard (Workers & Pages > noteburner-api > Observability),
+# because a deploy overwrites whatever the dashboard says. Everything is sampled at 100%.
+# Note: redact_query_string = false stores full query strings in logs and traces; keep secrets out of URLs.
+[observability]
+enabled = true
+head_sampling_rate = 1
+redact_query_string = false
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+persist = true
+
+[observability.issue_detection]
+enabled = true
 
 # D1 Database binding
 [[ d1_databases ]]
