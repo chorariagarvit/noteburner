@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.17.2] - 2026-12-01
 
+### Added - Cleaner logs, steadier code
+- Sign-up no longer writes a visitor's email address to the server log when a verification email cannot be sent (SonarCloud flagged it as log injection, and an address in a log is personal data anyway).
+
 ### Fixed
-- The sign-up route no longer writes the visitor's email address to the log when a verification email cannot be sent (SonarCloud flagged it as log injection, and an address in a log is personal data anyway).
 - The compliance settings check always returns text (empty when all is well); the log helper prints numbers and booleans explicitly and names the type of anything else instead of converting it blindly.
 
 ## [1.17.1] - 2026-11-30
