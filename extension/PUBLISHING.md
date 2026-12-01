@@ -232,6 +232,8 @@ Website: https://noteburner.work
 
 ### Create Distribution Package
 
+For a release, upload and submit from the command line instead of the dashboards: [docs/EXTENSION_PUBLISHING_API.md](../docs/EXTENSION_PUBLISHING_API.md) sets up the service account and API keys and has the commands. The Chrome API takes only the signed `.crx`.
+
 ```bash
 ./extension/build.sh   # from the repository root: stages the runtime files only, runs the tests and writes the zips there
 ```
