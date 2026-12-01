@@ -23,7 +23,7 @@
   "license": "MIT",
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261117",
-    "wrangler": "^4.163.0"
+    "wrangler": "^4.169.1"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
