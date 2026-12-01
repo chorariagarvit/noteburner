@@ -96,7 +96,7 @@ router.post('/signup', rateLimitMiddleware(5, 600), async (c) => {
 
     // Fallback: log generic message if email fails (dev mode)
     if (!emailSent) {
-      console.log(`[DEV] Signup email not sent for ${email} - check email service config`);
+      console.log('[DEV] Signup email not sent - check email service config');
     }
 
     return c.json({
