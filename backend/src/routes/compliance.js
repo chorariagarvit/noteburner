@@ -71,23 +71,23 @@ router.get('/:teamId/settings', requireAuth, async (c) => {
   });
 });
 
-// Whole-number settings: [field, minimum, maximum, message when outside the range]
+// Whole-number settings and the range each must stay in
 const NUMBER_SETTINGS = [
-  ['data_retention_days', 1, 3650, 'Retention days must be a whole number between 1 and 3650'],
-  ['audit_log_retention', 1, MAX_AUDIT_RETENTION_DAYS, `Audit log retention must be a whole number between 1 and ${MAX_AUDIT_RETENTION_DAYS} days`],
-  ['min_password_strength', 0, 4, 'Password strength must be a whole number between 0 and 4'],
+  { name: 'data_retention_days', min: 1, max: 3650, message: 'Retention days must be a whole number between 1 and 3650' },
+  { name: 'audit_log_retention', min: 1, max: MAX_AUDIT_RETENTION_DAYS, message: `Audit log retention must be a whole number between 1 and ${MAX_AUDIT_RETENTION_DAYS} days` },
+  { name: 'min_password_strength', min: 0, max: 4, message: 'Password strength must be a whole number between 0 and 4' },
 ];
+const FLAG_SETTINGS = ['gdpr_enabled', 'auto_delete_enabled', 'require_password'];
 
 /** Returns a message for the first bad value (numbers must be whole and in range, flags real booleans), or an empty string when all is well. */
 function settingsProblem(body) {
-  for (const [name, min, max, message] of NUMBER_SETTINGS) {
+  const badNumber = NUMBER_SETTINGS.find(({ name, min, max }) => {
     const value = body[name];
-    if (value !== undefined && (!isInteger(value) || value < min || value > max)) return message;
-  }
-  for (const name of ['gdpr_enabled', 'auto_delete_enabled', 'require_password']) {
-    if (body[name] !== undefined && typeof body[name] !== 'boolean') return `${name} must be true or false`;
-  }
-  return '';
+    return value !== undefined && (!isInteger(value) || value < min || value > max);
+  });
+  if (badNumber) return badNumber.message;
+  const badFlag = FLAG_SETTINGS.find((name) => body[name] !== undefined && typeof body[name] !== 'boolean');
+  return badFlag ? `${badFlag} must be true or false` : '';
 }
 
 /**
