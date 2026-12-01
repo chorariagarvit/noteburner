@@ -88,7 +88,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 ### To finish the v1.15 rollout
 - [ ] Ignore the remaining Snyk false positive in the Snyk app (Turnstile script without an integrity hash, which cannot be pinned)
 - [x] Extension 1.15.1 is approved on the Chrome and Firefox stores (the Chrome key rotation is complete; keys live outside the repo)
-- [ ] Extension 1.17.2 (same features, version aligned with the web app, darker header colour) is submitted to both stores
+- [x] Extension 1.17.2 (same features, version aligned with the web app, darker header colour) submitted to both stores on Dec 1, 2026; waiting for their review (Chrome: pending review, Firefox: unreviewed)
 - [x] Cloudflare settings found by `npm run check:live-csp` are done (Browser Cache TTL, Rocket Loader, Web Analytics beacon, JavaScript Detections via `enable_js`); the live check passes (see [SETUP.md](SETUP.md))
 - [ ] Set the production secrets `APP_TOKEN_SECRET` and `TOTP_ENCRYPTION_KEY` and apply migrations `0013` and `0014` (done once; repeat for any new environment)
 - [ ] Decide on Cloudflare Turnstile for the anonymous token endpoint: build is ready, off by default; enable it when bot traffic appears (see [SETUP.md](SETUP.md))
