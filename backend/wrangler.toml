@@ -1,6 +1,6 @@
 name = "noteburner-api"
 main = "src/index.js"
-compatibility_date = "2025-11-17"
+compatibility_date = "2026-12-01"
 compatibility_flags = [
   "nodejs_compat_v2"
 ]
