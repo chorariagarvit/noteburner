@@ -78,7 +78,7 @@ const NUMBER_SETTINGS = [
   ['min_password_strength', 0, 4, 'Password strength must be a whole number between 0 and 4'],
 ];
 
-/** Returns a message for the first bad value (numbers must be whole and in range, flags real booleans), or null. */
+/** Returns a message for the first bad value (numbers must be whole and in range, flags real booleans), or an empty string when all is well. */
 function settingsProblem(body) {
   for (const [name, min, max, message] of NUMBER_SETTINGS) {
     const value = body[name];
@@ -87,7 +87,7 @@ function settingsProblem(body) {
   for (const name of ['gdpr_enabled', 'auto_delete_enabled', 'require_password']) {
     if (body[name] !== undefined && typeof body[name] !== 'boolean') return `${name} must be true or false`;
   }
-  return null;
+  return '';
 }
 
 /**

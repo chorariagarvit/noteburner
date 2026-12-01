@@ -16,7 +16,8 @@ function asText(value) {
       return '[unprintable object]'; // circular structure or a value JSON cannot hold
     }
   }
-  return String(value);
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return value.toString();
+  return `[${typeof value}]`; // symbol or function: nothing useful to print
 }
 
 export function sanitizeForLog(value, maxLength = 200) {
