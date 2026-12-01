@@ -47,6 +47,20 @@ test('rejected, empty, oversized and non-string tokens are refused without calli
   assert.equal(never.calls.length, 0);
 });
 
+test('TURNSTILE_HOSTNAMES unset: hostname is never checked (today\'s behaviour, unchanged)', async () => {
+  const cf = fakeCloudflare(json({ success: true, hostname: 'some-other-site.example' }));
+  assert.deepEqual(await verifyTurnstile(withChallenge, 'solved-token', '1.1.1.1', cf.fetchImpl), { ok: true });
+});
+
+test('TURNSTILE_HOSTNAMES set: a matching hostname passes, a mismatched one is refused', async () => {
+  const pinned = { ...withChallenge, TURNSTILE_HOSTNAMES: 'noteburner.work, api.noteburner.work' };
+  const matching = fakeCloudflare(json({ success: true, hostname: 'api.noteburner.work' }));
+  assert.deepEqual(await verifyTurnstile(pinned, 'solved-token', '1.1.1.1', matching.fetchImpl), { ok: true });
+
+  const mismatched = fakeCloudflare(json({ success: true, hostname: 'phishing.example' }));
+  assert.deepEqual(await verifyTurnstile(pinned, 'solved-token', '1.1.1.1', mismatched.fetchImpl), { ok: false, reason: 'hostname-mismatch' });
+});
+
 test('an unreachable verification service throws (the endpoint turns that into a retryable 503)', async () => {
   await assert.rejects(() => verifyTurnstile(withChallenge, 't', '1.1.1.1', async () => json({}, 500)), /responded 500/);
   await assert.rejects(() => verifyTurnstile(withChallenge, 't', '1.1.1.1', async () => { throw new Error('network down'); }), /network down/);

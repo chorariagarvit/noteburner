@@ -91,7 +91,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Extension 1.17.2 (same features, version aligned with the web app, darker header colour) is live on the Chrome and Firefox stores (submitted and approved on Dec 1, 2026)
 - [x] Cloudflare settings found by `npm run check:live-csp` are done (Browser Cache TTL, Rocket Loader, Web Analytics beacon, JavaScript Detections via `enable_js`); the live check passes (see [SETUP.md](SETUP.md))
 - [ ] Set the production secrets `APP_TOKEN_SECRET` and `TOTP_ENCRYPTION_KEY` and apply migrations `0013` and `0014` (done once; repeat for any new environment)
-- [ ] Decide on Cloudflare Turnstile for the anonymous token endpoint: build is ready, off by default; enable it when bot traffic appears (see [SETUP.md](SETUP.md))
+- [x] Cloudflare Turnstile for the anonymous token endpoint: the real site key and the expected hostnames are set in `backend/wrangler.toml` (v1.18 branch); `verifyTurnstile` also checks the hostname siteverify reports. Still off until `wrangler secret put TURNSTILE_SECRET_KEY` runs against production (see [SETUP.md](SETUP.md)) — the one step left before the challenge actually turns on.
 
 ### Follow-ups from this release
 - [ ] Optional off-account database backup (scheduled export, encrypted; either a GitHub Action or a Cloudflare scheduled Worker writing to R2). Shelved: Time Travel covers 30 days (see [docs/DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md))
