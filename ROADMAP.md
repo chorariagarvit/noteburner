@@ -122,7 +122,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - IPFS-based storage option
 - E2E encryption for group chats
 - Voice/video messages
-- **Launch-week style page (parked for week 19):** we liked the look of Supabase's launch week page, https://supabase.com/launch-week ("Launch Week 16", five days of announcements, a "Claim your card" button). The page is drawn in the browser, so its design could not be read from the HTML: take screenshots first, then decide what it would be for NoteBurner (a release or changelog page, for instance) before building anything.
+- **Launch-week style page (parked for week 19):** we liked the look of Supabase's launch week page, https://supabase.com/launch-week (screenshots are kept outside the repo, in `design-references/supabase-launch-week-16`). What it does: a nearly empty page with one big pixel-style monospace wordmark ("Launch Week 16"); behind it a single `<canvas>` draws a row of thin-outlined, rounded cards fanning and turning in 3D perspective across the screen; underneath, two short lines ("5 days of Supabase", "Starts 7th December, 2026") and one small pill button ("Claim your card"); a small round light/dark toggle sits bottom-left. Light theme is warm off-white with near-black lines, dark theme is near-black with white lines; the interface text is Geist. Still to decide: what it would be for NoteBurner (a release or changelog page, for instance) before building anything.
 
 ---
 
