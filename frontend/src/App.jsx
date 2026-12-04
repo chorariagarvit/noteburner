@@ -8,6 +8,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { I18nProvider, useI18n } from './contexts/I18nContext';
 import { ThemeProvider } from './contexts/ThemeProvider';
 import A11yRouteAnnouncer, { SkipLink } from './components/A11yRouteAnnouncer';
+import Festive from './festive';
 
 // Every page except the landing page is its own chunk, so a visitor downloads only the code for the page
 // they open. The two core flows are fetched in the background once the browser is idle, so they open instantly.
@@ -120,6 +121,7 @@ function App() {
             </main>
             <Footer />
             <A11yRouteAnnouncer />
+            <Festive />
           </div>
         </Router>
       </AuthProvider>
