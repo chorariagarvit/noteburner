@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.17.3] - 2026-12-04
+
+### Added - Festive season
+- From 7 December 2026 until the end of 10 January 2027 (by the visitor's own date) the logo wears a Santa hat, the browser tab icon does too, and snow falls over the site: soft dots and a few slowly turning snowflakes. The snow ignores clicks, is hidden from screen readers, stays under dialogs, is switched off for visitors who ask for reduced motion, and is not printed. It costs nothing to run: plain CSS, no images and no extra requests, and its code is only downloaded during the season. `?festive=on` or `?festive=off` in the address forces it, to preview it or to hide it.
+- Everything lives in `frontend/src/festive/` and plugs into the app with one line, so it can be deleted after the season (the folder's README says how).
+
 ## [1.17.2] - 2026-12-01
 
 ### Added - Cleaner logs, steadier code
@@ -722,6 +728,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+[1.17.3]: https://github.com/noteburner/noteburner/releases/tag/v1.17.3
 [1.17.2]: https://github.com/noteburner/noteburner/releases/tag/v1.17.2
 [1.17.1]: https://github.com/noteburner/noteburner/releases/tag/v1.17.1
 [1.17.0]: https://github.com/noteburner/noteburner/releases/tag/v1.17.0

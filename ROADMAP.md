@@ -2,7 +2,7 @@
 
 **Mission**: Make NoteBurner the go-to platform for secure, self-destructing messages.
 
-**Current version**: v1.17.2 (Dec 1, 2026) · **Next**: v1.18.0, picked from section 2
+**Current version**: v1.17.3 (Dec 4, 2026) · **Next**: v1.18.0, picked from section 2
 
 > This file covers **status and what's next**. Details live elsewhere:
 > - [CHANGELOG.md](CHANGELOG.md): what shipped in each version
@@ -179,4 +179,4 @@ Solo project for now, open to collaboration in Q2:
 
 ---
 
-**Last updated**: Nov 30, 2026 · **Current version**: v1.17.2 · **Next release**: v1.18.0
+**Last updated**: Nov 30, 2026 · **Current version**: v1.17.3 · **Next release**: v1.18.0
