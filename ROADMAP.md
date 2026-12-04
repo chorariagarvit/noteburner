@@ -122,6 +122,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - IPFS-based storage option
 - E2E encryption for group chats
 - Voice/video messages
+- **Launch-week style page (parked for week 19):** we liked the look of Supabase's launch week page, https://supabase.com/launch-week ("Launch Week 16", five days of announcements, a "Claim your card" button). The page is drawn in the browser, so its design could not be read from the HTML: take screenshots first, then decide what it would be for NoteBurner (a release or changelog page, for instance) before building anything.
 
 ---
 
