@@ -20,6 +20,7 @@ import { securityHeaders, enhancedRateLimit } from './middleware/security.js';
 import { detectLocale } from './middleware/locale.js';
 import { apiGate } from './middleware/apiGate.js';
 import appTokenRouter from './routes/app-token.js';
+import seasonsRouter from './routes/seasons.js';
 
 // Durable Object classes must be exported from the Worker's entry module
 export { RateLimiter } from './durable/RateLimiter.js';
@@ -56,6 +57,7 @@ app.route('/api/health', healthRouter);
 app.route('/api/messages', messagesRouter);
 app.route('/api/media', mediaRouter);
 app.route('/api/stats', statsRouter);
+app.route('/api/seasons', seasonsRouter);
 app.route('/api/integrations', integrationsRouter);
 app.route('/api/audit', auditRouter);
 app.route('/api/auth', authRouter);

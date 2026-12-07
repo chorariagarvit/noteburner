@@ -4569,6 +4569,42 @@
           }
         }
       }
+    },
+    "/seasons": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Festive season dates",
+        "description": "When the site's festive looks (Santa hat and snow, later lamps and colours) are on: the enabled seasons that are on now or start within 60 days. The dates are calendar days in the visitor's time zone, both inclusive. Read only; the dates are changed in the database. The answer may be up to ten minutes old.",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getFestivalSeasons",
+        "responses": {
+          "200": {
+            "description": "The seasons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FestivalSeasons"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "The seasons cannot be read right now; the site keeps its default dates"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -6376,6 +6412,45 @@
               },
               "created_at": {
                 "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "FestivalSeasons": {
+        "type": "object",
+        "required": [
+          "seasons"
+        ],
+        "properties": {
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "season",
+                "starts_on",
+                "ends_on"
+              ],
+              "properties": {
+                "season": {
+                  "type": "string",
+                  "enum": [
+                    "christmas",
+                    "holi",
+                    "diwali"
+                  ]
+                },
+                "starts_on": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "First day, inclusive"
+                },
+                "ends_on": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Last day, inclusive"
+                }
               }
             }
           }

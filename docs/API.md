@@ -128,7 +128,7 @@ With `X-Creator-Token`: the message's access history (events, country code only,
 - **Compliance** (admins): `GET | PUT /api/compliance/:teamId/settings` (`data_retention_days` 1 to 3650, `audit_log_retention` 1 to 30, `auto_delete_enabled`, `require_password`, ...), `GET .../export/audit-logs` and `.../export/messages` (JSON or `?format=csv`), `GET .../report`, and the team owner's `POST .../gdpr/delete-all` with `{ "confirmation": "DELETE_ALL_DATA" }`.
 - **Files**: `POST /api/media` (creator token; small files), `POST /api/media/init | chunk | complete` (large files, in chunks), `GET /api/media/:fileId`; `DELETE /api/media/:fileId` confirms a download and only works for files of an already-burned message. The hard limit is 2 GB.
 - **Billing**: `GET /api/premium/plans | status | usage`, `DELETE /api/premium/cancel`, and the signature-verified `POST /api/premium/webhook` (plans change only through it).
-- **Other**: `GET /api/stats` (public counters), `GET /api/health`, `/api/health/deep`, `/api/health/ping`.
+- **Other**: `GET /api/stats` (public counters), `GET /api/seasons` (when the site's festive looks are on: `{ seasons: [{ season, starts_on, ends_on }] }`, dates in the visitor's time zone, read only, may be ten minutes old), `GET /api/health`, `/api/health/deep`, `/api/health/ping`.
 
 ## Errors
 

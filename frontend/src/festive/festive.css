@@ -56,11 +56,11 @@
 }
 
 /* The hat: a picture drawn on the logo link by CSS, so the header's own code is not touched. */
-.festive header a[href="/"]:has(> svg) {
+.festive-christmas header a[href="/"]:has(> svg) {
   position: relative;
 }
 
-.festive header a[href="/"]:has(> svg)::before {
+.festive-christmas header a[href="/"]:has(> svg)::before {
   content: "";
   position: absolute;
   top: -6px;
