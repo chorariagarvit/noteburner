@@ -7,7 +7,7 @@ import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
-import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup } from '../utils/messageHelpers.js';
+import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup, parseFileList } from '../utils/messageHelpers.js';
 import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
@@ -482,7 +482,7 @@ app.get('/:identifier', async (c) => {
       encryptedData: result.encrypted_data,
       iv: result.iv,
       salt: result.salt,
-      mediaFiles: result.media_files ? JSON.parse(result.media_files) : [],
+      mediaFiles: parseFileList(result.media_files),
       createdAt: result.created_at,
       expiresAt: result.expires_at,
       totpRequired: result.require_2fa === 1
@@ -541,6 +541,11 @@ app.post('/:identifier/verify-totp', async (c) => {
       return c.json({ error: 'This message does not require 2FA' }, 400);
     }
 
+    // Country restriction / suspicious-access protection FIRST: a caller who is not allowed to read the
+    // message must not be able to spend its guess budget (and so destroy it) either
+    const restricted = await denyIfRestricted(c, result);
+    if (restricted) return restricted;
+
     // Atomic per-message cap across ALL IPs: burn the message after 10 total guesses
     const counted = await c.env.DB.prepare(
       `UPDATE messages SET totp_attempts = totp_attempts + 1
@@ -557,9 +562,6 @@ app.post('/:identifier/verify-totp', async (c) => {
     }
 
     // Verify TOTP code
-    const restricted = await denyIfRestricted(c, result);
-    if (restricted) return restricted;
-
     const totpSecret = await openSecret(c.env, result.totp_secret, result.token);
     const isValid = verifyTOTP(code, totpSecret, 1); // Allow 1 window drift (±30s)
 

@@ -5,21 +5,13 @@ import { migrateLegacyTotpSecrets } from '../utils/secretBox.js';
 import { cleanupExpiredGroups } from '../utils/groupMessages.js';
 import { retryDueDeliveries } from '../utils/webhooks.js';
 import { eachInOrder, chunksOf } from '../utils/sequence.js';
+import { parseFileList } from '../utils/messageHelpers.js';
 
 const BATCH_LIMIT = 500;
 const R2_KEYS_PER_CALL = 1000;  // R2 accepts up to 1000 keys in one delete
 const R2_KEYS_PER_RUN = 1000;   // total files one run will remove, however the messages are spread
 // D1 allows at most 100 bound parameters per statement: delete in chunks well under that
 const D1_CHUNK = 90;
-
-function parseFileList(json) {
-  try {
-    const list = json ? JSON.parse(json) : [];
-    return Array.isArray(list) ? list.filter((f) => typeof f === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 async function deleteIn(db, table, column, values) {
   await eachInOrder(chunksOf(values, D1_CHUNK), (chunk) =>

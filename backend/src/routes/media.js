@@ -4,6 +4,7 @@ import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { incrementStat } from '../utils/stats.js';
 import { sanitizeForLog } from '../utils/logSafe.js';
 import { sha256hex } from '../utils/password.js';
+import { parseFileList } from '../utils/messageHelpers.js';
 import crypto from 'node:crypto';
 
 import { matchesCreatorToken, upgradeCreatorToken } from '../utils/creatorToken.js';
@@ -19,7 +20,7 @@ const MAX_SINGLE_UPLOAD_BYTES = 100 * 1024 * 1024; // the legacy one-request end
 const MAX_FILES_PER_MESSAGE = 10;
 const base64Length = (bytes) => Math.ceil(bytes / 3) * 4;
 
-const fileCount = (message) => (message.media_files ? JSON.parse(message.media_files).length : 0);
+const fileCount = (message) => parseFileList(message.media_files).length;
 
 async function authorizeUpload(c, token) {
   const creatorToken = c.req.header('X-Creator-Token');
@@ -166,7 +167,7 @@ app.post('/complete', rateLimitMiddleware(20, 60), async (c) => {
       return c.json({ error: 'Upload does not belong to this message' }, 403);
     }
 
-    const existingFiles = message.media_files ? JSON.parse(message.media_files) : [];
+    const existingFiles = parseFileList(message.media_files);
     existingFiles.push(fileId);
 
     await c.env.DB.prepare(
@@ -233,7 +234,7 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
     });
 
     // Update message with file reference
-    const existingFiles = message.media_files ? JSON.parse(message.media_files) : [];
+    const existingFiles = parseFileList(message.media_files);
     existingFiles.push(fileId);
 
     await c.env.DB.prepare(

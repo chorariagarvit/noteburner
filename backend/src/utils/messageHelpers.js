@@ -66,8 +66,8 @@ export async function deleteMessageByIdentifier(db, identifier) {
 export async function deleteExpiredMessage(db, mediaBucket, identifier, message) {
   const deleted = await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
 
-  if (message.media_files) {
-    const mediaFiles = JSON.parse(message.media_files);
+  const mediaFiles = parseFileList(message.media_files);
+  if (mediaFiles.length > 0) {
     await Promise.allSettled(mediaFiles.map(fileId => mediaBucket.delete(fileId)));
   }
   // Did this call remove the row? (false when a concurrent request already did: no second "burned" event)
@@ -80,8 +80,8 @@ export async function deleteExpiredMessage(db, mediaBucket, identifier, message)
  * @returns {Promise<number>} number of files marked
  */
 export async function markMediaForCleanup(db, mediaFilesJson) {
-  if (!mediaFilesJson) return 0;
-  const mediaFiles = JSON.parse(mediaFilesJson);
+  const mediaFiles = parseFileList(mediaFilesJson);
+  if (mediaFiles.length === 0) return 0;
   const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
   const markedAt = Date.now();
   let marked = 0;
@@ -98,4 +98,14 @@ export async function markMediaForCleanup(db, mediaFilesJson) {
     }
   });
   return marked;
+}
+
+/** A message's stored list of file ids. One malformed row must never stop a burn or the hourly job. */
+export function parseFileList(json) {
+  try {
+    const list = json ? JSON.parse(json) : [];
+    return Array.isArray(list) ? list.filter((f) => typeof f === 'string') : [];
+  } catch {
+    return [];
+  }
 }

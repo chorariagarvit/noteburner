@@ -80,6 +80,13 @@ test.describe('Country restriction', () => {
     const ok = await request.post(`${API}/messages/${m.token}/verify-totp`, { headers: from('DE'), data: { code: generateTOTP(m.totp.secret) } });
     expect(ok.status()).toBe(200);
 
+    // a blocked country cannot spend the guess budget: 15 wrong codes from FR, and the message still opens from DE
+    const g = await mk(request, { geo: true, body: { require2FA: 1 } });
+    for (let i = 0; i < 15; i++) {
+      expect((await request.post(`${API}/messages/${g.token}/verify-totp`, { headers: from('FR'), data: { code: '000000' } })).status()).toBe(403);
+    }
+    expect((await request.post(`${API}/messages/${g.token}/verify-totp`, { headers: from('DE'), data: { code: generateTOTP(g.totp.secret) } })).status()).toBe(200);
+
     const n = await mk(request, { geo: true });
     const burnFr = await request.delete(`${API}/messages/${n.token}`, { headers: from('FR', { 'X-Auth-Tag': n.authTag }) });
     expect(burnFr.status()).toBe(403);
