@@ -1,12 +1,19 @@
 // Background service worker for NoteBurner extension
 
 // Context menu setup
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   chrome.contextMenus.create({
     id: 'noteburner-encrypt',
     title: 'Send via NoteBurner',
     contexts: ['selection']
   });
+
+  // After the extension itself was updated (not on a first install, and not when only the browser
+  // updated), show what changed. Chrome updates extensions in the background, so this is the one time
+  // the user is told about it.
+  if (details?.reason === 'update' && details.previousVersion !== chrome.runtime.getManifest().version) {
+    chrome.tabs.create({ url: 'https://noteburner.work/changelog' });
+  }
 });
 
 // Handle context menu clicks

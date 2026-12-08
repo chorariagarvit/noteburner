@@ -12,12 +12,18 @@ const encryptSelectedBtn = document.getElementById('encryptSelectedBtn');
 const resultSection = document.getElementById('resultSection');
 const resultUrl = document.getElementById('resultUrl');
 const copyBtn = document.getElementById('copyBtn');
+const resultPassword = document.getElementById('resultPassword');
+const copyPasswordBtn = document.getElementById('copyPasswordBtn');
+const versionLabel = document.getElementById('versionLabel');
 const openBtn = document.getElementById('openBtn');
 const loadingSection = document.getElementById('loadingSection');
 const errorSection = document.getElementById('errorSection');
 const errorMessage = document.getElementById('errorMessage');
 
 let currentShareUrl = '';
+
+// The version, as the store shows it (handy when reporting a problem)
+versionLabel.textContent = `v${chrome.runtime.getManifest().version}`;
 
 // Colour scheme: follows the system by default; the button cycles System, Light and Dark (see theme.js)
 const schemeToggle = document.getElementById('darkModeToggle');
@@ -155,6 +161,7 @@ async function handleCreateMessage() {
     resultUrl.textContent = result.url;
     
     hideAllSections();
+    resultPassword.textContent = password; // shown next to the link: closing the popup would lose it for good
     resultSection.classList.remove('hidden');
     
   } catch (error) {
@@ -181,6 +188,20 @@ copyBtn.addEventListener('click', async () => {
   }
 });
 
+// Copy password
+copyPasswordBtn.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(resultPassword.textContent);
+    copyPasswordBtn.textContent = '✅ Copied!';
+
+    setTimeout(() => {
+      copyPasswordBtn.textContent = 'Copy Password';
+    }, 2000);
+  } catch {
+    showError('Failed to copy password');
+  }
+});
+
 // Open in NoteBurner
 openBtn.addEventListener('click', () => {
   if (!isNoteBurnerUrl(currentShareUrl)) return;   // never open anything that is not on noteburner.work
@@ -190,6 +211,7 @@ openBtn.addEventListener('click', () => {
 
 // Utility functions
 function hideAllSections() {
+  resultPassword.textContent = ''; // never leave the password in the page once the result view is gone
   selectedTextSection.classList.add('hidden');
   resultSection.classList.add('hidden');
   loadingSection.classList.add('hidden');

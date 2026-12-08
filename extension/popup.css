@@ -251,6 +251,40 @@ select:focus {
   word-break: break-all;
 }
 
+/* Password shown with the link, so it can be copied before the popup closes */
+.result-label {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 8px;
+  color: #1f2937;
+}
+
+.result-password {
+  padding: 12px;
+  background: #fffbeb;
+  border: 2px solid #fcd34d;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Courier New', monospace;
+  color: #78350f;
+  margin-bottom: 10px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.result-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6b7280;
+  margin: 10px 0 16px;
+}
+
+/* The buttons of the result view are stacked: leave a gap between them */
+#resultSection .btn-primary,
+#resultSection .btn-secondary {
+  margin-bottom: 10px;
+}
+
 /* Loading */
 .loader {
   width: 40px;
@@ -382,6 +416,25 @@ body.dark-mode .error-message {
 
 .footer .divider {
   color: #d1d5db;
+}
+
+.footer .version {
+  color: #6b7280;
+}
+
+body.dark-mode .result-label {
+  color: #f3f4f6;
+}
+
+body.dark-mode .result-password {
+  background: #422006;
+  border-color: #b45309;
+  color: #fde68a;
+}
+
+body.dark-mode .result-hint,
+body.dark-mode .footer .version {
+  color: #9ca3af;
 }
 
 /* Scrollbar: standard properties (Chrome 121+, Firefox, Safari 26.2+) with the WebKit

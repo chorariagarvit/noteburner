@@ -87,6 +87,16 @@
           <span class="btn-icon">📋</span>
           Copy Link
         </button>
+
+        <h3 class="result-label"><span aria-hidden="true">🔑</span> Password</h3>
+        <div class="result-password" id="resultPassword"></div>
+        <button id="copyPasswordBtn" class="btn-secondary">
+          Copy Password
+        </button>
+        <p class="result-hint">
+          Send the password separately. It is not stored anywhere and cannot be recovered: without it the message can never be opened.
+        </p>
+
         <button id="openBtn" class="btn-secondary">
           Open in NoteBurner
         </button>
@@ -109,6 +119,8 @@
       <a href="https://noteburner.work" target="_blank" class="link">
         Open NoteBurner
       </a>
+      <span class="divider" aria-hidden="true">·</span>
+      <span class="version" id="versionLabel"></span>
     </div>
   </div>
 
