@@ -42,7 +42,11 @@ function isReservedIPv4(host) {
   if (!m) return false;
   const [a, b] = [Number(m[1]), Number(m[2])];
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19)) || a >= 224 ||
+    (a === 192 && b === 0 && m[3] === '0') ||            // 192.0.0.0/24 protocol assignments
+    (a === 192 && b === 0 && m[3] === '2') ||            // documentation ranges
+    (a === 198 && b === 51 && m[3] === '100') ||
+    (a === 203 && b === 0 && m[3] === '113');
 }
 
 /** Only public HTTPS endpoints: no http, localhost, internal names, private or reserved IPv4, or IPv6 literals. */
@@ -52,7 +56,9 @@ export function isPublicHttpsUrl(value) {
   if (url.protocol !== 'https:' || url.username || url.password) return false;
   const host = url.hostname.toLowerCase().replace(/\.$/, ''); // "localhost." is localhost too
   if (!host || host.startsWith('[')) return false;
-  if (host === 'localhost' || ['.localhost', '.local', '.internal'].some((suffix) => host.endsWith(suffix))) return false;
+  // A name with no dot is a one-label internal name (http://intranet/); these suffixes are never public
+  if (!host.includes('.')) return false;
+  if (['.localhost', '.local', '.internal', '.lan', '.home', '.home.arpa', '.intranet', '.corp', '.private'].some((suffix) => host.endsWith(suffix))) return false;
   return !isReservedIPv4(host);
 }
 
@@ -97,6 +103,8 @@ export async function webhookRefusal(env, { userId, url }) {
 
 /** One attempt. Returns { ok, status, error }. Never follows redirects (an endpoint must not bounce us elsewhere). */
 export async function sendWebhook({ url, secret, event, deliveryId, body, now = Date.now(), fetchImpl = fetch }) {
+  // Checked again at every send, not only when subscribing: rules get stricter, and old rows predate them
+  if (!isPublicHttpsUrl(url)) return { ok: false, status: null, error: 'blocked address' };
   const timestamp = Math.floor(now / 1000);
   try {
     const res = await fetchImpl(url, {
