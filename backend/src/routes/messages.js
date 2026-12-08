@@ -30,7 +30,7 @@ function safeEqualStr(a, b) {
  * Enforce the password-derived auth tag server-side.
  * Wrong tags count against max_password_attempts (atomic D1 increment); the message is
  * destroyed once the limit is reached. Returns a Response to send, or null if OK.
- * Messages without auth_hash (legacy / group) are not checked.
+ * Messages without auth_hash (legacy ones, and API-created groups sent without a tag) are not checked.
  */
 async function enforceAuthTag(c, message) {
   if (!message.auth_hash) return null;
@@ -271,7 +271,7 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     if (!body || typeof body !== 'object') {
       return c.json({ error: 'Request body must be a JSON object' }, 400);
     }
-    const { encryptedData, iv, salt, expiresIn } = body;
+    const { encryptedData, iv, salt, expiresIn, authTag } = body;
     const recipientCount = body.recipientCount === undefined ? 1 : body.recipientCount;
     const maxViews = body.maxViews === undefined ? null : body.maxViews;
     const burnOnFirstView = flag(body.burnOnFirstView) === 1;
@@ -289,6 +289,9 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
       return c.json({ error: 'Recipient count must be a whole number between 1 and 100' }, 400);
     }
+    if (authTag !== undefined && authTag !== null && (typeof authTag !== 'string' || authTag.length < 32 || authTag.length > 128)) {
+      return c.json({ error: 'Invalid auth tag' }, 400);
+    }
     if (encryptedData.length * recipientCount > MAX_GROUP_TOTAL_CHARS) {
       return c.json({ error: 'Message too large for this many recipients', code: 'GROUP_TOO_LARGE' }, 413);
     }
@@ -303,7 +306,7 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     // Create group message with multiple links
     const groupData = await createGroupMessage(
       c.env.DB,
-      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null },
+      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null },
       { recipientCount, maxViews, burnOnFirstView }
     );
 

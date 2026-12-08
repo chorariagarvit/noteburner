@@ -53,7 +53,7 @@ Keep `creatorToken`: it is shown once, is stored hashed, and is the only credent
 
 ### Create a group: `POST /api/messages/group` (5 per minute)
 
-Same ciphertext fields plus `recipientCount` (1 to 100), optional `maxViews` (1 to 100, the number of burned links after which the whole group burns), `burnOnFirstView` and `expiresIn`. Returns one link per recipient: `{ groupId, links: [{ recipientIndex, token, url }], expiresAt }`. Group links carry no auth tag.
+Same ciphertext fields plus `recipientCount` (1 to 100), optional `maxViews` (1 to 100, the number of burned links after which the whole group burns), `burnOnFirstView` and `expiresIn`. Returns one link per recipient: `{ groupId, links: [{ recipientIndex, token, url }], expiresAt }`. Send `authTag` (as for a single message) and every recipient link needs the matching `X-Auth-Tag`; wrong guesses are counted and burn that link after 3. Without it the links release the ciphertext to anyone who holds them, so a weak password can be guessed offline. The web app always sends it. `expiresIn` is optional (default and maximum: 30 days), and the ciphertext size times `recipientCount` may not exceed 8 million characters.
 
 ### Read
 

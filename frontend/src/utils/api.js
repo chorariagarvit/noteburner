@@ -90,7 +90,7 @@ export async function deleteMessage(token, protection = {}) {
   return readJson(response);
 }
 
-export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false) {
+export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false, authTag = undefined) {
   const response = await fetch(`${API_URL}/api/messages/group`, {
     method: 'POST',
     headers: {
@@ -104,6 +104,7 @@ export async function createGroupMessage(encryptedData, iv, salt, expiresIn = nu
       recipientCount,
       maxViews,
       burnOnFirstView,
+      authTag,
     }),
   });
 

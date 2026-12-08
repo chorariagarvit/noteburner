@@ -107,6 +107,21 @@ test.describe('Group messages', () => {
     expect((await createGroup(request, { recipientCount: 2, encryptedData: 'A'.repeat(1024 * 1024) })).status(), 'within the limit').toBe(201);
   });
 
+  test('a group created with a password proof needs it on every link, and wrong guesses are counted', async ({ request }) => {
+    const authTag = Buffer.alloc(32, 7).toString('base64');
+    const g = await group(request, { recipientCount: 2, expiresIn: 3600, authTag });
+    const [a, b] = g.links;
+    const get = (token, tag) => request.get(`${API}/messages/${token}`, { headers: { 'CF-Connecting-IP': randomIp(), ...(tag ? { 'X-Auth-Tag': tag } : {}) } });
+    expect((await (await request.get(`${API}/messages/${a.token}/meta`)).json()).authRequired).toBe(true);
+    expect((await get(a.token)).status()).toBe(401);                                   // no proof: nothing released
+    const wrong = await get(a.token, Buffer.alloc(32, 9).toString('base64'));
+    expect([wrong.status(), (await wrong.json()).code]).toEqual([401, 'BAD_AUTH_TAG']);
+    const ok = await get(b.token, authTag);                                            // the same proof opens every link
+    expect(ok.status()).toBe(200);
+    expect(await ok.json()).toHaveProperty('encryptedData');
+    expect((await createGroup(request, { authTag: 'short' })).status()).toBe(400);
+  });
+
   test('a group with no expiry gets the 30-day maximum, and its total size (size x recipients) is capped', async ({ request }) => {
     const g = await group(request, { recipientCount: 2 });
     const thirtyDays = Date.now() + 30 * 24 * 3600 * 1000;
