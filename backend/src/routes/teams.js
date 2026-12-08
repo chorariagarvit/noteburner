@@ -402,7 +402,7 @@ router.get('/:id/messages', requireAuth, async (c) => {
 
   const [list, count] = await Promise.all([
     c.env.DB.prepare(`
-      SELECT id, created_at, expires_at, view_count, max_views, custom_slug, user_id AS created_by
+      SELECT id, created_at, expires_at, view_count, max_views, custom_slug IS NOT NULL AS has_custom_slug, user_id AS created_by
       FROM messages
       WHERE team_id = ? AND accessed = 0
       ORDER BY created_at DESC

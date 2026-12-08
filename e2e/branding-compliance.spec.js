@@ -180,6 +180,11 @@ test.describe('Compliance API', () => {
     const created = await (await (await bareContext(playwright)).post(`${API}/v1/messages`, { headers: key.headers, data: { ...enc, teamId } })).json();
     const text = await (await request.get(`${API}/compliance/${teamId}/export/messages`, { headers: admin.headers })).text();
     expect(text).not.toContain(created.token);
+    // the audit-log export names messages by the SHA-256 of their token, never the token (a bearer secret)
+    const audit = await (await request.get(`${API}/compliance/${teamId}/export/audit-logs`, { headers: admin.headers })).text();
+    expect(audit).not.toContain(created.token);
+    expect(audit).toContain(created.message_id);
+    expect(audit).not.toContain('custom_slug');
     expect(text).not.toContain(enc.encryptedData);
     const csv = await (await request.get(`${API}/compliance/${teamId}/export/messages?format=csv`, { headers: admin.headers })).text();
     for (const r of parseCsv(csv)) expect(r).toHaveLength(parseCsv(csv)[0].length);
