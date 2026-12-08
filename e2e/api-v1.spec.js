@@ -96,6 +96,19 @@ test.describe('Limits on what one account can hold', () => {
     expect((await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'fits now', rate_limit: 100 } })).status()).toBe(201);
   });
 
+  test('a key\'s daily limit follows the plan: free 1000, premium 10000, lifetime any', async ({ request }) => {
+    const user = await newUser(request);
+    const make = (rate_limit) => request.post(`${API}/api-keys`, { headers: user.headers, data: { name: `k-${rate_limit}`, rate_limit } });
+    const denied = await make(10000);
+    expect([denied.status(), (await denied.json()).code, (await denied.json()).max]).toEqual([403, 'UPGRADE_REQUIRED', 1000]);
+    expect((await make(1000)).status()).toBe(201);
+    d1(`INSERT INTO user_subscriptions (id, user_id, plan_id, status) VALUES ('s-${uniq()}', '${user.userId}', 'premium', 'active')`);
+    expect((await make(10000)).status()).toBe(201);
+    expect((await make(100000)).status()).toBe(403);
+    d1(`UPDATE user_subscriptions SET plan_id = 'lifetime' WHERE user_id = '${user.userId}'`);
+    expect((await make(100000)).status()).toBe(201);
+  });
+
   test('message storage per account is capped however many keys it holds', async ({ request, playwright }) => {
     const user = await newUser(request);
     const key = await newApiKey(request, user);

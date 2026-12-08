@@ -7,6 +7,21 @@ import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 
 const router = new Hono();
 
+/** The most requests a day any one key of this user may be given: their plan's api_calls_limit (-1 = no plan cap). */
+async function dailyApiLimitFor(db, userId) {
+  const sub = await db.prepare(`
+    SELECT pp.api_calls_limit AS plan_limit
+    FROM user_subscriptions us
+    JOIN premium_plans pp ON pp.id = us.plan_id
+    WHERE us.user_id = ? AND us.status IN ('active', 'trialing')
+    ORDER BY us.created_at DESC
+    LIMIT 1
+  `).bind(userId).first();
+  if (sub) return sub.plan_limit;
+  const free = await db.prepare(`SELECT api_calls_limit AS plan_limit FROM premium_plans WHERE id = 'free'`).first();
+  return free?.plan_limit ?? 1000;
+}
+
 /**
  * GET /api/api-keys
  * List all API keys for the authenticated user
@@ -58,6 +73,16 @@ router.post('/', requireAuth, async (c) => {
       code: 'API_KEY_LIMIT_REACHED',
       max: MAX_ACTIVE_API_KEYS
     }, 409);
+  }
+
+  // A key's daily limit may not exceed what the account's plan allows (free 1000, premium 10000, lifetime unlimited)
+  const planLimit = await dailyApiLimitFor(c.env.DB, userId);
+  if (planLimit >= 0 && rate_limit > planLimit) {
+    return c.json({
+      error: `Your plan allows keys of up to ${planLimit} requests a day. Pick a lower limit or upgrade.`,
+      code: 'UPGRADE_REQUIRED',
+      max: planLimit
+    }, 403);
   }
 
   const id = nanoid(16);

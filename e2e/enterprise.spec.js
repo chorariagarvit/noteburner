@@ -660,7 +660,7 @@ test.describe('Enterprise Features', () => {
       
       const keyRes = await request.post('http://localhost:8787/api/api-keys', {
         headers: { 'X-Session-Token': sessionToken },
-        data: { name: 'Integration Key', rate_limit: 10000 }
+        data: { name: 'Integration Key', rate_limit: 1000 }
       });
       
       const keyData = await keyRes.json();
