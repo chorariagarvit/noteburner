@@ -14,7 +14,7 @@ function loadBackground(version = '2.0.0') {
     action: { onClicked: on('action') },
     tabs: { create: (tab) => created.tabs.push(tab) },
   };
-  vm.runInNewContext(read('background.js'), { chrome, URL, encodeURIComponent });
+  vm.compileFunction(read('background.js'), ['chrome'])(chrome);   // same realm as the test, so results compare equal
   const send = (request, sender) => listeners.message(request, sender, () => {});
   return { listeners, created, send };
 }
