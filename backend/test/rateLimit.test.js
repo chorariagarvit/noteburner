@@ -71,3 +71,16 @@ for (const [name, make] of [
     assert.equal(res.status, 200);
   });
 }
+
+test('rateLimitMiddleware: two routes with the same numbers do not share an allowance', async () => {
+  const app = new Hono()
+    .post('/a', rateLimitMiddleware(1, 60), (c) => c.text('a'))
+    .post('/b', rateLimitMiddleware(1, 60), (c) => c.text('b'))
+    .get('/a', rateLimitMiddleware(1, 60), (c) => c.text('a-get'));
+  const kv = fakeKv();
+  const call = (path, method) => app.request(path, { method, headers: { 'CF-Connecting-IP': '9.9.9.9' } }, { CACHE: kv });
+  assert.equal((await call('/a', 'POST')).status, 200);
+  assert.equal((await call('/a', 'POST')).status, 429);        // /a has used its one
+  assert.equal((await call('/b', 'POST')).status, 200);        // /b still has its own
+  assert.equal((await call('/a', 'GET')).status, 200);         // and so does another method on the same path
+});
