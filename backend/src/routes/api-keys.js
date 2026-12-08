@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
-import { requireAuth, getUserId } from '../middleware/requireAuth.js';
+import { requireAuth, requireVerifiedEmail, getUserId } from '../middleware/requireAuth.js';
 import { sha256hex } from '../utils/password.js';
 import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
 import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
@@ -30,7 +30,7 @@ router.get('/', requireAuth, async (c) => {
  * POST /api/api-keys
  * Create a new API key
  */
-router.post('/', requireAuth, async (c) => {
+router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
   const userId = getUserId(c);
   const body = await c.req.json();
 

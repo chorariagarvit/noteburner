@@ -183,6 +183,34 @@ test.describe('Password reset', () => {
     expect(active()).toBe(0);
   });
 
+  test('an unconfirmed address cannot create keys, teams or invitations; confirming (or asking for a new link) fixes it', async ({ request }) => {
+    const user = await newUser(request, { verified: false });
+    const gated = [
+      request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'k', rate_limit: 100 } }),
+      request.post(`${API}/teams`, { headers: user.headers, data: { name: 'Gate Team' } }),
+    ];
+    for (const res of await Promise.all(gated)) {
+      const r = await res;
+      expect([r.status(), (await r.json()).code]).toEqual([403, 'EMAIL_NOT_VERIFIED']);
+    }
+    // signing in still works, and /me says why
+    expect((await (await request.get(`${API}/auth/me`, { headers: user.headers })).json()).user.emailVerified).toBe(false);
+    // a new link: needs a session, is rate limited, and starts a fresh 24 hour window
+    expect((await request.post(`${API}/auth/resend-verification`)).status()).toBe(401);
+    const sent = await request.post(`${API}/auth/resend-verification`, { headers: user.headers });
+    expect([sent.status(), (await sent.json()).success]).toEqual([200, true]);
+    const stored = () => d1(`SELECT verification_token AS t FROM users WHERE id = '${user.userId}'`, { json: true })[0].t;
+    expect(stored()).toMatch(/^[0-9a-f]{64}$/);
+    // confirming opens the gate
+    d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = '${user.userId}'`);
+    expect((await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'k', rate_limit: 100 } })).status()).toBe(201);
+    expect((await request.post(`${API}/teams`, { headers: user.headers, data: { name: 'Gate Team' } })).status()).toBe(201);
+    // already confirmed: nothing is sent, the answer is the same
+    const again = await request.post(`${API}/auth/resend-verification`, { headers: user.headers });
+    expect((await again.json()).success).toBe(true);
+    expect(stored()).toBeNull();
+  });
+
   test('two simultaneous uses of one link: exactly one wins', async ({ request }) => {
     const user = await newUser(request);
     const token = newToken(); seedReset(user.userId, token);

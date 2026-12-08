@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
-import { requireAuth, getUserId } from '../middleware/requireAuth.js';
+import { requireAuth, requireVerifiedEmail, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { sha256hex, generateResetToken } from '../utils/password.js';
 import { sendTeamInvitationEmail } from '../utils/email.js';
@@ -30,7 +30,7 @@ async function checkTeamPermission(db, teamId, userId, requiredRole = 'member') 
  * POST /api/teams
  * Create a new team
  */
-router.post('/', requireAuth, async (c) => {
+router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
   const userId = getUserId(c);
 
   const body = await c.req.json();
@@ -241,7 +241,7 @@ const MAX_PENDING_INVITES = 20;
  * one-time link, and joins only when the owner of that address, logged in with it, accepts.
  * Every outcome answers the same way, so this cannot be used to find out which addresses have accounts.
  */
-router.post('/:id/members', requireAuth, async (c) => {
+router.post('/:id/members', requireAuth, requireVerifiedEmail, async (c) => {
   const userId = getUserId(c);
 
   const teamId = c.req.param('id');

@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.js';
 
 import { randomPassword, randomToken } from './secrets.js';
+import { d1 } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -21,6 +22,7 @@ async function createApiKey(request) {
   const login = await request.post('/api/auth/login', { data: { email, password } });
   expect(login.status()).toBe(200);
   const { sessionToken } = await login.json();
+  d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE email = '${email}'`);   // keys need a confirmed email
   const created = await request.post('/api/api-keys', {
     headers: { 'X-Session-Token': sessionToken },
     data: { name: 'e2e', rate_limit: 1000 },

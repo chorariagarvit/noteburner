@@ -906,7 +906,12 @@
     "title": "Settings",
     "intro": "Choices that apply to this browser only. Nothing here is sent to the server.",
     "themeLegend": "Theme",
-    "themeHelp": "System follows your device and switches with it. Light and Dark stay as you choose, whatever the device does."
+    "themeHelp": "System follows your device and switches with it. Light and Dark stay as you choose, whatever the device does.",
+    "verifyTitle": "Email address",
+    "verifyHelp": "Your email address is not confirmed yet. Until it is, you cannot create API keys or teams or invite people.",
+    "verifyBtn": "Send a new confirmation email",
+    "verifySent": "If your email still needs confirming, a new link is on its way.",
+    "verifyFailed": "Could not send the email. Please try again later."
   },
   "teamInvite": {
     "title": "Team invitation",

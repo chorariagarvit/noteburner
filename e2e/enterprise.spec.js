@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process';
 import path from 'node:path';
 
 import { randomPassword, randomIv } from './secrets.js';
-import { addMember } from './api-helpers.js';
+import { addMember, d1 } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -76,6 +76,8 @@ test.describe('Enterprise Features', () => {
     if (loginRes.ok()) {
       const loginData = await loginRes.json();
       sessionToken = loginData.sessionToken;
+      // Teams and API keys need a confirmed email address
+      d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE email = '${testUser.email.toLowerCase()}'`);
       console.log('E2E tests: Test user logged in successfully');
     } else {
       throw new Error('Failed to login test user for these tests');

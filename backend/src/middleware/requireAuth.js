@@ -34,6 +34,22 @@ export async function requireAuth(c, next) {
 }
 
 /**
+ * Middleware for actions that reach other people or create credentials (API keys, teams, invitations):
+ * the account's email address must have been confirmed. Use after requireAuth.
+ * An account made with someone else's address proves nothing about who is behind it.
+ */
+export async function requireVerifiedEmail(c, next) {
+  const user = await c.env.DB.prepare('SELECT email_verified FROM users WHERE id = ?').bind(c.get('userId')).first();
+  if (user?.email_verified !== 1) {
+    return c.json({
+      error: 'Please confirm your email address first. Check your inbox, or request a new link from Settings.',
+      code: 'EMAIL_NOT_VERIFIED'
+    }, 403);
+  }
+  await next();
+}
+
+/**
  * Middleware to optionally authenticate
  * Attaches user to context if valid session, but doesn't require it
  */

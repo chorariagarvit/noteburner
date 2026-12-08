@@ -906,7 +906,12 @@
     "title": "सेटिंग्स",
     "intro": "ये विकल्प केवल इस ब्राउज़र पर लागू होते हैं। इनमें से कुछ भी सर्वर को नहीं भेजा जाता।",
     "themeLegend": "थीम",
-    "themeHelp": "“सिस्टम” आपके डिवाइस का अनुसरण करता है और उसके साथ बदलता है। “लाइट” और “डार्क” वैसे ही रहते हैं जैसा आप चुनें, डिवाइस कुछ भी करे।"
+    "themeHelp": "“सिस्टम” आपके डिवाइस का अनुसरण करता है और उसके साथ बदलता है। “लाइट” और “डार्क” वैसे ही रहते हैं जैसा आप चुनें, डिवाइस कुछ भी करे।",
+    "verifyTitle": "Email address",
+    "verifyHelp": "Your email address is not confirmed yet. Until it is, you cannot create API keys or teams or invite people.",
+    "verifyBtn": "Send a new confirmation email",
+    "verifySent": "If your email still needs confirming, a new link is on its way.",
+    "verifyFailed": "Could not send the email. Please try again later."
   },
   "teamInvite": {
     "title": "Team invitation",

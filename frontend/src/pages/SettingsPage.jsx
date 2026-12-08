@@ -1,7 +1,10 @@
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Monitor, Moon, Settings, Sun } from 'lucide-react';
 import { useI18n } from '../contexts/I18nContext';
 import { ThemeContext } from '../contexts/ThemeContext';
+import { useAuth } from '../contexts/AuthContext';
+import { API_BASE } from '../utils/apiBase';
+import { getAuthHeadersWithJSON } from '../utils/session';
 
 const SCHEMES = [
   { value: 'system', Icon: Monitor },
@@ -13,6 +16,18 @@ const SCHEMES = [
 export default function SettingsPage() {
   const { t } = useI18n();
   const { scheme, setScheme } = useContext(ThemeContext);
+  const { user } = useAuth();
+  const [resend, setResend] = useState('idle'); // idle | sending | sent | failed
+
+  const resendConfirmation = async () => {
+    setResend('sending');
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/resend-verification`, { method: 'POST', headers: getAuthHeadersWithJSON(), body: '{}' });
+      setResend(res.ok ? 'sent' : 'failed');
+    } catch {
+      setResend('failed');
+    }
+  };
 
   useEffect(() => {
     document.title = `NoteBurner - ${t('settings.title')}`;
@@ -53,6 +68,18 @@ export default function SettingsPage() {
               ))}
             </div>
           </fieldset>
+
+          {user && user.emailVerified === false && (
+            <section className="mt-8" aria-labelledby="verify-title">
+              <h2 id="verify-title" className="text-lg font-semibold text-gray-900 dark:text-white mb-1">{t('settings.verifyTitle')}</h2>
+              <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">{t('settings.verifyHelp')}</p>
+              <button type="button" className="btn-secondary" onClick={resendConfirmation} disabled={resend === 'sending' || resend === 'sent'}>
+                {t('settings.verifyBtn')}
+              </button>
+              {resend === 'sent' && <p role="status" className="mt-3 text-sm text-green-700 dark:text-green-400">{t('settings.verifySent')}</p>}
+              {resend === 'failed' && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{t('settings.verifyFailed')}</p>}
+            </section>
+          )}
         </div>
       </div>
     </div>

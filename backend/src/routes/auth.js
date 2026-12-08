@@ -313,6 +313,31 @@ router.get('/me', requireAuth, async (c) => {
 });
 
 /**
+ * POST /api/auth/resend-verification
+ * A new verification link for the signed-in, still unconfirmed account (the first one lasts 24 hours).
+ * Answers the same whether or not anything was sent.
+ */
+router.post('/resend-verification', requireAuth, rateLimitMiddleware(3, 3600), async (c) => {
+  try {
+    const user = await c.env.DB.prepare(
+      'SELECT id, email, display_name, email_verified FROM users WHERE id = ?'
+    ).bind(getUserId(c)).first();
+    if (user && user.email_verified !== 1) {
+      const token = generateVerificationToken();
+      // created_at is what the 24 hour window counts from, so a new link starts a new window
+      await c.env.DB.prepare(
+        'UPDATE users SET verification_token = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?'
+      ).bind(await sha256hex(token), user.id).run();
+      await sendVerificationEmail(c.env, user.email, user.display_name || user.email.split('@')[0], token);
+    }
+    return c.json({ success: true, message: 'If your email still needs confirming, a new link has been sent.' });
+  } catch (error) {
+    console.error('Resend verification error:', error);
+    return c.json({ error: 'Failed to send the email', code: 'RESEND_FAILED' }, 500);
+  }
+});
+
+/**
  * POST /api/auth/verify-email
  * Verify email with token
  */
