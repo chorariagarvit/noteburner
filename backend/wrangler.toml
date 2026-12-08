@@ -69,6 +69,8 @@ name = "EMAIL_SENDER"
 FRONTEND_URL = "https://noteburner.work"
 EMAIL_FROM = "hello@noteburner.work"  # Sender email address (use hello@/team@/support@ for better deliverability)
 ENVIRONMENT = "production"     # the top-level config IS production; `npm run dev` overrides it with --var ENVIRONMENT:development
+TURNSTILE_SITE_KEY = "0x4AAAAAAGa2hFHvRDEWIHeq"   # public by design; pairs with the TURNSTILE_SECRET_KEY secret below
+TURNSTILE_HOSTNAMES = "noteburner.work,api.noteburner.work"  # siteverify's returned hostname must be one of these
 
 # Scheduled cleanup job (runs every hour)
 [triggers]
@@ -83,6 +85,7 @@ crons = ["0 * * * *"]
 #   TOTP_ENCRYPTION_KEY  encrypts 2FA secrets at rest (`openssl rand -hex 32`); set once, never change
 #   STRIPE_WEBHOOK_SECRET        only for the billing webhook
 #   SLACK_SIGNING_SECRET         only if using the Slack integration
-#   TURNSTILE_SECRET_KEY         OPTIONAL human check on the anonymous token endpoint; also add the widget's
-#                                PUBLIC key as a var above:  TURNSTILE_SITE_KEY = "0x4AAAAAA..."
+#   TURNSTILE_SECRET_KEY         OPTIONAL human check on the anonymous token endpoint. The widget's PUBLIC
+#                                key and the expected hostnames are already set above as plain vars; only
+#                                this secret is missing to turn the check on (it stays off without it).
 # The Durable Object RATE_LIMITER needs no secret; its migration is applied by `wrangler deploy`.
