@@ -11,7 +11,7 @@ Send a secret that destroys itself after it is read. Messages are encrypted in y
 - 🔥 **One-time access, enforced by the server**: a password-derived proof is checked, attempt and view limits are atomic, and burning needs the proof or the creator token
 - ⚙️ **Self-destruct options**: max views, time limits, password attempts, optional 2FA (TOTP), and optional country restriction and auto-burn on suspicious activity (failed guesses from several countries, Tor), using the country Cloudflare reports
 - 📎 **Encrypted files** up to 2 GB (large files upload in chunks with retries), deleted with the message
-- 🚫 **No backups**: burned means gone; audit logs keep country codes only (never IP addresses) for 30 days
+- 🚫 **No separate backups**: burned messages are deleted from the database (the database host's 30-day point-in-time recovery may still hold their ciphertext, never the password); audit logs keep country codes only (never IP addresses) for 30 days
 
 ### Sharing
 - 🌐 Custom short URLs (6 to 20 characters, always with a password: a chosen URL is easy to guess), 📱 QR codes, ⏱️ countdown timers, 🔗 social previews
