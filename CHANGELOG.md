@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sign-up, login and password-reset inputs have length limits, the forgot-password answer is as fast for unknown addresses as for known ones, and accounts that never confirmed their email or logged in are removed after 7 days.
 - The cleanup job removes a bounded number of files per run and a message only after its files are confirmed gone.
 
+- **Creating API keys, teams and invitations needs a confirmed email address**, and Settings can send a new confirmation link.
+- **Sessions rotate when refreshed** (the old token works for 60 more seconds), and stored addresses are a keyed hash (login attempts) or coarsened (sessions) instead of raw.
+- **Rate limits are one bucket per route**, and unused configuration variables were removed.
+- **Webhook addresses are checked more strictly**, and again at every send.
+- **A 2FA message's guess budget cannot be spent by a blocked country**; without its encryption key a production server refuses to store a 2FA secret instead of storing it in plaintext.
+- **Passwords are limited to 72 bytes** (the part bcrypt reads); longer ones were silently cut before.
+- **Deleting an account also deletes the messages it made through the API** and queues their files.
+- **The extension only opens noteburner.work addresses** and ignores messages that do not come from the extension itself.
+- **The privacy wording about backups now mentions the 30-day point-in-time recovery**, and CI tokens are read-only.
+
 ### Fixed
 - The account lockout can no longer be used to keep the real owner out: the correct password still works from an address that logged in before.
 - Several checks that guard one-time access, rate limits and team roles were tightened after a full security review of the code (details are kept private until everyone has updated).

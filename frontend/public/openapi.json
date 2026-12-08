@@ -2032,7 +2032,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Refreshing rotates the session token: store the new one. The old token keeps working for 60 seconds, then stops."
       }
     },
     "/auth/me": {
@@ -2663,7 +2664,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "description": "UPGRADE_REQUIRED: the plan does not allow that daily limit (free 1000, premium 10000, lifetime any)",
+            "description": "UPGRADE_REQUIRED: the plan does not allow that daily limit (free 1000, premium 10000, lifetime any) or EMAIL_NOT_VERIFIED (confirm your email first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2849,6 +2850,16 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "EMAIL_NOT_VERIFIED (confirm your email first)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3164,7 +3175,7 @@
             }
           },
           "403": {
-            "description": "ACCESS_DENIED, or OWNER_REQUIRED when a non-owner invites as admin",
+            "description": "ACCESS_DENIED, or OWNER_REQUIRED when a non-owner invites as admin or EMAIL_NOT_VERIFIED (confirm your email first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4822,6 +4833,54 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Send a new email-confirmation link",
+        "description": "For the signed-in account whose email is not confirmed yet (the first link lasts 24 hours; a new one starts a new 24 hours). Creating API keys, teams and invitations needs a confirmed email (403 EMAIL_NOT_VERIFIED). The answer is the same whether or not anything was sent. Limited to 3 a hour per client.",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "resendVerification",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

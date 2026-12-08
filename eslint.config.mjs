@@ -56,6 +56,6 @@ export default [
   {
     // popup.html loads theme.js first; its top-level names are shared between the two scripts
     files: ['extension/popup.js'],
-    languageOptions: { globals: Object.fromEntries(['generatePassword', 'createSecureMessage', 'isDarkScheme', 'COLOR_SCHEME_ICONS', 'COLOR_SCHEME_LABELS', 'readColorScheme', 'nextColorScheme'].map((n) => [n, 'readonly'])) },
+    languageOptions: { globals: Object.fromEntries(['generatePassword', 'createSecureMessage', 'isNoteBurnerUrl', 'isDarkScheme', 'COLOR_SCHEME_ICONS', 'COLOR_SCHEME_LABELS', 'readColorScheme', 'nextColorScheme'].map((n) => [n, 'readonly'])) },
   },
 ];

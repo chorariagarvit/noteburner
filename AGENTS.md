@@ -184,6 +184,7 @@ Deploy is manual. Order matters because the frontend depends on the backend's en
 ### Security — do not weaken
 - PBKDF2 300k iterations; AES-256-GCM; bcryptjs for passwords; CSPRNG (`crypto.getRandomValues`) for every secret/token — never `Math.random`.
 - Server-side enforcement of one-time access, attempt limits and 2FA (above) — the client must never be the only gate.
+- bcrypt cost 10 is deliberate: `bcryptjs` is pure JavaScript running on a Worker, each extra cost step doubles the CPU time, and a login that runs out of CPU is worse than a slightly cheaper hash. Measure on the real plan before raising it. Passwords are limited to 72 bytes because bcrypt ignores the rest.
 - Anything an anonymous caller can create must be bounded in size, count and lifetime (expiry default, group total, upload caps, per-account quotas); anything a caller can guess must have a budget.
 - apiGate must stay fail-closed; do not add routes to its public allowlist without a signature/credential check.
 - Webhook handlers must verify signatures and fail closed when the secret is missing.

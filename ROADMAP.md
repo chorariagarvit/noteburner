@@ -89,6 +89,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] A full security review of the code (Claude Security scan, a pen-test pass and an outside report) and a fix for every finding, each with a test; details are kept private until everyone has updated. See the Unreleased section of [CHANGELOG.md](CHANGELOG.md)
 - [x] Team invitations: joining a team is by emailed link and the invitee accepts (migration `0017_team_invites.sql`: apply it to production **before** deploying the Worker)
 - [x] Version in the footer and the console
+- [x] Every item of the outside (BugHunter) report is closed, except two documented decisions: bcrypt stays at cost 10 (CPU on a Worker) and the analytics hosts stay in the CSP until the analytics IDs are known; and the old extension key in git history, which needs a check that the Web Store rejects it
 - [ ] Follow-up scan of the 26 places the first scan flagged but could not look at (it hit a usage limit before following them up)
 - [ ] Run the whole end-to-end suite on all five browsers before the release (only the changed areas were run while building)
 - [ ] Turnstile: set the `TURNSTILE_SECRET_KEY` secret **after** this version is deployed (the site key and hostname list are in `backend/wrangler.toml`); see [SETUP.md](SETUP.md)
