@@ -1575,6 +1575,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Auth-Tag",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The password proof of the message the file belongs to. Required while that message is still stored and password-protected."
           }
         ],
         "responses": {
@@ -1609,7 +1618,14 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "AUTH_TAG_REQUIRED: the message is still stored and password-protected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -2446,7 +2462,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Sign out everywhere",
+        "summary": "Sign out everywhere (also switches off API keys and webhooks)",
         "security": [
           {
             "SessionAuth": []
@@ -2466,6 +2482,18 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "revoked": {
+                      "type": "object",
+                      "description": "How many API keys and webhooks were switched off",
+                      "properties": {
+                        "keys": {
+                          "type": "integer"
+                        },
+                        "webhooks": {
+                          "type": "integer"
+                        }
+                      }
                     }
                   }
                 }
@@ -2633,6 +2661,26 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "UPGRADE_REQUIRED: the plan does not allow that daily limit (free 1000, premium 10000, lifetime any)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "API_KEY_LIMIT_REACHED: at most 10 active keys per account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5136,7 +5184,10 @@
             "default": false
           },
           "customSlug": {
-            "type": "string"
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20,
+            "description": "6 to 20 characters (letters, numbers, hyphens, underscores). Must be sent together with authTag: a chosen URL is easy to guess, so it cannot be the only secret (400 SLUG_NEEDS_PASSWORD)."
           },
           "teamId": {
             "type": "string",
@@ -5593,7 +5644,8 @@
             "type": "string"
           },
           "expiresIn": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Seconds, 1 to 30 days. Omit for the 30-day maximum. The ciphertext size times recipientCount may not exceed 8 million characters (413 GROUP_TOO_LARGE)."
           },
           "recipientCount": {
             "type": "integer",
@@ -5610,6 +5662,10 @@
           },
           "burnOnFirstView": {
             "type": "boolean"
+          },
+          "authTag": {
+            "type": "string",
+            "description": "Password proof (as for a single message). When sent, every recipient link needs the matching X-Auth-Tag and wrong guesses are counted."
           }
         }
       },

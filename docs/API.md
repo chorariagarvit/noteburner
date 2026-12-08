@@ -23,7 +23,7 @@ POST /api/app-token
 → 200 { "token": "...", "expiresAt": 1795000000000 }
 ```
 
-If the operator enabled Cloudflare Turnstile, the call first answers `403 {"code":"CHALLENGE_REQUIRED","siteKey":"..."}`; send the solved widget as `{"turnstileToken":"..."}` and retry. `503 AUTH_NOT_CONFIGURED` means the server has no signing secret. Rate-limited calls answer `429` with `X-RateLimit-*` headers.
+If the operator enabled Cloudflare Turnstile, the call first answers `403 {"code":"CHALLENGE_REQUIRED","siteKey":"..."}`; send the solved widget as `{"turnstileToken":"..."}` and retry. `503 AUTH_NOT_CONFIGURED` means the server has no signing secret. Rate-limited calls answer `429` with `X-RateLimit-*` headers. Limits are per client address (an IPv6 client counts by its /64 prefix); a client-supplied `X-API-Key` header never changes which bucket you are in. Repeatedly opening ids that do not exist, or sending wrong password proofs, spends a separate guessing budget (30 misses and 20 wrong proofs per 10 minutes per address) and then answers `429 TOO_MANY_GUESSES` with `Retry-After`.
 
 API keys and sessions are shown once at creation and stored hashed.
 
@@ -43,6 +43,8 @@ API keys and sessions are shown once at creation and stored hashed.
 ```
 
 `expiresIn` is seconds (1 second to 30 days; omit for the 30-day maximum). `maxViews` and `maxPasswordAttempts` are 1 to 10, or `-1` for unlimited. `require2FA` adds a TOTP secret to the response.
+
+`customSlug` is 6 to 20 characters (letters, numbers, hyphens, underscores) and **must come with an `authTag`**: a chosen URL is far easier to guess than a random token, so it cannot be the only secret (`400 SLUG_NEEDS_PASSWORD`). Slugs created before this rule keep working. The ciphertext is limited to about 1.4 MB.
 
 ```json
 201 { "success": true, "token": "...", "creatorToken": "...", "slug": null,
@@ -75,7 +77,9 @@ Typical errors: `401 AUTH_TAG_REQUIRED` / `BAD_AUTH_TAG`, `403 TOTP_REQUIRED`, `
 | `GET /api/v1/stats` | `{ total_messages, ..., total_views }` for your messages |
 | `GET /api/v1/api-keys`, `DELETE /api/v1/api-keys/:id` | Inspect and revoke keys |
 
-`POST /api/v1/messages` takes the same encrypted fields as above, with `expiresInMinutes` (1 to 43200, default 1440) instead of `expiresIn`, and optionally `teamId` (you must be a member or admin; if the team's compliance settings require a password, `authTag` is mandatory: `400 PASSWORD_REQUIRED`):
+Each account can hold at most 1000 stored messages and about 50 MB of ciphertext through the API, however many keys it has (`429 STORAGE_QUOTA_EXCEEDED`); `/api/v1` also has a per-address limit of 300 requests a minute.
+
+`POST /api/v1/messages` takes the same encrypted fields as above, a custom slug needs an `authTag` here too, with `expiresInMinutes` (1 to 43200, default 1440) instead of `expiresIn`, and optionally `teamId` (you must be a member or admin; if the team's compliance settings require a password, `authTag` is mandatory: `400 PASSWORD_REQUIRED`):
 
 ```json
 201 { "success": true, "token": "...", "creator_token": "...", "url": "https://noteburner.work/m/<token>", "expires_at": "2026-12-01T12:00:00.000Z" }
@@ -122,17 +126,19 @@ With `X-Creator-Token`: the message's access history (events, country code only,
 
 ## Accounts, teams and compliance (signed-in users)
 
-- **Auth**: `POST /api/auth/signup | login | logout | refresh | verify-email | forgot-password | reset-password`, `GET /api/auth/me`, `PUT /api/auth/profile`, `DELETE /api/auth/account`, `GET | DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`. Signup answers the same way for new and existing emails.
-- **Teams**: `POST | GET /api/teams`, `GET | PUT | DELETE /api/teams/:id`, members under `/api/teams/:id/members`, `GET /api/teams/:id/messages` (members; metadata only) and `GET /api/teams/:id/stats` (admins; `total_messages`, `viewed_messages`, `burned_messages`, `active_messages`, `member_count`, 30 days of daily counters).
+- **Auth**: `POST /api/auth/signup | login | logout | refresh | verify-email | forgot-password | reset-password`, `GET /api/auth/me`, `PUT /api/auth/profile`, `DELETE /api/auth/account`, `GET | DELETE /api/auth/sessions`, `DELETE /api/auth/sessions/:id`. Signup and forgot-password answer the same way (and at the same speed) for registered and unknown emails. Emails are at most 254 characters and passwords 8 to 128. Five wrong passwords lock an account for 15 minutes, but the owner's correct password still works from an address that has logged in to that account before, so a stranger cannot lock the owner out. Accounts that never confirmed their email and never logged in are removed after 7 days.
+- **API keys**: `POST | GET /api/api-keys`, `DELETE /api/api-keys/:id` (session). At most 10 active keys per account, and a key's daily limit may not exceed the plan's (`403 UPGRADE_REQUIRED`: free 1000, premium 10000, lifetime any). Resetting the password, `DELETE /api/auth/sessions` (log out everywhere, which answers with the number of keys and webhooks it switched off) and deleting the account turn off every API key and webhook; revoking the last key stops the account's webhooks.
+- **Teams**: `POST | GET /api/teams`, `GET | PUT | DELETE /api/teams/:id`, members under `/api/teams/:id/members` (listing; removing and changing roles), `GET /api/teams/:id/messages` (members; metadata only, with `has_custom_slug` and never a token or slug) and `GET /api/teams/:id/stats` (admins; `total_messages`, `viewed_messages`, `burned_messages`, `active_messages`, `member_count`, 30 days of daily counters).
+- **Team invitations**: `POST /api/teams/:id/members` with `{ email, role }` (admins; only the owner can invite as `admin`) does **not** add anyone: it emails the address a one-time link (valid 7 days) and always answers `201` with the same body, whether or not the address has an account. The invitee, logged in with that verified account, accepts with `POST /api/teams/invites/accept` `{ token }`; a wrong, used, expired, withdrawn or someone else's token all give the same `404 INVITE_INVALID`. Admins see pending invitations with `GET /api/teams/:id/invites` (never the token) and withdraw one with `DELETE /api/teams/:id/invites/:inviteId`. Members plus pending invitations count against the team size, and at most 20 invitations can be pending. The web app's page for the emailed link is `/team-invite?token=...`.
 - **Branding** (Team or Enterprise plan; admins): `GET | PUT /api/branding/:teamId`. Logo and favicon must be plain https URLs, the footer at most 500 characters, white label needs Enterprise.
-- **Compliance** (admins): `GET | PUT /api/compliance/:teamId/settings` (`data_retention_days` 1 to 3650, `audit_log_retention` 1 to 30, `auto_delete_enabled`, `require_password`, ...), `GET .../export/audit-logs` and `.../export/messages` (JSON or `?format=csv`), `GET .../report`, and the team owner's `POST .../gdpr/delete-all` with `{ "confirmation": "DELETE_ALL_DATA" }`.
-- **Files**: `POST /api/media` (creator token; small files), `POST /api/media/init | chunk | complete` (large files, in chunks), `GET /api/media/:fileId`; `DELETE /api/media/:fileId` confirms a download and only works for files of an already-burned message. The hard limit is 2 GB.
+- **Compliance** (admins): `GET | PUT /api/compliance/:teamId/settings` (`data_retention_days` 1 to 3650, `audit_log_retention` 1 to 30, `auto_delete_enabled`, `require_password`, ...), `GET .../export/audit-logs` and `.../export/messages` (JSON or `?format=csv`; messages are named by the SHA-256 of their token, the same `message_id` the API and webhooks use, and custom slugs are never exported), `GET .../report`, and the team owner's `POST .../gdpr/delete-all` with `{ "confirmation": "DELETE_ALL_DATA" }`.
+- **Files**: `POST /api/media` (creator token; small files), `POST /api/media/init | chunk | complete` (large files, in chunks), `GET /api/media/:fileId` (while the message is still stored and password-protected it needs that message's `X-Auth-Tag`; after the message is burned the file id, which only the password-gated message revealed, is enough during the 24-hour grace period); `DELETE /api/media/:fileId` confirms a download and only works for files of an already-burned message. Limits: 2 GB per file, 50 MB per chunk (at most 41 chunks), 100 MB for the one-request upload, 10 files per message; the size R2 actually stored is what counts, not the size claimed at the start.
 - **Billing**: `GET /api/premium/plans | status | usage`, `DELETE /api/premium/cancel`, and the signature-verified `POST /api/premium/webhook` (plans change only through it).
-- **Other**: `GET /api/stats` (public counters), `GET /api/health`, `/api/health/deep`, `/api/health/ping`.
+- **Other**: `GET /api/stats` (public counters), `GET /api/health`, `/api/health/deep` (rate limited, and the figures are cached for a minute), `/api/health/ping`.
 
 ## Errors
 
-Errors look like `{ "error": "message", "code": "MACHINE_READABLE" }`. `400` invalid input, `401` missing or wrong credentials, `403` not allowed (role, plan, country, 2FA), `404` not found or already gone, `409` conflict (for example a taken slug), `410` destroyed, `413` too large, `429` rate limited, `503` the server is not configured (for example no signing secret) or a dependency is down.
+Errors look like `{ "error": "message", "code": "MACHINE_READABLE" }`. `400` invalid input, `401` missing or wrong credentials, `403` not allowed (role, plan, country, 2FA), `404` not found or already gone, `409` conflict (for example a taken slug), `410` destroyed, `413` too large, `429` rate limited or over a quota, `503` the server is not configured (for example no signing secret) or a dependency is down.
 
 ## Not available
 

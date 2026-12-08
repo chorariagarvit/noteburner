@@ -49,7 +49,7 @@ test('CHANGELOG.md has an entry for this version, newest first, with a date', ()
 });
 
 test('the changelog does not leave an "Unreleased" section behind a release', () => {
-  assert.doesNotMatch(read('CHANGELOG.md'), /^## \[Unreleased\]\s*\n+\s*(?=##)/m, 'an empty "Unreleased" heading');
+  assert.doesNotMatch(read('CHANGELOG.md'), /^## \[Unreleased\]\s*\n+\s*(?=## \[)/m, 'an empty "Unreleased" heading');
 });
 
 test('README and ROADMAP name the current version', () => {

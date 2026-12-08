@@ -85,6 +85,14 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 **v1.18.0** is picked from the open items below. In order of urgency:
 
+### In v1.18.0 (built, to be released)
+- [x] A full security review of the code (Claude Security scan, a pen-test pass and an outside report) and a fix for every finding, each with a test; details are kept private until everyone has updated. See the Unreleased section of [CHANGELOG.md](CHANGELOG.md)
+- [x] Team invitations: joining a team is by emailed link and the invitee accepts (migration `0017_team_invites.sql`: apply it to production **before** deploying the Worker)
+- [x] Version in the footer and the console
+- [ ] Follow-up scan of the 26 places the first scan flagged but could not look at (it hit a usage limit before following them up)
+- [ ] Run the whole end-to-end suite on all five browsers before the release (only the changed areas were run while building)
+- [ ] Turnstile: set the `TURNSTILE_SECRET_KEY` secret **after** this version is deployed (the site key and hostname list are in `backend/wrangler.toml`); see [SETUP.md](SETUP.md)
+
 ### To finish the v1.15 rollout
 - [ ] Ignore the remaining Snyk false positive in the Snyk app (Turnstile script without an integrity hash, which cannot be pinned)
 - [x] Extension 1.15.1 is approved on the Chrome and Firefox stores (the Chrome key rotation is complete; keys live outside the repo)
