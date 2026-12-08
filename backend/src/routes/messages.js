@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { consume } from '../utils/rateLimitStore.js';
+import { rateLimitIp } from '../utils/clientIp.js';
 import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
@@ -27,6 +29,26 @@ function safeEqualStr(a, b) {
 }
 
 /**
+ * Budget for the things only a guesser does: opening identifiers that do not exist, and sending wrong password
+ * proofs. Custom slugs are short and chosen by people, so without this a script could list which slugs are in
+ * use and then burn those messages with a few wrong proofs. Returns a 429 response when the budget is spent.
+ * A store outage never blocks anyone.
+ */
+async function overGuessBudget(c, kind, limit, windowSeconds) {
+  try {
+    const result = await consume(c.env, `guess:${kind}:${rateLimitIp(c.req)}`, limit, windowSeconds);
+    if (result && !result.allowed) {
+      const retryAfter = Math.max(1, result.resetAt - Math.floor(Date.now() / 1000));
+      c.header('Retry-After', String(retryAfter));
+      return c.json({ error: 'Too many failed attempts. Please try again later.', code: 'TOO_MANY_GUESSES', retryAfter }, 429);
+    }
+  } catch (err) {
+    console.warn('[RateLimit] guess budget store failed, request allowed:', err.message);
+  }
+  return null;
+}
+
+/**
  * Enforce the password-derived auth tag server-side.
  * Wrong tags count against max_password_attempts (atomic D1 increment); the message is
  * destroyed once the limit is reached. Returns a Response to send, or null if OK.
@@ -40,6 +62,9 @@ async function enforceAuthTag(c, message) {
     return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
   }
   if (safeEqualStr(await sha256hex(tag), message.auth_hash)) return null;
+
+  const tooMany = await overGuessBudget(c, 'badtag', 20, 600);
+  if (tooMany) return tooMany;
 
   const row = await c.env.DB.prepare(
     `UPDATE messages SET password_attempts = password_attempts + 1
@@ -386,7 +411,9 @@ app.get('/:identifier', async (c) => {
     const result = await getMessageByIdentifier(c.env.DB, identifier, { includeSecrets: true });
 
     if (!result) {
-      // Message either doesn't exist or was already accessed
+      // Message either doesn't exist or was already accessed. Many misses from one address is slug guessing.
+      const tooMany = await overGuessBudget(c, 'miss', 30, 600);
+      if (tooMany) return tooMany;
       return c.json({ error: 'Message not found or already accessed' }, 404);
     }
 

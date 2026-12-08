@@ -339,6 +339,18 @@ test.describe('Rate limiting and CORS', () => {
     expect(Math.abs(meta.expiresAt - (Date.now() + 30 * 24 * 3600 * 1000))).toBeLessThan(120_000);
   });
 
+  test('guessing slugs is slowed: many misses from one address, then many wrong password proofs, hit a budget', async ({ request }) => {
+    const statuses = [];
+    for (let i = 0; i < 34; i++) statuses.push((await request.get(`${API}/messages/guess-${uniq()}`)).status());
+    expect(statuses.slice(0, 30).every((s) => s === 404)).toBe(true);
+    expect(statuses.slice(30)).toContain(429);
+    const limited = await request.get(`${API}/messages/guess-${uniq()}`);
+    expect([limited.status(), (await limited.json()).code]).toEqual([429, 'TOO_MANY_GUESSES']);
+    expect(Number(limited.headers()['retry-after'])).toBeGreaterThan(0);
+    // another address is unaffected
+    expect((await request.get(`${API}/messages/guess-${uniq()}`, { headers: { 'CF-Connecting-IP': otherIp() } })).status()).toBe(404);
+  });
+
   test('oversized credentials are refused before they are hashed or stored', async ({ request }) => {
     const longEmail = `${'a'.repeat(250)}@example.com`;
     expect((await request.post(`${API}/auth/signup`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(400);
