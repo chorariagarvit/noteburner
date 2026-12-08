@@ -4,6 +4,10 @@
  */
 
 export const MAX_EXPIRY_SECONDS = 30 * 24 * 3600; // 30 days
+// Per-account storage guard for API-created messages (the public endpoint is limited per IP instead)
+export const MAX_LIVE_MESSAGES_PER_USER = 1000;
+export const MAX_LIVE_CHARS_PER_USER = 50 * 1024 * 1024;
+export const MAX_ACTIVE_API_KEYS = 10;
 export const MAX_ENCRYPTED_CHARS = Math.floor(1.4 * 1024 * 1024); // keeps rows under D1's 2 MB limit
 
 export const clampInt = (value, min, max, fallback) => {

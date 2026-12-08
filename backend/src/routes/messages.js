@@ -5,7 +5,7 @@ import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
-import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage } from '../utils/messageHelpers.js';
+import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup } from '../utils/messageHelpers.js';
 import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
@@ -15,7 +15,6 @@ import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protection
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verifyTotpProof } from '../utils/totp.js';
-import { eachInOrder } from '../utils/sequence.js';
 
 const app = new Hono();
 
@@ -644,32 +643,6 @@ async function authorizeBurn(c, identifier) {
   // Burning without being the creator requires proof of the password (auth tag),
   // so holders of only the link cannot destroy the message.
   return enforceAuthTag(c, protectedMsg);
-}
-
-/**
- * DON'T delete media files immediately - allow grace period for large file downloads.
- * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
- * @returns {Promise<number>} number of files marked
- */
-async function markMediaForCleanup(db, mediaFilesJson) {
-  if (!mediaFilesJson) return 0;
-  const mediaFiles = JSON.parse(mediaFilesJson);
-  const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
-  const markedAt = Date.now();
-  let marked = 0;
-
-  await eachInOrder(mediaFiles, async (fileId) => {
-    try {
-      // Insert into media_cleanup table (lightweight D1 operation)
-      await db.prepare(
-        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at) VALUES (?, ?, ?)`
-      ).bind(fileId, deleteAfter, markedAt).run();
-      marked++;
-    } catch (err) {
-      console.error('Failed to mark media file:', { fileId, error: err });
-    }
-  });
-  return marked;
 }
 
 export default app;

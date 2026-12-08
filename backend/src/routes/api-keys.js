@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { sha256hex } from '../utils/password.js';
+import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
 
 const router = new Hono();
 
@@ -44,6 +45,18 @@ router.post('/', requireAuth, async (c) => {
       error: 'Invalid rate limit. Must be one of: 100, 1000, 10000, 100000', 
       code: 'INVALID_RATE_LIMIT' 
     }, 400);
+  }
+
+  // A key's daily limit is per key, so unlimited keys would mean unlimited capacity
+  const { n: activeKeys } = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ? AND active = 1'
+  ).bind(userId).first();
+  if (activeKeys >= MAX_ACTIVE_API_KEYS) {
+    return c.json({
+      error: `You can have at most ${MAX_ACTIVE_API_KEYS} active API keys. Revoke one to create another.`,
+      code: 'API_KEY_LIMIT_REACHED',
+      max: MAX_ACTIVE_API_KEYS
+    }, 409);
   }
 
   const id = nanoid(16);

@@ -4,7 +4,9 @@ import { sha256hex } from '../utils/password.js';
 import { hashCreatorToken } from '../utils/creatorToken.js';
 import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
+import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
 
@@ -77,7 +79,8 @@ async function requireApiKey(c, next) {
   await next();
 }
 
-// Apply API key middleware to all routes
+// Per-IP ceiling first (a key's own daily limit does not slow a client that holds many keys), then the key
+router.use('*', rateLimitMiddleware(300, 60));
 router.use('*', requireApiKey);
 
 /**
@@ -215,6 +218,17 @@ router.post('/messages', async (c) => {
   const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
   if (teamDenied) return teamDenied;
 
+  // Per-account storage guard: however many keys an account holds, its stored messages are capped
+  const used = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(encrypted_data)), 0) AS chars FROM messages WHERE user_id = ?'
+  ).bind(userId).first();
+  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + encryptedData.length > MAX_LIVE_CHARS_PER_USER) {
+    return c.json({
+      error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
+      code: 'STORAGE_QUOTA_EXCEEDED'
+    }, 429);
+  }
+
   const authHash = authTag ? await sha256hex(authTag) : null;
 
   const token = nanoid(32);
@@ -319,7 +333,7 @@ router.delete('/messages/:id', async (c) => {
 
   // One atomic statement: two concurrent deletes cannot both succeed (and both send a burned event)
   const message = await c.env.DB.prepare(`
-    DELETE FROM messages WHERE token = ? AND user_id = ? RETURNING token, team_id
+    DELETE FROM messages WHERE token = ? AND user_id = ? RETURNING token, team_id, media_files
   `).bind(messageId, userId).first();
 
   if (!message) {
@@ -334,6 +348,8 @@ router.delete('/messages/:id', async (c) => {
 
   await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
   await emitWebhookEvent(c, userId, 'message.burned', { message_id: messageId, reason: 'api' });
+  // Attachments go through the same grace-period cleanup as a web burn; without this they stay in R2 forever
+  await markMediaForCleanup(c.env.DB, message.media_files);
 
   return c.json({ success: true, message: 'Message deleted' });
 });

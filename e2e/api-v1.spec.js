@@ -3,7 +3,7 @@
  * API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, IV, newUser, newApiKey, bareContext } from './api-helpers.js';
+import { API, IV, newUser, newApiKey, bareContext, d1, uniq } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 test.describe.configure({ timeout: 120_000 });
@@ -82,6 +82,44 @@ test.describe('Tenant isolation', () => {
     const outsiderView = await (await bare.get(`${API}/v1/messages?team_id=${team.id}`, { headers: outsiderKey.headers })).json();
     expect(outsiderView.messages).toEqual([]);
     await bare.dispose();
+  });
+});
+
+test.describe('Limits on what one account can hold', () => {
+  test('an account can hold at most 10 active API keys, and revoking one frees a slot', async ({ request }) => {
+    const user = await newUser(request);
+    const keys = [];
+    for (let i = 0; i < 10; i++) keys.push(await newApiKey(request, user));
+    const eleventh = await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'one too many', rate_limit: 100000 } });
+    expect([eleventh.status(), (await eleventh.json()).code]).toEqual([409, 'API_KEY_LIMIT_REACHED']);
+    expect((await request.delete(`${API}/api-keys/${keys[0].id}`, { headers: user.headers })).status()).toBe(200);
+    expect((await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'fits now', rate_limit: 100 } })).status()).toBe(201);
+  });
+
+  test('message storage per account is capped however many keys it holds', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    // fill the account up to the message cap with one bulk insert, then one more must be refused
+    const rows = Array.from({ length: 1000 }, (_, i) => `('q-${uniq()}-${i}', 'x', 'iv', 'salt', ${Date.now()}, ${Date.now() + 3600_000}, 0, '${user.userId}')`);
+    for (let i = 0; i < rows.length; i += 100) {
+      d1(`INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, user_id) VALUES ${rows.slice(i, i + 100).join(',')}`);
+    }
+    const res = await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() });
+    expect([res.status(), (await res.json()).code]).toEqual([429, 'STORAGE_QUOTA_EXCEEDED']);
+    d1(`DELETE FROM messages WHERE user_id = '${user.userId}'`);
+    expect((await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() })).status()).toBe(201);
+  });
+
+  test('deleting through the API queues the message\'s attachments for cleanup', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    const { token } = await (await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() })).json();
+    const fileId = `file-${uniq()}`;
+    d1(`UPDATE messages SET media_files = json_array('${fileId}') WHERE token = '${token}'`);
+    expect((await bare.delete(`${API}/v1/messages/${token}`, { headers: key.headers })).status()).toBe(200);
+    expect(d1(`SELECT COUNT(*) AS n FROM media_cleanup WHERE file_id = '${fileId}'`, { json: true })[0].n).toBe(1);
   });
 });
 

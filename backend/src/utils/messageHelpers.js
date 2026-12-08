@@ -1,3 +1,4 @@
+import { eachInOrder } from './sequence.js';
 /**
  * Utility functions for message route operations
  */
@@ -71,4 +72,30 @@ export async function deleteExpiredMessage(db, mediaBucket, identifier, message)
   }
   // Did this call remove the row? (false when a concurrent request already did: no second "burned" event)
   return (deleted?.meta?.changes ?? 1) > 0;
+}
+
+/**
+ * DON'T delete media files immediately - allow grace period for large file downloads.
+ * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
+ * @returns {Promise<number>} number of files marked
+ */
+export async function markMediaForCleanup(db, mediaFilesJson) {
+  if (!mediaFilesJson) return 0;
+  const mediaFiles = JSON.parse(mediaFilesJson);
+  const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
+  const markedAt = Date.now();
+  let marked = 0;
+
+  await eachInOrder(mediaFiles, async (fileId) => {
+    try {
+      // Insert into media_cleanup table (lightweight D1 operation)
+      await db.prepare(
+        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at) VALUES (?, ?, ?)`
+      ).bind(fileId, deleteAfter, markedAt).run();
+      marked++;
+    } catch (err) {
+      console.error('Failed to mark media file:', { fileId, error: err });
+    }
+  });
+  return marked;
 }
