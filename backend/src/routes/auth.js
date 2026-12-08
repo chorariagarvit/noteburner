@@ -18,6 +18,7 @@ import { sendVerificationEmail, sendAccountExistsEmail, sendPasswordResetEmail }
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
+import { revokeApiAccess } from '../utils/apiAccess.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
 // Computed lazily once per isolate with the real hashing helper (no hash literal in source).
@@ -466,6 +467,8 @@ router.post('/reset-password', rateLimitMiddleware(5, 300), async (c) => {
     // Revoke all existing sessions and invalidate any other outstanding reset links
     await revokeAllUserSessions(c.env.DB, reset.user_id);
     await c.env.DB.prepare(`UPDATE password_resets SET used = 1 WHERE user_id = ?`).bind(reset.user_id).run();
+    // A reset is what an owner does after a compromise: keys and webhooks an intruder made must stop too
+    await revokeApiAccess(c.env.DB, reset.user_id);
 
     return c.json({
       success: true,
@@ -564,6 +567,9 @@ router.delete('/account', requireAuth, async (c) => {
 
     // api_keys has no FK to users, so remove them explicitly (keys must not outlive the account)
     await c.env.DB.prepare(`DELETE FROM api_keys WHERE user_id = ?`).bind(userId).run();
+    // ...and so must webhooks (and their queued deliveries): they hold a URL and a sealed secret
+    await c.env.DB.prepare(`DELETE FROM webhook_deliveries WHERE webhook_id IN (SELECT id FROM webhooks WHERE user_id = ?)`).bind(userId).run();
+    await c.env.DB.prepare(`DELETE FROM webhooks WHERE user_id = ?`).bind(userId).run();
 
     // Delete user (CASCADE will delete sessions, password_resets, etc.)
     await c.env.DB.prepare(`DELETE FROM users WHERE id = ?`).bind(userId).run();
@@ -611,10 +617,12 @@ router.delete('/sessions', requireAuth, async (c) => {
   try {
     const userId = getUserId(c);
     await revokeAllUserSessions(c.env.DB, userId);
+    const revoked = await revokeApiAccess(c.env.DB, userId);
 
     return c.json({
       success: true,
-      message: 'Logged out from all devices'
+      message: 'Logged out from all devices',
+      revoked // API keys and webhooks are switched off as well: create new keys when you need them
     });
   } catch (error) {
     console.error('Delete sessions error:', error);

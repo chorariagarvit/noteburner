@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { sha256hex } from '../utils/password.js';
 import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
+import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 
 const router = new Hono();
 
@@ -97,6 +98,8 @@ router.delete('/:id', requireAuth, async (c) => {
   if (result.meta.changes === 0) {
     return c.json({ error: 'API key not found', code: 'NOT_FOUND' }, 404);
   }
+
+  await stopWebhooksIfNoKeys(c.env.DB, userId);
 
   return c.json({ success: true, message: 'API key revoked' });
 });

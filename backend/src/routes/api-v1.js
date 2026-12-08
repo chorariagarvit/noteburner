@@ -6,6 +6,7 @@ import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
@@ -419,6 +420,8 @@ router.delete('/api-keys/:id', async (c) => {
   if (result.meta.changes === 0) {
     return c.json({ error: 'API key not found', code: 'NOT_FOUND' }, 404);
   }
+
+  await stopWebhooksIfNoKeys(c.env.DB, userId);
 
   return c.json({ success: true, message: 'API key revoked' });
 });

@@ -103,6 +103,7 @@ export async function cleanupScheduled(env) {
         AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = users.id)
         AND NOT EXISTS (SELECT 1 FROM team_members tm WHERE tm.user_id = users.id)
         AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.owner_id = users.id)`, []],
+      ['webhooks of deleted accounts', `DELETE FROM webhooks WHERE user_id NOT IN (SELECT id FROM users)`, []],
       ['old login attempts', `DELETE FROM login_attempts WHERE attempted_at < ?`, [monthAgo]],
       ['accessed messages', `DELETE FROM messages WHERE accessed = 1 AND created_at < ?`, [Date.now() - 7 * 24 * 3600 * 1000]],
     ];

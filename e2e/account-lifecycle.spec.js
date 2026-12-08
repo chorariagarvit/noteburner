@@ -148,6 +148,41 @@ test.describe('Password reset', () => {
     expect((await login(request, user.email, PASSWORD, stranger)).status()).toBe(200);    // and that cleared the lock
   });
 
+  test('recovery cuts off programmatic access: a reset and "log out everywhere" switch off API keys and webhooks', async ({ request, playwright }) => {
+    const bare = await bareContext(playwright);
+    for (const recover of ['reset', 'logout-all']) {
+      const user = await newUser(request);
+      const key = await newApiKey(request, user);                  // what an intruder holding a session could have made
+      const hook = await bare.post(`${API}/integrations/webhooks/subscribe`, { headers: key.headers, data: { webhook_url: `https://hooks.example.com/${uniq()}`, events: ['message.burned'] } });
+      expect(hook.status(), await hook.text()).toBe(200);
+      expect((await bare.get(`${API}/v1/messages`, { headers: key.headers })).status()).toBe(200);
+      const active = () => d1(`SELECT (SELECT COUNT(*) FROM webhooks WHERE user_id = '${user.userId}' AND active = 1) AS hooks`, { json: true })[0].hooks;
+      expect(active()).toBe(1);
+      if (recover === 'reset') {
+        const token = newToken(); seedReset(user.userId, token);
+        expect((await request.post(`${API}/auth/reset-password`, { data: { token, newPassword: NEW_PASSWORD } })).status()).toBe(200);
+      } else {
+        const res = await request.delete(`${API}/auth/sessions`, { headers: user.headers });
+        expect([res.status(), (await res.json()).revoked]).toEqual([200, { keys: 1, webhooks: 1 }]);
+      }
+      expect((await bare.get(`${API}/v1/messages`, { headers: key.headers })).status(), recover).toBe(401);
+      expect(active(), recover).toBe(0);
+    }
+  });
+
+  test('revoking the last API key stops the account\'s webhooks; revoking one of two does not', async ({ request, playwright }) => {
+    const bare = await bareContext(playwright);
+    const user = await newUser(request);
+    const first = await newApiKey(request, user);
+    const second = await newApiKey(request, user);
+    expect((await bare.post(`${API}/integrations/webhooks/subscribe`, { headers: first.headers, data: { webhook_url: `https://hooks.example.com/${uniq()}`, events: ['message.burned'] } })).status()).toBe(200);
+    const active = () => d1(`SELECT COUNT(*) AS n FROM webhooks WHERE user_id = '${user.userId}' AND active = 1`, { json: true })[0].n;
+    expect((await request.delete(`${API}/api-keys/${first.id}`, { headers: user.headers })).status()).toBe(200);
+    expect(active()).toBe(1);
+    expect((await request.delete(`${API}/api-keys/${second.id}`, { headers: user.headers })).status()).toBe(200);
+    expect(active()).toBe(0);
+  });
+
   test('two simultaneous uses of one link: exactly one wins', async ({ request }) => {
     const user = await newUser(request);
     const token = newToken(); seedReset(user.userId, token);

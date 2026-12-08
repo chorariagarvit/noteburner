@@ -5,6 +5,8 @@
 
 import { Hono } from 'hono';
 import { healthCheck, getPerformanceStats } from '../utils/monitoring.js';
+import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { cacheAside } from '../utils/cache.js';
 
 const app = new Hono();
 
@@ -12,7 +14,7 @@ const app = new Hono();
  * GET /
  * Health check endpoint for uptime monitoring
  */
-app.get('/', async (c) => {
+app.get('/', rateLimitMiddleware(30, 60), async (c) => {
   const health = await healthCheck(c.env);
   
   const statusCode = ({ healthy: 200, degraded: 503 })[health.status] ?? 500;
@@ -24,8 +26,11 @@ app.get('/', async (c) => {
  * GET /deep
  * Deep health check with detailed metrics
  */
-app.get('/deep', async (c) => {
-  const stats = await getPerformanceStats(c.env);
+app.get('/deep', rateLimitMiddleware(10, 60), async (c) => {
+  // The figures scan the messages table, so they are computed at most once a minute for everyone
+  const stats = c.env.CACHE
+    ? await cacheAside(c.env.CACHE, 'health:deep', () => getPerformanceStats(c.env), 60)
+    : await getPerformanceStats(c.env);
   return c.json(stats);
 });
 
