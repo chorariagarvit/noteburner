@@ -331,6 +331,15 @@ test.describe('Rate limiting and CORS', () => {
     expect((await quick({ 'CF-Connecting-IP': otherIp() })).status()).toBe(201);
   });
 
+  test('the global limit follows the client address: a fresh X-API-Key on every request does not reset it', async ({ request }) => {
+    const hit = (key) => request.get(`${API}/messages/nobody-${uniq()}`, { headers: { 'X-API-Key': key } });
+    const remaining = [];
+    for (let i = 0; i < 3; i++) remaining.push(Number((await hit(`junk-${uniq()}-${i}`)).headers()['x-ratelimit-remaining']));
+    // only the global limiter guards this route; with a key-based bucket every call would report the same "remaining"
+    expect(remaining[1]).toBeLessThan(remaining[0]);
+    expect(remaining[2]).toBeLessThan(remaining[1]);
+  });
+
   test('check-slug is rate limited', async ({ request }) => {
     const statuses = [];
     for (let i = 0; i < 33; i++) statuses.push((await request.get(`${API}/messages/check-slug/probe-${i}`)).status());

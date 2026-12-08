@@ -1,4 +1,5 @@
 import { consume, setRateLimitHeaders } from '../utils/rateLimitStore.js';
+import { rateLimitIp } from '../utils/clientIp.js';
 /**
  * Security Headers Middleware
  * Implements Content Security Policy and other security headers
@@ -61,7 +62,7 @@ export const enhancedRateLimit = (options = {}) => {
   const windowSeconds = Math.ceil(windowMs / 1000);
 
   return async (c, next) => {
-    const identifier = await getClientIdentifier(c.req);
+    const identifier = getClientIdentifier(c.req);
     const key = `erl:${identifier}:${maxRequests}:${windowSeconds}`;
 
     let result;
@@ -87,25 +88,12 @@ export const enhancedRateLimit = (options = {}) => {
 };
 
 /**
- * Get client identifier for rate limiting
- * API keys are hashed before use so raw keys never appear in KV keys or logs
+ * Get client identifier for rate limiting.
+ * Always the client address. An X-API-Key header is never part of the bucket: it is client-supplied and
+ * unchecked at this point, so keying on it let a caller pick a fresh bucket for every request.
  */
-async function getClientIdentifier(req) {
-  const apiKey = req.header('X-API-Key');
-  if (apiKey) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(apiKey);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    return `api:${hashHex.slice(0, 16)}`;
-  }
-
-  const ip = req.header('CF-Connecting-IP') ||
-              req.header('X-Forwarded-For')?.split(',')[0] ||
-              'unknown';
-
-  return `ip:${ip}`;
+function getClientIdentifier(req) {
+  return `ip:${rateLimitIp(req)}`;
 }
 
 /**
