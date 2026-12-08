@@ -25,7 +25,10 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // One retry locally too: the local database is a single SQLite file that the tests' own `wrangler d1 execute`
+  // calls also write to, and an occasional "database is locked" is not a product bug (production D1 does not lock).
+  // A retried test is reported as flaky, never hidden.
+  retries: process.env.CI ? 2 : 1,
   workers: 2,
   // Creating/unlocking a message derives 2-3 PBKDF2 keys (+ file encryption and upload): slow on Safari
   timeout: 60 * 1000,

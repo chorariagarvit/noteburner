@@ -176,7 +176,9 @@ test.describe('Secrets at rest', () => {
     expect(keys).toContain(sha256(key));
     expect(keys).not.toContain(key);
 
-    const row = d1(`SELECT verification_token FROM users WHERE id = '${user.userId}'`, { json: true })[0];
+    // an account still waiting to be confirmed (a confirmed one has no token left)
+    const pending = await newUser(request, { verified: false });
+    const row = d1(`SELECT verification_token FROM users WHERE id = '${pending.userId}'`, { json: true })[0];
     expect(row.verification_token).toMatch(/^[0-9a-f]{64}$/);
 
     const m = await createMessage(request);
