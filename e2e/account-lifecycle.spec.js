@@ -5,7 +5,7 @@
  * them. API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, PASSWORD, newUser, newApiKey, bareContext, d1, sha256, uniq, randomIp } from './api-helpers.js';
+import { API, IV, PASSWORD, newUser, newApiKey, bareContext, d1, sha256, uniq, randomIp } from './api-helpers.js';
 
 import { randomPassword, wrongPassword, weakPassword } from './secrets.js';
 
@@ -305,6 +305,25 @@ test.describe('Account deletion', () => {
     expect(d1(`SELECT COUNT(*) AS n FROM api_keys WHERE user_id = '${user.userId}'`, { json: true })[0].n).toBe(0);
     expect(d1(`SELECT COUNT(*) AS n FROM sessions WHERE user_id = '${user.userId}'`, { json: true })[0].n).toBe(0);
     await bare.dispose();
+  });
+
+  test('deleting an account also deletes the messages it made through the API, and queues their files', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const other = await newUser(request);
+    const bare = await bareContext(playwright);
+    const make = async (who) => {
+      const key = await newApiKey(request, who);
+      const { token } = await (await bare.post(`${API}/v1/messages`, { headers: key.headers, data: { encryptedData: 'cipher-text', iv: IV, salt: IV } })).json();
+      return token;
+    };
+    const mine = await make(user);
+    const theirs = await make(other);
+    const fileId = `gone-${uniq()}`;
+    d1(`UPDATE messages SET media_files = json_array('${fileId}') WHERE token = '${mine}'`);
+    expect((await request.delete(`${API}/auth/account`, { headers: user.headers, data: { password: PASSWORD } })).status()).toBe(200);
+    const exists = (token) => d1(`SELECT COUNT(*) AS n FROM messages WHERE token = '${token}'`, { json: true })[0].n;
+    expect([exists(mine), exists(theirs)]).toEqual([0, 1]);
+    expect(d1(`SELECT COUNT(*) AS n FROM media_cleanup WHERE file_id = '${fileId}'`, { json: true })[0].n).toBe(1);
   });
 
   test('deleting one account does not touch another user', async ({ request }) => {

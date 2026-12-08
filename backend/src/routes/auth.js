@@ -19,6 +19,8 @@ import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
 import { revokeApiAccess } from '../utils/apiAccess.js';
+import { markMediaForCleanup } from '../utils/messageHelpers.js';
+import { eachInOrder } from '../utils/sequence.js';
 import { ipFingerprint, coarseIp } from '../utils/ipPrivacy.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
@@ -595,6 +597,11 @@ router.delete('/account', requireAuth, async (c) => {
 
     // api_keys has no FK to users, so remove them explicitly (keys must not outlive the account)
     await c.env.DB.prepare(`DELETE FROM api_keys WHERE user_id = ?`).bind(userId).run();
+    // Messages made through the API belong to the account: they go with it, and their files are queued for removal
+    // (these tables have no foreign key to users, so nothing else would ever clean them up)
+    const owned = await c.env.DB.prepare('SELECT token, media_files FROM messages WHERE user_id = ? LIMIT 5000').bind(userId).all();
+    await eachInOrder(owned.results || [], (m) => markMediaForCleanup(c.env.DB, m.media_files));
+    await c.env.DB.prepare('DELETE FROM messages WHERE user_id = ?').bind(userId).run();
     // ...and so must webhooks (and their queued deliveries): they hold a URL and a sealed secret
     await c.env.DB.prepare(`DELETE FROM webhook_deliveries WHERE webhook_id IN (SELECT id FROM webhooks WHERE user_id = ?)`).bind(userId).run();
     await c.env.DB.prepare(`DELETE FROM webhooks WHERE user_id = ?`).bind(userId).run();
