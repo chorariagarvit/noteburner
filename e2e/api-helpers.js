@@ -1,7 +1,8 @@
 /** Shared helpers for the API-level specs (security-api, concurrency, api-v1, account-lifecycle). */
 import { expect } from '@playwright/test';
-import { execSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
@@ -20,22 +21,41 @@ export const randomIp = () => {
 
 export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-/** Run SQL against the LOCAL test D1 (the same file the dev Worker uses). Retries on transient locks. */
-export function d1(sql, { json = false } = {}) {
-  if (/["`$\\]/.test(sql)) throw new Error('d1(): keep the SQL free of double quotes, backticks, $ and backslashes');
-  let lastError;
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    try {
-      const out = execSync(`npx wrangler d1 execute noteburner-db --local ${json ? '--json ' : ''}--command "${sql}"`, {
-        cwd: path.resolve(process.cwd(), 'backend'), stdio: 'pipe', timeout: 90_000,
-      }).toString();
-      return json ? JSON.parse(out.slice(out.indexOf('[')))[0].results : out;
-    } catch (err) {
-      lastError = err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000 * attempt);
-    }
+/**
+ * The local test database: the SQLite file the dev Worker (wrangler dev --local) keeps in backend/.wrangler.
+ * It is found by looking, because its name is a hash.
+ */
+function localDbFile() {
+  const dir = path.resolve(process.cwd(), 'backend/.wrangler/state/v3/d1/miniflare-D1DatabaseObject');
+  const file = fs.readdirSync(dir).find((f) => f.endsWith('.sqlite') && f !== 'metadata.sqlite');
+  if (!file) throw new Error(`d1(): no local database in ${dir}; run "npm run test:e2e:setup" first`);
+  return path.join(dir, file);
+}
+
+/**
+ * Run SQL against the LOCAL test D1 (the same file the dev Worker uses), straight through Node's built-in SQLite.
+ *
+ * It used to start `wrangler d1 execute` for every statement: seconds per call, and each call opened the file
+ * like a second Worker, which now and then collided with the real one ("database is locked"). Opening the file
+ * directly takes milliseconds, and `busy_timeout` makes a statement wait for a lock instead of failing, so the
+ * helper no longer causes the lock collisions it used to.
+ * `json: true` returns the rows of the one SELECT as plain objects; otherwise the statements are just executed.
+ */
+let connection = null;
+function localDb() {
+  if (!connection) {
+    connection = new DatabaseSync(localDbFile());
+    connection.exec('PRAGMA busy_timeout = 15000');
   }
-  throw new Error(`d1() failed after 4 attempts: ${lastError.stderr?.toString().slice(-500) || lastError.message}`);
+  return connection;
+}
+
+export function d1(sql, { json = false } = {}) {
+  // One connection per test process, kept open: closing the last connection to a WAL database makes SQLite
+  // checkpoint and take locks, which is exactly what the Worker must not run into.
+  const db = localDb();
+  if (!json) { db.exec(sql); return ''; }
+  return db.prepare(sql).all().map((row) => ({ ...row }));
 }
 
 /**

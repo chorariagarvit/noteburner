@@ -16,6 +16,7 @@ import authRouter from './routes/auth.js';
 import healthRouter from './routes/health.js';
 import premiumRouter from './routes/premium.js';
 import { cleanupScheduled } from './scheduled/cleanup.js';
+import { retryLockedDb } from './utils/devDb.js';
 import { securityHeaders, enhancedRateLimit } from './middleware/security.js';
 import { detectLocale } from './middleware/locale.js';
 import { apiGate } from './middleware/apiGate.js';
@@ -26,6 +27,9 @@ import seasonsRouter from './routes/seasons.js';
 export { RateLimiter } from './durable/RateLimiter.js';
 
 const app = new Hono();
+
+// Local development only: let the D1 simulator wait for a lock instead of failing (a no-op in production)
+app.use('/*', (c, next) => { retryLockedDb(c.env); return next(); });
 
 // Security middleware (apply first)
 app.use('/*', securityHeaders());
@@ -91,6 +95,6 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    await cleanupScheduled(env);
+    await cleanupScheduled(retryLockedDb(env));
   }
 };
