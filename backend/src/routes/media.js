@@ -3,6 +3,8 @@ import { nanoid } from 'nanoid';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { incrementStat } from '../utils/stats.js';
 import { sanitizeForLog } from '../utils/logSafe.js';
+import { sha256hex } from '../utils/password.js';
+import crypto from 'node:crypto';
 
 import { matchesCreatorToken, upgradeCreatorToken } from '../utils/creatorToken.js';
 
@@ -254,7 +256,7 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
 });
 
 // Get encrypted media file
-app.get('/:fileId', async (c) => {
+app.get('/:fileId', rateLimitMiddleware(60, 60), async (c) => {
   try {
     const fileId = c.req.param('fileId');
 
@@ -267,6 +269,21 @@ app.get('/:fileId', async (c) => {
 
     if (!object) {
       return c.json({ error: 'File not found or already downloaded' }, 404);
+    }
+
+    // A file of a message that is still stored and password-protected needs that message's password proof, not
+    // just the file id. (After the message is burned its files stay for a grace period so the reader can finish
+    // downloading; by then the id, which only the password-gated message ever revealed, is the capability.)
+    const owner = object.customMetadata?.messageToken
+      ? await c.env.DB.prepare('SELECT auth_hash FROM messages WHERE token = ?').bind(object.customMetadata.messageToken).first()
+      : null;
+    if (owner?.auth_hash) {
+      const tag = c.req.header('X-Auth-Tag');
+      const a = Buffer.from(await sha256hex(tag || ''));
+      const b = Buffer.from(owner.auth_hash);
+      if (!tag || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
+      }
     }
 
     // For large files (>100MB), stream directly from R2

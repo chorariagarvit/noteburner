@@ -102,6 +102,7 @@ function ViewMessage() {
   const [message, setMessage] = useState('');
   const [mediaFileIds, setMediaFileIds] = useState([]); // Store file IDs, not decrypted files
   const [decryptedPassword, setDecryptedPassword] = useState(''); // Store password for on-demand decryption
+  const [mediaAuthTag, setMediaAuthTag] = useState(null); // password proof, sent with file downloads
   const [error, setError] = useState('');
   const [downloading, setDownloading] = useState({});
   const [unlocking, setUnlocking] = useState(false);
@@ -234,6 +235,7 @@ function ViewMessage() {
 
       setMessage(decryptedText);
       setDecryptedPassword(password); // Store password for on-demand file decryption
+      setMediaAuthTag(authTag);       // and the proof, for messages that are still stored while their files are fetched
 
       // Store media file IDs instead of decrypting all files at once
       if (data.mediaFiles && data.mediaFiles.length > 0) {
@@ -264,7 +266,7 @@ function ViewMessage() {
       setDownloading(prev => ({ ...prev, [index]: true }));
       
       // Fetch and decrypt file on-demand
-      const mediaData = await getMedia(fileId);
+      const mediaData = await getMedia(fileId, mediaAuthTag);
       const decryptedFile = await decryptFile(
         mediaData.fileData,
         mediaData.iv,

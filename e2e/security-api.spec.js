@@ -695,7 +695,10 @@ test.describe('File uploads are creator-only', () => {
     const ok = await upload(request, m.token, { 'X-Creator-Token': m.creatorToken });
     expect(ok.status()).toBe(201);
     const { fileId } = await ok.json();
-    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(200);
+    // while the message is stored, its file needs the message's password proof, not just the file id
+    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(401);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': Buffer.alloc(32, 9).toString('base64') } })).status()).toBe(401);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(200);
 
     expect((await burn(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(200);
     expect((await upload(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(403); // burned message
@@ -707,7 +710,7 @@ test.describe('File uploads are creator-only', () => {
 
     // message still live: anyone holding the id (e.g. a link scanner) cannot destroy the attachment
     expect((await request.delete(`${API}/media/${fileId}`)).status()).toBe(404);
-    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(200);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(200);
     expect((await request.delete(`${API}/media/${'z'.repeat(32)}`)).status()).toBe(404); // unknown id
 
     // the reader burns the message, then confirms the download
