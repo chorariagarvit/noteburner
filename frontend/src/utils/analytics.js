@@ -1,4 +1,5 @@
 // Google Tag Manager Integration
+import { isRecordable } from './clarity';
 
 export function initGTM() {
   const gtmId = import.meta.env.VITE_GTM_ID;
@@ -9,6 +10,12 @@ export function initGTM() {
 
   // Check if already initialized
   if (globalThis.dataLayer) {
+    return;
+  }
+
+  // A container can run any tag, and tags can read the page URL: never load it on a page whose address is a
+  // capability (message links, reset and verification links) or that shows secrets. Only public pages load it.
+  if (!isRecordable(globalThis.location.pathname)) {
     return;
   }
 
