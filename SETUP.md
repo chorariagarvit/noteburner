@@ -215,10 +215,8 @@ After a deploy run `npm run check:live-csp --workspace=frontend`: it compares th
 
 ### Backend (wrangler.toml)
 
-- `MAX_MESSAGE_SIZE`: Maximum message size in bytes (default: 10MB)
-- `MAX_FILE_SIZE`: Maximum file size in bytes (default: 2GB, uses chunked uploads for files >100MB)
-- `RATE_LIMIT_REQUESTS`: Max requests per window (default: 10)
-- `RATE_LIMIT_WINDOW`: Rate limit window in seconds (default: 60)
+- Size limits (message about 1.4 MB of ciphertext, files 2 GB in 50 MB chunks) are constants in the code (`utils/messageOptions.js`, `routes/media.js`); the old `MAX_MESSAGE_SIZE`, `MAX_FILE_SIZE` and `DEFAULT_EXPIRY_HOURS` variables were never read and have been removed.
+- Rate limits are set in code per route (`rateLimitMiddleware(limit, windowSeconds)`), not by variables; the old `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_WINDOW` variables were never read and have been removed.
 - `EMAIL_FROM`: Sender address for transactional emails (default: `hello@noteburner.work`)
 
 ### Frontend (.env)

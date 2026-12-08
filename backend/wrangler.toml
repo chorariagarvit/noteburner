@@ -68,11 +68,6 @@ name = "EMAIL_SENDER"
 [vars]
 FRONTEND_URL = "https://noteburner.work"
 EMAIL_FROM = "hello@noteburner.work"  # Sender email address (use hello@/team@/support@ for better deliverability)
-DEFAULT_EXPIRY_HOURS = "24"  # Default expiration time in hours
-MAX_MESSAGE_SIZE = "10485760"  # 10MB
-MAX_FILE_SIZE = "2147483648"   # 2GB (uses chunked uploads for files >100MB)
-RATE_LIMIT_REQUESTS = "10"
-RATE_LIMIT_WINDOW = "60"       # seconds
 ENVIRONMENT = "production"     # the top-level config IS production; `npm run dev` overrides it with --var ENVIRONMENT:development
 
 # Scheduled cleanup job (runs every hour)

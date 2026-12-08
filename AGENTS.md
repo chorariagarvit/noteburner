@@ -127,7 +127,7 @@ The policy lives in `frontend/public/_headers`; `npm run test:csp` (`e2e-csp/`, 
 ### Rate limiting
 - Limits are consumed through `utils/rateLimitStore.js` `consume()`: an **exact, atomic Durable Object** (`durable/RateLimiter.js`, binding `RATE_LIMITER`) when bound, otherwise the KV counters below. The KV path is eventually consistent and can be bypassed by a parallel burst (a measured 45/45 requests got through a limit of 30), so never rely on it alone for something that matters. Both fail open on store errors.
 - `utils/kvCounter.js` implements a fixed-window counter whose KV expiry is preserved (a plain KV `put` without a TTL removes the expiry — don't do that). Limiters take **seconds** (`rateLimitMiddleware(limit, windowSeconds)`).
-- Dev server uses higher limits (`RATE_LIMIT_REQUESTS` var).
+- Limits are set per route in code; there is no environment variable for them.
 - Limits are keyed on the client address only (`utils/clientIp.js`: `CF-Connecting-IP`, IPv6 collapsed to its /64). Never key a limit on a client-supplied header such as `X-API-Key`: it let a caller pick a fresh bucket per request. Guessing (misses on unknown ids, wrong password proofs) has its own per-address budget in `routes/messages.js` (`overGuessBudget`).
 
 ### API proxy (local dev)
