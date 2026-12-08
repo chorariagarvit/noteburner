@@ -12,7 +12,7 @@ import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
-import { sealSecret, openSecret } from '../utils/secretBox.js';
+import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
@@ -216,6 +216,10 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     // Generate TOTP secret if 2FA is required
     let totpSecret = null;
     let totpUri = null;
+    if (require2FA && !canSealSecrets(c.env)) {
+      // Fail closed: without the encryption key a 2FA secret would be stored in plaintext
+      return c.json({ error: 'Two-factor protection is temporarily unavailable. Please try again later.', code: 'TWO_FACTOR_UNAVAILABLE' }, 503);
+    }
     if (require2FA) {
       totpSecret = generateTOTPSecret();
       // Create label with short message ID for identification

@@ -4,23 +4,9 @@ import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { sha256hex } from '../utils/password.js';
 import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
 import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
+import { planLimitsFor } from '../utils/plans.js';
 
 const router = new Hono();
-
-/** The most requests a day any one key of this user may be given: their plan's api_calls_limit (-1 = no plan cap). */
-async function dailyApiLimitFor(db, userId) {
-  const sub = await db.prepare(`
-    SELECT pp.api_calls_limit AS plan_limit
-    FROM user_subscriptions us
-    JOIN premium_plans pp ON pp.id = us.plan_id
-    WHERE us.user_id = ? AND us.status IN ('active', 'trialing')
-    ORDER BY us.created_at DESC
-    LIMIT 1
-  `).bind(userId).first();
-  if (sub) return sub.plan_limit;
-  const free = await db.prepare(`SELECT api_calls_limit AS plan_limit FROM premium_plans WHERE id = 'free'`).first();
-  return free?.plan_limit ?? 1000;
-}
 
 /**
  * GET /api/api-keys
@@ -76,7 +62,7 @@ router.post('/', requireAuth, async (c) => {
   }
 
   // A key's daily limit may not exceed what the account's plan allows (free 1000, premium 10000, lifetime unlimited)
-  const planLimit = await dailyApiLimitFor(c.env.DB, userId);
+  const planLimit = (await planLimitsFor(c.env.DB, userId)).api_calls_limit;
   if (planLimit >= 0 && rate_limit > planLimit) {
     return c.json({
       error: `Your plan allows keys of up to ${planLimit} requests a day. Pick a lower limit or upgrade.`,

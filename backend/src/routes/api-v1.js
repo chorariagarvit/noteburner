@@ -6,6 +6,7 @@ import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { planLimitsFor } from '../utils/plans.js';
 import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
@@ -193,6 +194,28 @@ async function checkTeamRules(c, teamId, userId, authTag) {
 }
 
 /**
+ * What one account may hold, however many keys it has: stored messages and bytes, and the plan's cap on
+ * custom URLs (free 5; premium and lifetime unlimited). Returns a response to send, or null when all is well.
+ */
+async function checkAccountLimits(c, userId, finalSlug, newChars) {
+  const used = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(encrypted_data)), 0) AS chars FROM messages WHERE user_id = ?'
+  ).bind(userId).first();
+  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + newChars > MAX_LIVE_CHARS_PER_USER) {
+    return c.json({
+      error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
+      code: 'STORAGE_QUOTA_EXCEEDED'
+    }, 429);
+  }
+  if (!finalSlug) return null;
+  const { custom_urls_limit: urlLimit } = await planLimitsFor(c.env.DB, userId);
+  if (urlLimit < 0) return null;
+  const { n } = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND custom_slug IS NOT NULL').bind(userId).first();
+  if (n < urlLimit) return null;
+  return c.json({ error: `Your plan allows ${urlLimit} custom URLs at a time. Let some expire, delete one, or upgrade.`, code: 'UPGRADE_REQUIRED', max: urlLimit }, 403);
+}
+
+/**
  * POST /api/v1/messages
  * Create a new message programmatically
  */
@@ -223,16 +246,8 @@ router.post('/messages', async (c) => {
   const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
   if (teamDenied) return teamDenied;
 
-  // Per-account storage guard: however many keys an account holds, its stored messages are capped
-  const used = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(encrypted_data)), 0) AS chars FROM messages WHERE user_id = ?'
-  ).bind(userId).first();
-  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + encryptedData.length > MAX_LIVE_CHARS_PER_USER) {
-    return c.json({
-      error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
-      code: 'STORAGE_QUOTA_EXCEEDED'
-    }, 429);
-  }
+  const overLimit = await checkAccountLimits(c, userId, finalSlug, encryptedData.length);
+  if (overLimit) return overLimit;
 
   const authHash = authTag ? await sha256hex(authTag) : null;
 

@@ -109,6 +109,19 @@ test.describe('Limits on what one account can hold', () => {
     expect((await make(100000)).status()).toBe(201);
   });
 
+  test('the free plan holds at most 5 custom URLs at a time; premium has no cap', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    const proof = { authTag: Buffer.alloc(32, 8).toString('base64') };
+    const make = (n) => bare.post(`${API}/v1/messages`, { headers: key.headers, data: body({ customSlug: `cap-${uniq()}-${n}`.slice(0, 20), ...proof }) });
+    for (let i = 0; i < 5; i++) expect((await make(i)).status(), `url ${i + 1}`).toBe(201);
+    const sixth = await make(5);
+    expect([sixth.status(), (await sixth.json()).code]).toEqual([403, 'UPGRADE_REQUIRED']);
+    d1(`INSERT INTO user_subscriptions (id, user_id, plan_id, status) VALUES ('s-${uniq()}', '${user.userId}', 'premium', 'active')`);
+    expect((await make(6)).status()).toBe(201);
+  });
+
   test('message storage per account is capped however many keys it holds', async ({ request, playwright }) => {
     const user = await newUser(request);
     const key = await newApiKey(request, user);

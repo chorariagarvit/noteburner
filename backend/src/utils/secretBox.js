@@ -5,8 +5,9 @@ import { eachInOrder } from './sequence.js';
  *  - Key: the Worker secret TOTP_ENCRYPTION_KEY (any string; SHA-256 turns it into a 256-bit key).
  *  - Format: "v1:<iv>:<ciphertext>" (base64). The message token is bound in as additional authenticated
  *    data, so a ciphertext copied onto another row fails to decrypt.
- *  - Without a key configured values are stored as before (plaintext); a value that is not "v1:" is
- *    treated as legacy plaintext, so both generations work during a rollout. The hourly job encrypts
+ *  - Without a key, a PRODUCTION Worker (ENVIRONMENT=production) refuses to store a secret at all rather than
+ *    storing it in plaintext (fail closed). Local development and tests, which have no key, store plaintext.
+ *    A value that is not "v1:" is treated as legacy plaintext, so both generations work during a rollout. The hourly job encrypts
  *    legacy rows once a key exists (`migrateLegacyTotpSecrets`).
  *  - A "v1:" value with no key (or the wrong one) THROWS: better a failed 2FA check than a wrong one.
  */
@@ -23,8 +24,15 @@ async function importKey(secret) {
 
 export const isSealed = (stored) => typeof stored === 'string' && stored.startsWith(PREFIX);
 
+/** False when a secret could not be stored safely: production without the encryption key. */
+export const canSealSecrets = (env) => !!env?.TOTP_ENCRYPTION_KEY || env?.ENVIRONMENT !== 'production';
+
 export async function sealSecret(env, plaintext, aad) {
-  if (!plaintext || !env?.TOTP_ENCRYPTION_KEY) return plaintext;
+  if (!plaintext) return plaintext;
+  if (!env?.TOTP_ENCRYPTION_KEY) {
+    if (!canSealSecrets(env)) throw new Error('TOTP_ENCRYPTION_KEY is not configured: refusing to store a secret in plaintext');
+    return plaintext;
+  }
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv, additionalData: enc.encode(String(aad)) },

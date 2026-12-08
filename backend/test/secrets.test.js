@@ -103,3 +103,15 @@ test('TOTP secrets: the batch job encrypts legacy rows only when a key exists', 
   assert.equal(await openSecret(env, withKey.rows[0].totp_secret, 'a'), LEGACY_TOTP);
   assert.equal(withKey.rows[2].totp_secret, 'v1:x:y');
 });
+
+test('secret sealing fails closed in production without a key, and stays plaintext only in development', async () => {
+  const { canSealSecrets } = await import('../src/utils/secretBox.js');
+  assert.equal(canSealSecrets({ ENVIRONMENT: 'production' }), false);
+  assert.equal(canSealSecrets({ ENVIRONMENT: 'production', TOTP_ENCRYPTION_KEY: 'k' }), true);
+  assert.equal(canSealSecrets({ ENVIRONMENT: 'development' }), true);
+  assert.equal(canSealSecrets({}), true);
+  await assert.rejects(() => sealSecret({ ENVIRONMENT: 'production' }, 'JBSWY3DPEHPK3PXP', 'tok'), /refusing to store a secret in plaintext/);
+  assert.equal(await sealSecret({ ENVIRONMENT: 'development' }, 'JBSWY3DPEHPK3PXP', 'tok'), 'JBSWY3DPEHPK3PXP');
+  assert.equal(await sealSecret({ ENVIRONMENT: 'production' }, null, 'tok'), null);                    // nothing to store
+  assert.ok(isSealed(await sealSecret({ ENVIRONMENT: 'production', TOTP_ENCRYPTION_KEY: 'k' }, 'JBSWY3DPEHPK3PXP', 'tok')));
+});
