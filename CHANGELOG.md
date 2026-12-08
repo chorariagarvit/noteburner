@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.18.0] - 2026-12-08
 
 ### Added - Team invitations and a safer sharing model
 - **Joining a team is now by invitation.** Inviting someone emails them a one-time link (valid 7 days); they join only when they accept it while logged in with that address. Admins see pending invitations and can withdraw them. Needs migration `0017_team_invites.sql`.

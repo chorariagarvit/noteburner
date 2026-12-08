@@ -2,7 +2,7 @@
 
 **Mission**: Make NoteBurner the go-to platform for secure, self-destructing messages.
 
-**Current version**: v1.17.3 (Dec 4, 2026) · **Next**: v1.18.0, picked from section 2
+**Current version**: v1.18.0 (Dec 8, 2026) · **Next**: v1.19.0 (the envelope feature, from 14 Dec), picked from section 2
 
 > This file covers **status and what's next**. Details live elsewhere:
 > - [CHANGELOG.md](CHANGELOG.md): what shipped in each version
@@ -58,6 +58,8 @@ The release that turns the app from "stores the settings" into "enforces them", 
 
 | Version | Released | Focus |
 |---|---|---|
+| v1.18.0 | Dec 8, 2026 | Security review of the whole code (every finding fixed), team invitations, limits on everything anonymous callers can create, festive season dates in the database, version in the footer |
+| v1.17.3 | Dec 4, 2026 | Festive season (Santa hat and snow) |
 | v1.17.0 | Nov 30, 2026 | Webhook delivery (signed, retried), Settings page with the theme choice, rollback files for every migration, SonarCloud cleanup |
 | v1.16.0 | Nov 26, 2026 | Error screen, safe-read retry, recovery guide, migration rollback, pinch-zoom and 390 px header |
 | v1.15.1 | Nov 26, 2026 | Screen reader support, faster loading, "Message not found" for invalid links, extension follows the system theme |
@@ -85,9 +87,9 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 **Version plan:** releases before 25 Dec 2026 stay 1.x (1.18, then 1.19); from 25 Dec 2026 the app moves to **v2** (v2.0.0). The version numbers have followed the week count since the early releases (v1.12 was week 12), so the item parked for "week 19" is v1.19.
 
-**v1.18.0** is picked from the open items below. In order of urgency:
+**v1.19.0** is picked from the open items below. In order of urgency:
 
-### In v1.18.0 (built, to be released)
+### v1.18.0 (Dec 8, 2026): security review, team invitations, festive season dates
 - [x] A full security review of the code (Claude Security scan, a pen-test pass and an outside report) and a fix for every finding, each with a test; details are kept private until everyone has updated. See the Unreleased section of [CHANGELOG.md](CHANGELOG.md)
 - [x] Team invitations: joining a team is by emailed link and the invitee accepts (migration `0017_team_invites.sql`: apply it to production **before** deploying the Worker)
 - [x] Version in the footer and the console
@@ -193,4 +195,4 @@ Solo project for now, open to collaboration in Q2:
 
 ---
 
-**Last updated**: Nov 30, 2026 · **Current version**: v1.17.3 · **Next release**: v1.18.0
+**Last updated**: Dec 8, 2026 · **Current version**: v1.18.0 · **Next release**: v1.19.0
