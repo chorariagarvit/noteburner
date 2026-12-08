@@ -10,9 +10,14 @@ It is the same security model underneath. The message is still encrypted in the 
 
 ## The two sides
 
-**Sender (create page).** A collapsed section "Make it an envelope" (off by default). Open, it shows the three choices with live preview. Pressing the normal create button then plays the stamping moment (about 2.6 s, skippable) and shows the link as today.
+**Sender (create page).** A collapsed section "Make it an envelope" (off by default). Open, it shows the choices (paper, wax, seal design, or the sender's own seal, see below) with a live preview. Pressing the normal create button then plays the **stamping**, about 3.6 s and skippable, and shows the link as today:
 
-**Recipient (view page).** If the message has an envelope, the recipient sees the sealed envelope instead of the current "unlock" screen. The seal is a real button ("Break the seal"). Clicking it opens the existing password dialog. A right password: the seal breaks in two, the flap opens, the note rises and unfolds with the text. A wrong password: the dialog shows the existing "n attempts left" message; the envelope stays sealed. Messages without an envelope keep today's screen.
+1. wax drips onto the envelope and pools;
+2. a gloved hand brings the stamp in from the side and hovers over the wax;
+3. it presses (the wax squeezes out around the brass base, the envelope gives a small thump), twists slightly, and lifts away;
+4. the pressed, embossed seal is left.
+
+**Recipient (view page).** If the message has an envelope, the recipient sees the sealed envelope instead of the current "unlock" screen. The seal is a real button ("Break the seal"). Clicking it opens the existing password dialog. A right password: the seal wobbles and cracks in two and the halves fall away; the flap hinges open (shaded as it turns); the folded letter slides out; it floats forward, unfolds in thirds, and the envelope settles back behind it (about 3.7 s in all). A wrong password: the dialog shows the existing "n attempts left" message; the envelope stays sealed. Messages without an envelope keep today's screen.
 
 ## Choices (stored as plain ids)
 
@@ -24,12 +29,44 @@ It is the same security model underneath. The message is still encrypted in the 
 
 Seasonal extras (a diya seal for Diwali, a snowflake for Christmas) can be added later by adding ids; they reuse the same festive-season dates.
 
+## Burning it by hand
+
+When a message was sent with an envelope, the opened letter has a **"Burn it now"** button (a real button, keyboard reachable, focus moves to it when the letter is open). Pressing it plays the burn: a lighter comes in from the side and lights the bottom edge of the letter, a jagged glowing char line climbs the page, embers drift up, and a small pile of ash is left; the status line then says it is gone and the link no longer works.
+
+- It calls the **existing burn** (`DELETE /api/messages/:id` with the proof the page already holds), sent when the flame starts, so closing the tab mid-animation still burns the message. No new endpoint.
+- For a one-view message the server has already marked it read; the button then simply makes the destruction visible and immediate. For a message with views left (or a group link) it destroys it for everyone at once.
+- With `prefers-reduced-motion` there is no animation: the button burns and the final "burned" state appears.
+- It appears only for envelope messages. Plain messages keep today's screen.
+
+## Attachments
+
+If the message has files:
+
+- **On the outside (before the password):** a paper clip and a tag, "3 attachments", sit on the closed envelope. This is the only attachment fact shown before the password: **the count**. `GET /api/messages/:id/meta` returns it (`attachments: n`, derived from the file list the server already holds; no new request and no extra write). File names and sizes are never shown before the password.
+- **On the inside:** the letter becomes a **stack of pages**: page 1 is the message, then one page per file with a file icon, its name, type and size, and a Download button (the existing download, with the same password proof). Pages sit fanned behind the letter; "Back" and "Next" controls turn them (the turned page slides off to the left), with a live "Page 2 of 4" label. Burning burns every page.
+- Without files nothing changes: one page, no clip.
+
+Open point: file names and sizes are currently kept by the server as plain text next to each stored file. To show them on the pages we should move them **into the encrypted message body** (the browser encrypts them with the text), which is also a privacy gain; the pages would read them from there.
+
+## Your own seal (upload)
+
+Besides the built-in designs, a **logged-in user** can use **one custom seal** of their own.
+
+- **Rules:** a verified email and a login are needed to upload. **One custom seal per account.** A sender picks either a built-in design or their own seal for a given envelope; the upload is not a message attachment and is not stored as an image.
+- **Conversion (in the browser, before anything is sent):** the picture (PNG, JPG, WebP, or SVG; at most 1 MB) is drawn to a 256 by 256 canvas, turned into a one-colour shape (alpha, or a brightness threshold the user can adjust in a live preview), traced into outlines and simplified. The result is a single **path** in a 100 by 100 box.
+- **What we store (the format I chose):** only that path data, as text, in a small new table `user_seals` (`id` random, `user_id` unique, `path_d` at most 8 KB, `created_at`). **Never the uploaded file and never raw SVG markup.** The path is rendered by our own SVG template as the embossed mark, exactly like the built-in glyphs, so an upload can never carry a script, a link, an image or a style.
+- **The server re-checks it:** the string must match a strict path grammar (move, line, curve, close commands and numbers only), at most 8 KB and 600 commands, all coordinates within the box. Anything else is a `400`.
+- **How a message points at it:** the envelope value is `custom:<seal id>` (a random id, not the user id). `/meta` returns the path for that id with the other envelope facts (one extra small read, only for custom seals). If the owner later deletes their seal, such messages fall back to the flame seal.
+- **Replacing and deleting:** the user can delete their seal and upload another; there is never more than one stored.
+- **Abuse:** a monochrome 256 px trace cannot carry a photograph or text of any size, and the account is verified and rate limited (3 uploads a day). A report link on the seal is a later step.
+- **Cost:** a few KB of text in D1. No R2, no new request on the recipient's side beyond `/meta`.
+
 ## Data and API
 
-- **One new nullable column**, `messages.envelope` (migration `0018`, with a rollback file): a short text such as `kraft.red.flame` or `cream.gold.initial:M`. No default, so every existing and every plain message is untouched.
+- **One new nullable column**, `messages.envelope` (migration `0018`, with a rollback file): a short text such as `kraft.red.flame`, `cream.gold.initial:M` or `kraft.black.custom:<seal id>`. The custom seals live in their own small table, `user_seals`, in the same migration. No default, so every existing and every plain message is untouched.
 - **Validated on the server against the allow-lists above**, never trusted as free text: wrong ids are a `400`. Maximum 32 characters.
 - **Not inside the encrypted message.** The recipient sees the envelope *before* typing the password, so the choices are plain ids. They say nothing about the content.
-- `POST /api/messages` (and `/api/v1/messages`) accept an optional `envelope` field. `GET /api/messages/:id/meta` returns it (it already returns the other pre-password facts, so no new request). Group messages carry the same envelope on every link (second stage).
+- `POST /api/messages` (and `/api/v1/messages`) accept an optional `envelope` field. `GET /api/messages/:id/meta` returns it, together with the attachment count and, for a custom seal, its path (it already returns the other pre-password facts, so no new request). New endpoints, all for the logged-in owner: `POST /api/seals` (upload the traced path), `GET /api/seals/mine`, `DELETE /api/seals/mine`. Group messages carry the same envelope on every link (second stage).
 - No extra D1 write: it is one more column in the insert that already happens.
 
 ## Cost and performance rule (we are on Cloudflare free plans)
@@ -60,7 +97,9 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 ## Stages
 
 1. **Stage 1: recipient and picker.** Migration, validation, `/meta` field, the envelope scene on the view page, the picker on the create page, six languages, tests (unit for the validator, e2e for create and open with reduced motion, axe in both schemes, a phone size). Ships as one release.
-2. **Stage 2: the stamp.** The 3D stamping moment on create, with a skip button.
+2. **Stage 2: the stamp and the burn.** The stamping on create (with a skip button), and the "Burn it now" button with the lighter animation.
+2b. **Stage 2b: attachments.** The paper clip and count on the envelope and the page stack inside (with the file names moved into the encrypted body).
+2c. **Stage 2c: your own seal.** The upload, trace and storage described above.
 3. **Stage 3: homepage highlight** for the feature (a small card showing the sealed envelope).
 4. **Stage 4: reach.** Group messages, the programmatic API field, then (optionally) the extension.
 5. **Later:** seasonal seals (Diwali diya, Holi colours, Christmas snowflake).
@@ -69,10 +108,12 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 
 - Unit: the allow-list validator (valid, unknown id, too long, wrong letter, non-string).
 - API e2e: create with and without an envelope, `/meta` returns it, a bad value is refused, old messages return `null`.
-- UI e2e: pick a design and create; open as the recipient (wrong password stays sealed, right password opens); reduced motion shows the final states with no waiting; keyboard-only path; axe scan of the sealed and open states in light and dark; mobile viewport.
+- UI e2e: pick a design and create; with files (the count tag, the page turns, a download); the burn button; the custom seal (upload, trace preview, one per account, delete); open as the recipient (wrong password stays sealed, right password opens); reduced motion shows the final states with no waiting; keyboard-only path; axe scan of the sealed and open states in light and dark; mobile viewport.
 - Animations are driven by CSS classes, so e2e runs with reduced motion on and does not wait for them.
 
 ## Decisions needed before building
+
+0. **Your own seal:** may a user replace theirs (delete and upload another, as proposed), or is it truly once only? And is login plus verified email enough, or should it also need a paid plan?
 
 1. **Version number.** The roadmap says this is v1.19 (releases stay 1.x until 25 Dec 2026, then v2.0.0). You called it 2.0: is the envelope the headline of v2.0.0?
 2. **Seal set.** Are `flame`, `key`, `flower`, `star` and `initial` the right first five, and should black wax be included?
