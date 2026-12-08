@@ -156,10 +156,7 @@ export async function cleanupScheduled(env) {
       }
     });
 
-    console.log('Cleanup completed:', {
-      messagesDeleted: messages.length,
-      mediaDeleted: mediaRows.length
-    });
+    console.log('Cleanup completed');
   } catch (error) {
     console.error('Scheduled cleanup error:', error);
   }

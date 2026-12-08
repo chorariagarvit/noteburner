@@ -289,6 +289,32 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
   }
 });
 
+/** Validate a group-create request. Returns { status, body } to send back, or null when it is fine. */
+function validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews }) {
+  const reject = (status, error, code) => ({ status, body: code ? { error, code } : { error } });
+  // Same rules as a single message; the ciphertext is stored once per recipient, so the size limit matters more here
+  if (typeof encryptedData !== 'string' || !encryptedData || !iv || !salt) return reject(400, 'Missing required fields');
+  if (!validIvOrSalt(iv) || !validIvOrSalt(salt)) return reject(400, 'iv and salt must be 16 bytes (24 base64 characters)');
+  if (encryptedData.length > MAX_ENCRYPTED_CHARS) return reject(413, 'Message too large');
+  if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
+    return reject(400, 'Recipient count must be a whole number between 1 and 100');
+  }
+  if (authTag !== undefined && authTag !== null && (typeof authTag !== 'string' || authTag.length < 32 || authTag.length > 128)) {
+    return reject(400, 'Invalid auth tag');
+  }
+  if (encryptedData.length * recipientCount > MAX_GROUP_TOTAL_CHARS) {
+    return reject(413, 'Message too large for this many recipients', 'GROUP_TOO_LARGE');
+  }
+  if (maxViews !== null && (!Number.isInteger(maxViews) || maxViews < 1 || maxViews > 100)) {
+    return reject(400, 'maxViews must be a whole number between 1 and 100');
+  }
+  if (expiresIn !== undefined && expiresIn !== null &&
+      (!Number.isFinite(Number(expiresIn)) || Number(expiresIn) <= 0 || Number(expiresIn) > MAX_EXPIRY_SECONDS)) {
+    return reject(400, 'expiresIn must be between 1 second and 30 days');
+  }
+  return null;
+}
+
 // Create group message (1-to-many)
 app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
   try {
@@ -301,32 +327,8 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     const maxViews = body.maxViews === undefined ? null : body.maxViews;
     const burnOnFirstView = flag(body.burnOnFirstView) === 1;
 
-    // Same rules as a single message; the ciphertext is stored once per recipient, so the size limit matters more here
-    if (typeof encryptedData !== 'string' || !encryptedData || !iv || !salt) {
-      return c.json({ error: 'Missing required fields' }, 400);
-    }
-    if (!validIvOrSalt(iv) || !validIvOrSalt(salt)) {
-      return c.json({ error: 'iv and salt must be 16 bytes (24 base64 characters)' }, 400);
-    }
-    if (encryptedData.length > MAX_ENCRYPTED_CHARS) {
-      return c.json({ error: 'Message too large' }, 413);
-    }
-    if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
-      return c.json({ error: 'Recipient count must be a whole number between 1 and 100' }, 400);
-    }
-    if (authTag !== undefined && authTag !== null && (typeof authTag !== 'string' || authTag.length < 32 || authTag.length > 128)) {
-      return c.json({ error: 'Invalid auth tag' }, 400);
-    }
-    if (encryptedData.length * recipientCount > MAX_GROUP_TOTAL_CHARS) {
-      return c.json({ error: 'Message too large for this many recipients', code: 'GROUP_TOO_LARGE' }, 413);
-    }
-    if (maxViews !== null && (!Number.isInteger(maxViews) || maxViews < 1 || maxViews > 100)) {
-      return c.json({ error: 'maxViews must be a whole number between 1 and 100' }, 400);
-    }
-    if (expiresIn !== undefined && expiresIn !== null &&
-        (!Number.isFinite(Number(expiresIn)) || Number(expiresIn) <= 0 || Number(expiresIn) > MAX_EXPIRY_SECONDS)) {
-      return c.json({ error: 'expiresIn must be between 1 second and 30 days' }, 400);
-    }
+    const invalid = validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews });
+    if (invalid) return c.json(invalid.body, invalid.status);
 
     // Create group message with multiple links
     const groupData = await createGroupMessage(
@@ -412,9 +414,7 @@ app.get('/:identifier', async (c) => {
 
     if (!result) {
       // Message either doesn't exist or was already accessed. Many misses from one address is slug guessing.
-      const tooMany = await overGuessBudget(c, 'miss', 30, 600);
-      if (tooMany) return tooMany;
-      return c.json({ error: 'Message not found or already accessed' }, 404);
+      return (await overGuessBudget(c, 'miss', 30, 600)) || c.json({ error: 'Message not found or already accessed' }, 404);
     }
 
     // Check expiration

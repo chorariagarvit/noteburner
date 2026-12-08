@@ -1,5 +1,5 @@
 // Google Tag Manager Integration
-import { isRecordable } from './clarity';
+import { isRecordable } from './clarity.js';
 
 export function initGTM() {
   const gtmId = import.meta.env.VITE_GTM_ID;
