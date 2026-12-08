@@ -4,8 +4,9 @@
  */
 import { test, expect } from './fixtures.js';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
-const { version } = JSON.parse(readFileSync(new URL('../frontend/package.json', import.meta.url), 'utf8'));
+const { version } = JSON.parse(readFileSync(path.resolve(process.cwd(), 'frontend/package.json'), 'utf8'));
 
 test('the footer shows the version under the extension buttons, linking to the changelog', async ({ page }) => {
   await page.goto('/');
