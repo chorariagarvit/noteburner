@@ -42,7 +42,7 @@ API keys and sessions are shown once at creation and stored hashed.
 }
 ```
 
-`expiresIn` is seconds (1 second to 30 days; omit for no expiry). `maxViews` and `maxPasswordAttempts` are 1 to 10, or `-1` for unlimited. `require2FA` adds a TOTP secret to the response.
+`expiresIn` is seconds (1 second to 30 days; omit for the 30-day maximum). `maxViews` and `maxPasswordAttempts` are 1 to 10, or `-1` for unlimited. `require2FA` adds a TOTP secret to the response.
 
 ```json
 201 { "success": true, "token": "...", "creatorToken": "...", "slug": null,

@@ -276,7 +276,7 @@ function HeroSection({ stats, statsLoading }) {
                                         onChange={(e) => setExpiresIn(e.target.value)}
                                         className="input-field text-sm"
                                     >
-                                        <option value="">No expiration</option>
+                                        <option value="">30 days (maximum)</option>
                                         <option value="60">1 hour</option>
                                         <option value="360">6 hours</option>
                                         <option value="1440">24 hours</option>

@@ -107,6 +107,18 @@ test.describe('Group messages', () => {
     expect((await createGroup(request, { recipientCount: 2, encryptedData: 'A'.repeat(1024 * 1024) })).status(), 'within the limit').toBe(201);
   });
 
+  test('a group with no expiry gets the 30-day maximum, and its total size (size x recipients) is capped', async ({ request }) => {
+    const g = await group(request, { recipientCount: 2 });
+    const thirtyDays = Date.now() + 30 * 24 * 3600 * 1000;
+    expect(Math.abs(g.expiresAt - thirtyDays)).toBeLessThan(60_000);
+    expect(n(`SELECT COUNT(*) AS n FROM messages WHERE group_id = '${g.groupId}' AND expires_at IS NULL`)).toBe(0);
+
+    const big = 'x'.repeat(1_000_000);                       // 1M chars x 9 recipients > the 8M total
+    const refused = await createGroup(request, { encryptedData: big, recipientCount: 9 });
+    expect([refused.status(), (await refused.json()).code]).toEqual([413, 'GROUP_TOO_LARGE']);
+    expect((await createGroup(request, { encryptedData: big, recipientCount: 8 })).status()).toBe(201);
+  });
+
   test('expired groups are removed by the cleanup job, links and record both', async ({ request }) => {
     const g = await group(request, { recipientCount: 2, expiresIn: 3600 });
     const past = Date.now() - 1000;

@@ -1,5 +1,6 @@
 import { nanoid } from 'nanoid';
 import { eachInOrder } from './sequence.js';
+import { DEFAULT_EXPIRY_SECONDS } from './messageOptions.js';
 
 /**
  * Create a group message with multiple recipient links
@@ -26,7 +27,7 @@ export async function createGroupMessage(db, messageData, groupOptions) {
   const groupId = nanoid(16);
   const createdAt = Date.now();
   // expiresIn is in seconds, convert to milliseconds
-  const expiresAt = expiresIn ? createdAt + (expiresIn * 1000) : null;
+  const expiresAt = createdAt + ((expiresIn || DEFAULT_EXPIRY_SECONDS) * 1000);
 
   // Create group metadata
   await db.prepare(
@@ -43,21 +44,28 @@ export async function createGroupMessage(db, messageData, groupOptions) {
 
   // Generate unique tokens for each recipient
   const recipientLinks = [];
-  
-  await eachInOrder(Array.from({ length: recipientCount }, (_, i) => i), async (i) => {
-    const token = nanoid(32);
 
-    // Create individual message with group_id reference
-    await db.prepare(
-      `INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, group_id)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
-    ).bind(token, encryptedData, iv, salt, createdAt, expiresAt, groupId).run();
+  try {
+    await eachInOrder(Array.from({ length: recipientCount }, (_, i) => i), async (i) => {
+      const token = nanoid(32);
 
-    recipientLinks.push({
-      recipientIndex: i + 1,
-      token
+      // Create individual message with group_id reference
+      await db.prepare(
+        `INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, group_id)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?)`
+      ).bind(token, encryptedData, iv, salt, createdAt, expiresAt, groupId).run();
+
+      recipientLinks.push({
+        recipientIndex: i + 1,
+        token
+      });
     });
-  });
+  } catch (err) {
+    // Nobody holds links to a half-made group, so nothing would ever clean it up: remove it now
+    await db.prepare('DELETE FROM messages WHERE group_id = ?').bind(groupId).run().catch(() => {});
+    await db.prepare('DELETE FROM message_groups WHERE group_id = ?').bind(groupId).run().catch(() => {});
+    throw err;
+  }
 
   return {
     groupId,

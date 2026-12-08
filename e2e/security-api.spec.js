@@ -331,6 +331,14 @@ test.describe('Rate limiting and CORS', () => {
     expect((await quick({ 'CF-Connecting-IP': otherIp() })).status()).toBe(201);
   });
 
+  test('a single message created without expiresIn expires in 30 days, never stays forever', async ({ request }) => {
+    const res = await request.post(`${API}/messages`, { data: { encryptedData: 'abc', iv: IV, salt: IV } });
+    expect(res.status()).toBe(201);
+    const { token } = await res.json();
+    const meta = await (await request.get(`${API}/messages/${token}/meta`)).json();
+    expect(Math.abs(meta.expiresAt - (Date.now() + 30 * 24 * 3600 * 1000))).toBeLessThan(120_000);
+  });
+
   test('the global limit follows the client address: a fresh X-API-Key on every request does not reset it', async ({ request }) => {
     const hit = (key) => request.get(`${API}/messages/nobody-${uniq()}`, { headers: { 'X-API-Key': key } });
     const remaining = [];

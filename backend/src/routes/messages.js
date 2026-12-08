@@ -12,7 +12,7 @@ import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
 import { sealSecret, openSecret } from '../utils/secretBox.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verifyTotpProof } from '../utils/totp.js';
 
@@ -172,7 +172,7 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     const creatorToken = nanoid(32);
     const createdAt = Date.now();
     // expiresIn is in seconds, convert to milliseconds
-    const expiresAt = expiresIn ? createdAt + (Number(expiresIn) * 1000) : null;
+    const expiresAt = createdAt + (Number(expiresIn || DEFAULT_EXPIRY_SECONDS) * 1000);
     const authHash = authTag ? await sha256hex(authTag) : null;
 
     // Get creator's country from CF headers (for geo-matching)
@@ -288,6 +288,9 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     }
     if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
       return c.json({ error: 'Recipient count must be a whole number between 1 and 100' }, 400);
+    }
+    if (encryptedData.length * recipientCount > MAX_GROUP_TOTAL_CHARS) {
+      return c.json({ error: 'Message too large for this many recipients', code: 'GROUP_TOO_LARGE' }, 413);
     }
     if (maxViews !== null && (!Number.isInteger(maxViews) || maxViews < 1 || maxViews > 100)) {
       return c.json({ error: 'maxViews must be a whole number between 1 and 100' }, 400);
