@@ -677,6 +677,18 @@ test.describe('File uploads are creator-only', () => {
     expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(404);
   });
 
+  test('a message carries at most 10 files, and the one-request upload refuses anything over 100MB', async ({ request }) => {
+    const m = await createMessage(request);
+    const asCreator = { 'X-Creator-Token': m.creatorToken };
+    const upload = (fileData) => request.post(`${API}/media`, { headers: asCreator, data: { fileData, fileName: 'a.bin', fileType: 'x/y', iv: IV, salt: IV, token: m.token } });
+    const huge = await upload('A'.repeat(Math.ceil((100 * 1024 * 1024) / 3) * 4 + 4));
+    expect([huge.status(), (await huge.json()).code]).toEqual([413, 'FILE_TOO_LARGE']);
+    expect((await upload('AA==')).status()).toBe(201);
+    d1(`UPDATE messages SET media_files = json_array('a','b','c','d','e','f','g','h','i','j') WHERE token = '${m.token}'`);
+    const eleventh = await upload('AA==');
+    expect([eleventh.status(), (await eleventh.json()).code]).toEqual([409, 'TOO_MANY_FILES']);
+  });
+
   test('multipart endpoints enforce the same rule and sane limits', async ({ request }) => {
     const m = await createMessage(request);
     const asCreator = { 'X-Creator-Token': m.creatorToken };
@@ -689,10 +701,14 @@ test.describe('File uploads are creator-only', () => {
     expect((await chunk({}, {})).status()).toBe(403);
     expect((await chunk(asCreator, { chunkIndex: 100000 })).status()).toBe(400);
     expect((await chunk(asCreator, { chunkIndex: -1 })).status()).toBe(400);
+    expect((await chunk(asCreator, { chunkIndex: 41 })).status()).toBe(400);      // 41 x 50MB already covers the 2GB cap
+    const tooBig = await chunk(asCreator, { chunkData: 'A'.repeat(Math.ceil((50 * 1024 * 1024) / 3) * 4 + 4) });
+    expect([tooBig.status(), (await tooBig.json()).code]).toEqual([413, 'CHUNK_TOO_LARGE']);
 
     const complete = (headers, parts) => request.post(`${API}/media/complete`, { headers, data: { fileId: 'f'.repeat(32), uploadId: 'u', parts, fileName: 'x', token: m.token } });
     expect((await complete({}, [{ partNumber: 1, etag: 'e' }])).status()).toBe(403);
     expect((await complete(asCreator, [])).status()).toBe(400);
+    expect((await complete(asCreator, Array.from({ length: 42 }, (_, i) => ({ partNumber: i + 1, etag: 'e' })))).status()).toBe(400);
     expect((await complete(asCreator, Array.from({ length: 500 }, (_, i) => ({ partNumber: i + 1, etag: 'e' })))).status()).toBe(400);
   });
 });
