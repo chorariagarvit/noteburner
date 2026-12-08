@@ -143,22 +143,28 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
       return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
     }
 
-    // Check if account is locked (same generic response as a bad password: no account enumeration)
+    // Locked accounts: anyone can lock an account by failing five times, so a lock must not keep the real owner
+    // out. The correct password from an address that has logged in to this account before still gets in; every
+    // other caller gets the same generic answer as for a wrong password (no account enumeration).
+    let passwordChecked = null;
     if (user.locked_until) {
-      const lockedUntil = new Date(user.locked_until);
-      if (lockedUntil > new Date()) {
-        await verifyPassword(password, await getDummyHash());
-        return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-      } else {
-        // Lock expired, reset failed attempts
-        await c.env.DB.prepare(`
-          UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?
-        `).bind(user.id).run();
+      if (new Date(user.locked_until) > new Date()) {
+        passwordChecked = await verifyPassword(password, user.password_hash);
+        const trusted = passwordChecked && ipAddress && await c.env.DB.prepare(`
+          SELECT 1 AS known FROM login_attempts WHERE email = ? AND ip_address = ? AND success = 1 LIMIT 1
+        `).bind(user.email, ipAddress).first();
+        if (!trusted) {
+          return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+        }
       }
+      // The lock has expired, or the owner got in from a known address: start counting again
+      await c.env.DB.prepare(`
+        UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?
+      `).bind(user.id).run();
     }
 
     // Verify password
-    const passwordValid = await verifyPassword(password, user.password_hash);
+    const passwordValid = passwordChecked ?? await verifyPassword(password, user.password_hash);
 
     if (!passwordValid) {
       // Atomic increment (parallel guesses can't all read the same counter); lock at 5 failures

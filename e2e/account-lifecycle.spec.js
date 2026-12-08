@@ -5,7 +5,7 @@
  * them. API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, PASSWORD, newUser, newApiKey, bareContext, d1, sha256, uniq } from './api-helpers.js';
+import { API, PASSWORD, newUser, newApiKey, bareContext, d1, sha256, uniq, randomIp } from './api-helpers.js';
 
 import { randomPassword, wrongPassword, weakPassword } from './secrets.js';
 
@@ -26,7 +26,7 @@ const NEW_PASSWORD = TEST_PASSWORD_1;
 const seedReset = (userId, token, expires = FUTURE) =>
   d1(`INSERT INTO password_resets (id, user_id, reset_token, expires_at) VALUES ('r-${uniq()}', '${userId}', '${sha256(token)}', '${expires}')`);
 const newToken = () => `reset-${uniq()}-${Math.random().toString(36).slice(2)}`;
-const login = (request, email, password) => request.post(`${API}/auth/login`, { data: { email, password } });
+const login = (request, email, password, ip) => request.post(`${API}/auth/login`, { headers: ip ? { 'CF-Connecting-IP': ip } : {}, data: { email, password } });
 
 test.describe('Signup does not reveal registered emails', () => {
   const signup = (request, data) => request.post(`${API}/auth/signup`, { data });
@@ -130,11 +130,22 @@ test.describe('Password reset', () => {
 
   test('a reset also clears an account lockout', async ({ request }) => {
     const user = await newUser(request);
-    for (let i = 0; i < 5; i++) await login(request, user.email, `wrong-${i}`);
-    expect((await login(request, user.email, PASSWORD)).status()).toBe(401); // locked
+    const stranger = randomIp();
+    for (let i = 0; i < 5; i++) await login(request, user.email, `wrong-${i}`, stranger);
+    expect((await login(request, user.email, PASSWORD, stranger)).status()).toBe(401); // locked, and this address is not known
     const token = newToken(); seedReset(user.userId, token);
     expect((await request.post(`${API}/auth/reset-password`, { data: { token, newPassword: NEW_PASSWORD } })).status()).toBe(200);
     expect((await login(request, user.email, NEW_PASSWORD)).status()).toBe(200);
+  });
+
+  test('anyone can lock an account, but the owner still gets in from an address that has logged in before', async ({ request }) => {
+    const user = await newUser(request);                                   // newUser logged in from this test's own address
+    const stranger = randomIp();
+    for (let i = 0; i < 5; i++) expect((await login(request, user.email, `wrong-${i}`, stranger)).status()).toBe(401);
+    expect((await login(request, user.email, PASSWORD, stranger)).status()).toBe(401);    // locked out for a stranger, even with the password
+    expect((await login(request, user.email, `wrong-x`)).status()).toBe(401);             // a known address still needs the right password
+    expect((await login(request, user.email, PASSWORD)).status()).toBe(200);              // the owner, from the known address, gets in
+    expect((await login(request, user.email, PASSWORD, stranger)).status()).toBe(200);    // and that cleared the lock
   });
 
   test('two simultaneous uses of one link: exactly one wins', async ({ request }) => {
