@@ -12,6 +12,9 @@ export default defineConfig({
     react(),
     swVersionPlugin(version), // stamps a unique build id into dist/sw.js
   ],
+  define: {
+    __APP_VERSION__: JSON.stringify(version), // shown in the footer and the console
+  },
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
