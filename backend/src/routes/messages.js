@@ -412,11 +412,14 @@ app.get('/:identifier', async (c) => {
     if (authFailure) return authFailure;
 
     // Atomically claim a view. Once max_views is used up the ciphertext is never released
-    // again, so link scanners/unfurlers cannot silently re-fetch it.
+    // again, so link scanners/unfurlers cannot silently re-fetch it. The password-attempt budget is part of
+    // the same statement: a burst of parallel guesses can all pass the check above before any wrong guess is
+    // counted, and the right one must not slip through after the budget is spent.
     const claimed = await c.env.DB.prepare(
       `UPDATE messages SET view_count = view_count + 1
        WHERE token = ? AND accessed = 0
          AND (max_views < 0 OR view_count < COALESCE(NULLIF(max_views, 0), 1))
+         AND (max_password_attempts < 0 OR password_attempts < COALESCE(NULLIF(max_password_attempts, 0), 3))
        RETURNING token, view_count, max_views`
     ).bind(result.token).first();
     if (!claimed) {
