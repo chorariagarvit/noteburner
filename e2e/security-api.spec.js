@@ -351,6 +351,17 @@ test.describe('Rate limiting and CORS', () => {
     expect((await request.get(`${API}/messages/guess-${uniq()}`, { headers: { 'CF-Connecting-IP': otherIp() } })).status()).toBe(404);
   });
 
+  test('a custom URL needs a password proof and at least 6 characters', async ({ request }) => {
+    const create = (extra) => request.post(`${API}/messages`, { data: { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, ...extra } });
+    const bare = await create({ customSlug: `guessme-${uniq()}`.slice(0, 20) });
+    expect([bare.status(), (await bare.json()).code]).toEqual([400, 'SLUG_NEEDS_PASSWORD']);
+    const tag = Buffer.alloc(32, 6).toString('base64');
+    expect((await create({ customSlug: 'abc12', authTag: tag })).status()).toBe(400);
+    expect((await create({ customSlug: `ok-${uniq()}`.slice(0, 20), authTag: tag })).status()).toBe(201);
+    const check = await (await request.get(`${API}/messages/check-slug/abc12`)).json();
+    expect(check.available).toBe(false);
+  });
+
   test('oversized credentials are refused before they are hashed or stored', async ({ request }) => {
     const longEmail = `${'a'.repeat(250)}@example.com`;
     expect((await request.post(`${API}/auth/signup`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(400);

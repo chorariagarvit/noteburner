@@ -1,6 +1,8 @@
 // Custom URL slug validation and sanitization
 import { trimChar } from './strings.js';
 
+export const MIN_SLUG_LENGTH = 6;
+
 // Common profanity list (basic filter)
 const PROFANITY_LIST = [
   'fuck', 'shit', 'damn', 'ass', 'bitch', 'bastard', 'crap',
@@ -30,9 +32,9 @@ export function validateSlug(slug) {
   // Trim whitespace
   slug = slug.trim();
 
-  // Check length (3-20 characters)
-  if (slug.length < 3) {
-    return { valid: false, error: 'Slug must be at least 3 characters long' };
+  // Check length (6-20 characters). Short slugs can be guessed one by one; links made before this rule keep working.
+  if (slug.length < MIN_SLUG_LENGTH) {
+    return { valid: false, error: `Slug must be at least ${MIN_SLUG_LENGTH} characters long` };
   }
   
   if (slug.length > 20) {

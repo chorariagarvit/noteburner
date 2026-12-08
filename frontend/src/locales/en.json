@@ -119,7 +119,7 @@
       "messageTooLong": "Message exceeds maximum length",
       "passwordTooWeak": "Password is too weak",
       "urlTaken": "This URL is already taken",
-      "urlInvalid": "URL must be 3-20 characters, lowercase letters, numbers, hyphens or underscores"
+      "urlInvalid": "URL must be 6-20 characters, lowercase letters, numbers, hyphens or underscores"
     },
     "heading": "Create Encrypted Message",
     "subheading": "Write your message, set a password, and get a one-time shareable link",
@@ -128,7 +128,7 @@
     "passwordMin": "Password * (min 8 characters)",
     "generateButton": "Generate",
     "customUrlAvailable": "✓ Available",
-    "customUrlHint": "3-20 chars: letters, numbers, hyphens, underscores",
+    "customUrlHint": "6-20 chars: letters, numbers, hyphens, underscores",
     "mysteryToggle": "Mystery Message Mode (completely anonymous)",
     "recipientsHint": "Each recipient will get a unique, one-time-use link",
     "burnAllToggle": "🔥 Burn all copies after first view",

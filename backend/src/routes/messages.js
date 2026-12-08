@@ -156,8 +156,12 @@ function validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag }) 
 }
 
 /** Sanitise, validate and check availability of an optional custom slug. */
-async function resolveCustomSlug(db, customSlug) {
+async function resolveCustomSlug(db, customSlug, hasPassword) {
   if (!customSlug?.trim()) return { slug: null };
+  // A chosen URL is far easier to guess than a random token, so on its own it must not be the only secret
+  if (!hasPassword) {
+    return { status: 400, error: 'A custom URL needs a password: without one, anyone who guesses the URL can read the message', code: 'SLUG_NEEDS_PASSWORD' };
+  }
   const sanitized = sanitizeSlug(customSlug);
   const validation = validateSlug(sanitized);
   if (!validation.valid) {
@@ -220,9 +224,9 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     }
 
     // Handle custom slug if provided
-    const slugResult = await resolveCustomSlug(c.env.DB, customSlug);
+    const slugResult = await resolveCustomSlug(c.env.DB, customSlug, !!authTag);
     if (slugResult.error) {
-      return c.json({ error: slugResult.error }, slugResult.status);
+      return c.json({ error: slugResult.error, code: slugResult.code }, slugResult.status);
     }
     const finalSlug = slugResult.slug;
 

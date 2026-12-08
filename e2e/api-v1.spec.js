@@ -138,17 +138,20 @@ test.describe('Creating messages through the API', () => {
       expect((await post(body({ expiresInMinutes }))).status(), `expiresInMinutes=${expiresInMinutes}`).toBe(400);
     }
     expect((await post(body({ authTag: 'too-short' }))).status()).toBe(400);
-    for (const customSlug of ['../etc/passwd', 'x', 'admin']) {
-      expect((await post(body({ customSlug }))).status(), `slug=${customSlug}`).toBe(400);
+    const proof = { authTag: Buffer.alloc(32, 4).toString('base64') };   // a custom slug always comes with a password proof
+    for (const customSlug of ['../etc/passwd', 'x', 'admin', 'abc12']) {   // the last is under the 6-character minimum
+      expect((await post(body({ customSlug, ...proof }))).status(), `slug=${customSlug}`).toBe(400);
     }
+    const noPassword = await post(body({ customSlug: `nopw-${Date.now().toString().slice(-8)}` }));
+    expect([noPassword.status(), (await noPassword.json()).code]).toEqual([400, 'SLUG_NEEDS_PASSWORD']);
     const slug = `v1-${Date.now().toString().slice(-8)}`;
-    expect((await post(body({ customSlug: slug }))).status()).toBe(201);
-    expect((await post(body({ customSlug: slug }))).status()).toBe(409);
+    expect((await post(body({ customSlug: slug, ...proof }))).status()).toBe(201);
+    expect((await post(body({ customSlug: slug, ...proof }))).status()).toBe(409);
     // spaces/case are normalised the same way as on the public endpoint (not rejected, not stored raw)
-    const spaced = await post(body({ customSlug: `My V1 ${Date.now().toString().slice(-6)}` }));
+    const spaced = await post(body({ customSlug: `My V1 ${Date.now().toString().slice(-6)}`, ...proof }));
     expect(spaced.status()).toBe(201);
     expect((await spaced.json()).url).toMatch(/\/m\/my-v1-\d+$/);
-    const markup = await post(body({ customSlug: `<b>${Date.now().toString().slice(-9)}</b>` }));
+    const markup = await post(body({ customSlug: `<b>${Date.now().toString().slice(-9)}</b>`, ...proof }));
     if (markup.status() === 201) expect((await markup.json()).url).not.toMatch(/[<>"' ]/); // sanitised, never stored raw
     else expect(markup.status()).toBe(400);
     await bare.dispose();

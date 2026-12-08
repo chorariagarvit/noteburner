@@ -128,7 +128,7 @@
     "passwordMin": "Contraseña * (mín. 8 caracteres)",
     "generateButton": "Generar",
     "customUrlAvailable": "✓ Disponible",
-    "customUrlHint": "3-20 caracteres: letras, números, guiones o guiones bajos",
+    "customUrlHint": "6-20 caracteres: letras, números, guiones o guiones bajos",
     "mysteryToggle": "Modo Mensaje Misterioso (completamente anónimo)",
     "recipientsHint": "Cada destinatario recibirá un enlace único de un solo uso",
     "burnAllToggle": "🔥 Quemar todas las copias tras la primera vista",

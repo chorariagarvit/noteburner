@@ -141,7 +141,7 @@ function CreateMessageForm(props) {
                                         placeholder="your-custom-url"
                                         className="input-field flex-1"
                                         maxLength={20}
-                                        pattern="[a-z0-9-_]{3,20}"
+                                        pattern="[a-z0-9-_]{6,20}"
                                     />
                                     {slugStatus === 'checking' && <Loader className="w-5 h-5 animate-spin text-gray-400" />}
                                     {slugStatus === 'available' && <CheckCircle className="w-5 h-5 text-green-500" />}

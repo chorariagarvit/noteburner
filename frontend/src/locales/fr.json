@@ -128,7 +128,7 @@
     "passwordMin": "Password * (min 8 characters)",
     "generateButton": "Generate",
     "customUrlAvailable": "✓ Available",
-    "customUrlHint": "3-20 chars: letters, numbers, hyphens, underscores",
+    "customUrlHint": "6-20 chars: letters, numbers, hyphens, underscores",
     "mysteryToggle": "Mystery Message Mode (completely anonymous)",
     "recipientsHint": "Each recipient will get a unique, one-time-use link",
     "burnAllToggle": "🔥 Burn all copies after first view",

@@ -153,8 +153,12 @@ function validateEncryptionFields({ encryptedData, iv, salt, authTag }) {
 }
 
 /** Sanitise and check a requested custom slug. Returns { value } (null when none was asked for) or { response }. */
-async function resolveCustomSlug(c, customSlug) {
+async function resolveCustomSlug(c, customSlug, hasPassword) {
   if (!customSlug) return { value: null };
+  // A chosen URL is far easier to guess than a random token, so on its own it must not be the only secret
+  if (!hasPassword) {
+    return { response: c.json({ error: 'A custom slug needs a password proof (authTag): without one, anyone who guesses the slug can read the message', code: 'SLUG_NEEDS_PASSWORD' }, 400) };
+  }
   const sanitized = sanitizeSlug(String(customSlug));
   const validation = validateSlug(sanitized);
   if (!validation.valid) {
@@ -212,7 +216,7 @@ router.post('/messages', async (c) => {
   const autoBurnOnSuspicious = flag(body.autoBurnOnSuspicious);
 
   // Custom slug: same sanitising/validation/availability rules as the public endpoint
-  const slug = await resolveCustomSlug(c, customSlug);
+  const slug = await resolveCustomSlug(c, customSlug, !!authTag);
   if (slug.response) return slug.response;
   const finalSlug = slug.value;
 

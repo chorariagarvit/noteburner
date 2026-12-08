@@ -98,7 +98,7 @@ test.describe('Uniqueness under concurrency', () => {
   test('claiming one custom URL with 6 simultaneous creations: one winner, no 500s', async ({ request }) => {
     const slug = `race-${Date.now().toString().slice(-9)}`;
     const make = async () => {
-      const enc = { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, customSlug: slug };
+      const enc = { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, customSlug: slug, authTag: Buffer.alloc(32, 3).toString('base64') };
       return request.post(`${API}/messages`, { headers: { 'CF-Connecting-IP': randomIp() }, data: enc });
     };
     const statuses = (await parallel(6, make)).map((r) => r.status());
