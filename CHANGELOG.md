@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added - Team invitations and a safer sharing model
 - **Joining a team is now by invitation.** Inviting someone emails them a one-time link (valid 7 days); they join only when they accept it while logged in with that address. Admins see pending invitations and can withdraw them. Needs migration `0017_team_invites.sql`.
+- **Festive seasons are dates in the database.** Which days Christmas (and later Holi and Diwali) are on is a row in a new table (migration `0016_festival_seasons.sql`), read by the site through a small read-only `GET /api/seasons`, so a date can change with one SQL statement and no release.
+- **Turnstile is ready to switch on:** the site key and the allowed hostnames are in the Worker configuration; the human check turns on when the secret is set.
+- **The browser extension shows the password next to the link, the version in its footer, and opens the changelog after an update.**
 - **The footer shows the version** you are on, under the browser-extension buttons, and the console prints it once in bold.
 - **Custom URLs are at least 6 characters and always come with a password.** Group messages carry the same password check as single messages.
 
