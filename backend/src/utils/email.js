@@ -151,14 +151,15 @@ export async function sendWelcomeEmail(env, email, displayName) {
  * @param {string} teamName - Team name
  * @param {string} inviterName - Name of person inviting
  * @param {string} role - Role in team
+ * @param {string} acceptUrl - Link that accepts the invitation
  * @returns {Promise<boolean>}
  */
-export async function sendTeamInvitationEmail(env, email, teamName, inviterName, role) {
+export async function sendTeamInvitationEmail(env, email, teamName, inviterName, role, acceptUrl = 'https://noteburner.work/login') {
   const html = emailTemplates.teamInvitation({
     teamName,
     inviterName,
     role,
-    loginUrl: 'https://noteburner.work/login'
+    loginUrl: acceptUrl // the "Accept Invitation" button; it carries the one-time invitation token
   });
 
   return sendEmail(env, {

@@ -38,6 +38,16 @@ export function d1(sql, { json = false } = {}) {
   throw new Error(`d1() failed after 4 attempts: ${lastError.stderr?.toString().slice(-500) || lastError.message}`);
 }
 
+/**
+ * Put an existing account on a team. Joining is by invitation (the invitee accepts a link that was emailed), and the
+ * emailed token can't be read back, so specs that just need a member insert the membership row directly. The invitation
+ * flow itself is covered in team-invites.spec.js.
+ */
+export function addMember(teamId, email, role = 'member') {
+  const address = email.toLowerCase();
+  d1(`INSERT INTO team_members (id, team_id, user_id, email, role) SELECT 'm-' || hex(randomblob(6)), '${teamId}', id, email, '${role}' FROM users WHERE email = '${address}'`);
+}
+
 export async function createMessage(request, { password = `Bb2#${crypto.randomBytes(9).toString('base64url')}`, text = 'top secret', body = {}, tag = true, headers = {} } = {}) {
   const enc = await encryptMessage(text, password);
   const authTag = tag ? await deriveAuthTag(password, enc.salt) : undefined;

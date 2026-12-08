@@ -10,6 +10,7 @@ export default function TeamDashboard() {
   const { teamId } = useParams();
   const [team, setTeam] = useState(null);
   const [members, setMembers] = useState([]);
+  const [invites, setInvites] = useState([]);
   const [messages, setMessages] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -38,6 +39,12 @@ export default function TeamDashboard() {
       });
       const membersData = await membersRes.json();
       setMembers(membersData.members || []);
+
+      // Pending invitations (admins only; anyone else just gets none)
+      const invitesRes = await fetch(`${API_BASE}/api/teams/${teamId}/invites`, {
+        headers: getAuthHeaders()
+      });
+      setInvites(invitesRes.ok ? (await invitesRes.json()).invites || [] : []);
 
       // Load messages
       const messagesRes = await fetch(`${API_BASE}/api/teams/${teamId}/messages?limit=20`, {
@@ -79,12 +86,27 @@ export default function TeamDashboard() {
         })
       });
 
-      if (!response.ok) throw new Error('Failed to invite member');
+      if (!response.ok) throw new Error(t('teamDashboard.inviteFailed'));
 
       setNewMemberEmail('');
       setNewMemberRole('member');
       setShowInviteModal(false);
-      void loadTeamData();
+      await alertDialog(t('teamDashboard.inviteSent'));
+      // The invitation is saved just after the answer is sent, so give it a moment before listing
+      setTimeout(() => { void loadTeamData(); }, 800);
+    } catch (err) {
+      await alertDialog('Error: ' + err.message);
+    }
+  };
+
+  const handleWithdrawInvite = async (inviteId) => {
+    try {
+      const response = await fetch(`${API_BASE}/api/teams/${teamId}/invites/${inviteId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      if (!response.ok) throw new Error(t('teamDashboard.inviteFailed'));
+      setInvites((prev) => prev.filter((i) => i.id !== inviteId));
     } catch (err) {
       await alertDialog('Error: ' + err.message);
     }
@@ -308,6 +330,30 @@ export default function TeamDashboard() {
             </tbody>
           </table>
 </div>
+
+          {invites.length > 0 && (
+            <div className="p-6 border-t border-gray-200 dark:border-gray-700">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-3">{t('teamDashboard.pendingTitle')}</h3>
+              <ul className="divide-y divide-gray-200 dark:divide-gray-700">
+                {invites.map((invite) => (
+                  <li key={invite.id} className="py-3 flex items-center justify-between gap-4 text-sm">
+                    <span className="text-gray-900 dark:text-gray-100 break-all">
+                      {invite.email} <span className="text-gray-500 dark:text-gray-400">({invite.role})</span>
+                    </span>
+                    <span className="text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                      {t('teamDashboard.pendingExpires')} {new Date(invite.expires_at).toLocaleDateString()}
+                    </span>
+                    <button
+                      onClick={() => handleWithdrawInvite(invite.id)}
+                      className="text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
+                    >
+                      {t('teamDashboard.withdrawBtn')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

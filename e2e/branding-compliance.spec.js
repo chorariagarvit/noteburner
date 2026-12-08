@@ -3,7 +3,7 @@
  * and that the stored retention / password settings are actually enforced.
  */
 import { test, expect } from './fixtures.js';
-import { API, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv } from './api-helpers.js';
+import { API, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv, addMember } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 import { randomPassword } from './secrets.js';
@@ -20,7 +20,7 @@ async function setup(request, plan = 'team') {
   const member = await newUser(request);
   const outsider = await newUser(request);
   const { team } = await (await request.post(`${API}/teams`, { headers: admin.headers, data: { name: 'Brand Team' } })).json();
-  expect((await request.post(`${API}/teams/${team.id}/members`, { headers: admin.headers, data: { email: member.email, role: 'member' } })).status()).toBe(201);
+  addMember(team.id, member.email);
   d1(`UPDATE teams SET plan = '${plan}', max_members = 100 WHERE id = '${team.id}'`);
   return { admin, member, outsider, teamId: team.id };
 }
@@ -28,7 +28,7 @@ async function setup(request, plan = 'team') {
 /** A second team with the same admin and member (signups are rate limited, so don't register more users). */
 async function secondTeam(request, { admin, member }) {
   const { team } = await (await request.post(`${API}/teams`, { headers: admin.headers, data: { name: 'Second Team' } })).json();
-  expect((await request.post(`${API}/teams/${team.id}/members`, { headers: admin.headers, data: { email: member.email, role: 'member' } })).status()).toBe(201);
+  addMember(team.id, member.email);
   d1(`UPDATE teams SET plan = 'team', max_members = 100 WHERE id = '${team.id}'`);
   return { admin, member, teamId: team.id };
 }

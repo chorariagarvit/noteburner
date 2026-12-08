@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
+import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { sha256hex, generateResetToken } from '../utils/password.js';
+import { sendTeamInvitationEmail } from '../utils/email.js';
+import { afterResponse } from '../utils/afterResponse.js';
+import { isEmailShaped } from '../utils/strings.js';
 
 const router = new Hono();
 
@@ -227,15 +232,20 @@ router.get('/:id/members', requireAuth, async (c) => {
   return c.json({ members: members.results || [] });
 });
 
+const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
+const MAX_PENDING_INVITES = 20;
+
 /**
  * POST /api/teams/:id/members
- * Add team member (admin only)
+ * Invite someone to the team (admin only). Nobody is added on the spot: the address gets an email with a
+ * one-time link, and joins only when the owner of that address, logged in with it, accepts.
+ * Every outcome answers the same way, so this cannot be used to find out which addresses have accounts.
  */
 router.post('/:id/members', requireAuth, async (c) => {
   const userId = getUserId(c);
-  
+
   const teamId = c.req.param('id');
-  const body = await c.req.json();
+  const body = await c.req.json().catch(() => ({}));
 
   const isAdmin = await checkTeamPermission(c.env.DB, teamId, userId, 'admin');
   if (!isAdmin) {
@@ -248,13 +258,13 @@ router.post('/:id/members', requireAuth, async (c) => {
     return c.json({ error: 'Invalid role', code: 'INVALID_ROLE' }, 400);
   }
 
-  if (!email?.includes('@')) {
+  if (typeof email !== 'string' || !isEmailShaped(email)) {
     return c.json({ error: 'Valid email required', code: 'INVALID_EMAIL' }, 400);
   }
+  const address = email.toLowerCase();
 
-  // Check team capacity (and who owns the team)
   const team = await c.env.DB.prepare(`
-    SELECT max_members, owner_id FROM teams WHERE id = ?
+    SELECT name, max_members, owner_id FROM teams WHERE id = ?
   `).bind(teamId).first();
 
   // Only the owner decides who gets admin rights (PUT and DELETE already enforce the same rule)
@@ -262,40 +272,139 @@ router.post('/:id/members', requireAuth, async (c) => {
     return c.json({ error: 'Only the team owner can grant admin', code: 'OWNER_REQUIRED' }, 403);
   }
 
-  const memberCount = await c.env.DB.prepare(`
-    SELECT COUNT(*) as count FROM team_members WHERE team_id = ?
-  `).bind(teamId).first();
-
-  if (memberCount.count >= team.max_members) {
-    return c.json({ 
-      error: 'Team member limit reached', 
+  const now = Date.now();
+  const [{ count: members }, { count: pending }] = await Promise.all([
+    c.env.DB.prepare('SELECT COUNT(*) AS count FROM team_members WHERE team_id = ?').bind(teamId).first(),
+    c.env.DB.prepare(
+      'SELECT COUNT(*) AS count FROM team_invites WHERE team_id = ? AND accepted_at IS NULL AND expires_at > ?'
+    ).bind(teamId, now).first()
+  ]);
+  if (members + pending >= team.max_members) {
+    return c.json({
+      error: 'Team member limit reached (members plus pending invitations)',
       code: 'MEMBER_LIMIT_REACHED',
-      max: team.max_members 
+      max: team.max_members
     }, 400);
   }
+  if (pending >= MAX_PENDING_INVITES) {
+    return c.json({ error: 'Too many pending invitations', code: 'TOO_MANY_INVITES' }, 429);
+  }
 
-  // Every outcome below answers with the SAME status and body, so an admin cannot use this endpoint to
-  // learn which addresses have accounts (or which are verified, or already in the team).
   const answer = () => c.json({
     success: true,
-    message: 'If a verified account exists for that email, it has been added to the team.'
+    message: 'If that address can be invited, an invitation has been emailed. It joins the team only when its owner accepts.'
   }, 201);
 
-  // Only a verified address can be added: an account made with someone else's email proves nothing
-  const existingUser = await c.env.DB.prepare(`
-    SELECT id FROM users WHERE email = ? AND email_verified = 1
-  `).bind(email.toLowerCase()).first();
-  if (!existingUser) return answer();
+  const alreadyMember = await c.env.DB.prepare(
+    'SELECT 1 AS yes FROM team_members WHERE team_id = ? AND email = ?'
+  ).bind(teamId, address).first();
+
+  // Sending (and the database work behind it) happens after the answer, so timing says nothing either
+  const deliver = async () => {
+    try {
+      if (alreadyMember) return;
+      const token = generateResetToken(); // 256 random bits, hex
+      // A new invitation for the same address replaces the old one (this is also how it is re-sent)
+      await c.env.DB.batch([
+        c.env.DB.prepare('DELETE FROM team_invites WHERE team_id = ? AND email = ? AND accepted_at IS NULL').bind(teamId, address),
+        c.env.DB.prepare(`
+          INSERT INTO team_invites (id, team_id, email, role, invited_by, token_hash, created_at, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(nanoid(16), teamId, address, role, userId, await sha256hex(token), now, now + INVITE_TTL_MS)
+      ]);
+      const inviter = await c.env.DB.prepare('SELECT display_name, email FROM users WHERE id = ?').bind(userId).first();
+      const base = c.env.FRONTEND_URL || 'https://noteburner.work';
+      const sent = await sendTeamInvitationEmail(
+        c.env, address, team.name, inviter?.display_name || inviter?.email?.split('@')[0] || 'A teammate', role,
+        `${base}/team-invite?token=${token}`
+      );
+      if (!sent) console.log('[DEV] Team invitation email not sent - check email service config');
+    } catch (err) {
+      console.error('Team invitation failed:', err);
+    }
+  };
+  await afterResponse(c, deliver);
+  return answer();
+});
+
+/**
+ * GET /api/teams/:id/invites
+ * Pending invitations (admin only)
+ */
+router.get('/:id/invites', requireAuth, async (c) => {
+  const userId = getUserId(c);
+  const teamId = c.req.param('id');
+  if (!(await checkTeamPermission(c.env.DB, teamId, userId, 'admin'))) {
+    return c.json({ error: 'Admin access required', code: 'ACCESS_DENIED' }, 403);
+  }
+  const rows = await c.env.DB.prepare(`
+    SELECT id, email, role, created_at, expires_at FROM team_invites
+    WHERE team_id = ? AND accepted_at IS NULL AND expires_at > ?
+    ORDER BY created_at DESC
+  `).bind(teamId, Date.now()).all();
+  return c.json({ invites: rows.results || [] });
+});
+
+/**
+ * DELETE /api/teams/:id/invites/:inviteId
+ * Withdraw a pending invitation (admin only)
+ */
+router.delete('/:id/invites/:inviteId', requireAuth, async (c) => {
+  const userId = getUserId(c);
+  const teamId = c.req.param('id');
+  if (!(await checkTeamPermission(c.env.DB, teamId, userId, 'admin'))) {
+    return c.json({ error: 'Admin access required', code: 'ACCESS_DENIED' }, 403);
+  }
+  const gone = await c.env.DB.prepare(
+    'DELETE FROM team_invites WHERE id = ? AND team_id = ? AND accepted_at IS NULL RETURNING id'
+  ).bind(c.req.param('inviteId'), teamId).first();
+  if (!gone) return c.json({ error: 'Invitation not found', code: 'NOT_FOUND' }, 404);
+  return c.json({ success: true });
+});
+
+/**
+ * POST /api/teams/invites/accept  { token }
+ * Join a team from an emailed invitation. The caller must be logged in with the verified account whose address
+ * the invitation was sent to. Every way of failing answers the same, so a token reveals nothing to anyone else.
+ */
+router.post('/invites/accept', requireAuth, rateLimitMiddleware(10, 300), async (c) => {
+  const userId = getUserId(c);
+  const { token } = await c.req.json().catch(() => ({}));
+  const refuse = () => c.json({
+    error: 'This invitation is invalid, has expired, or was sent to a different address',
+    code: 'INVITE_INVALID'
+  }, 404);
+  if (typeof token !== 'string' || token.length < 16 || token.length > 200) return refuse();
+
+  const now = Date.now();
+  const tokenHash = await sha256hex(token);
+  const invite = await c.env.DB.prepare(`
+    SELECT i.id, i.team_id, i.email, i.role, t.name AS team_name, t.max_members
+    FROM team_invites i JOIN teams t ON t.id = i.team_id
+    WHERE i.token_hash = ? AND i.accepted_at IS NULL AND i.expires_at > ?
+  `).bind(tokenHash, now).first();
+  const user = await c.env.DB.prepare('SELECT email, email_verified FROM users WHERE id = ?').bind(userId).first();
+  if (!invite || !user || user.email !== invite.email || user.email_verified !== 1) return refuse();
+
+  const { count } = await c.env.DB.prepare('SELECT COUNT(*) AS count FROM team_members WHERE team_id = ?').bind(invite.team_id).first();
+  if (count >= invite.max_members) {
+    return c.json({ error: 'This team is full', code: 'MEMBER_LIMIT_REACHED' }, 409);
+  }
+
+  // Claim the invitation first: two simultaneous accepts cannot both win
+  const claimed = await c.env.DB.prepare(
+    'UPDATE team_invites SET accepted_at = ? WHERE id = ? AND accepted_at IS NULL RETURNING id'
+  ).bind(now, invite.id).first();
+  if (!claimed) return refuse();
 
   try {
     await c.env.DB.prepare(`
-      INSERT INTO team_members (id, team_id, user_id, email, role)
-      VALUES (?, ?, ?, ?, ?)
-    `).bind(nanoid(16), teamId, existingUser.id, email.toLowerCase(), role).run();
+      INSERT INTO team_members (id, team_id, user_id, email, role) VALUES (?, ?, ?, ?, ?)
+    `).bind(nanoid(16), invite.team_id, userId, invite.email, invite.role).run();
   } catch (err) {
-    if (!/UNIQUE/i.test(String(err?.message))) throw err;
+    if (!/UNIQUE/i.test(String(err?.message))) throw err; // already a member: accepting again is harmless
   }
-  return answer();
+  return c.json({ success: true, team: { id: invite.team_id, name: invite.team_name }, role: invite.role });
 });
 
 /**

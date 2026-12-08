@@ -3,7 +3,7 @@
  * API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, IV, newUser, newApiKey, bareContext, d1, uniq } from './api-helpers.js';
+import { API, IV, newUser, newApiKey, bareContext, d1, uniq, addMember } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 test.describe.configure({ timeout: 120_000 });
@@ -66,8 +66,8 @@ test.describe('Tenant isolation', () => {
     const { a, b, keyB } = await twoTenants(request);
     const viewer = await newUser(request); const viewerKey = await newApiKey(request, viewer);
     const { team } = await (await request.post(`${API}/teams`, { headers: a.headers, data: { name: 'Isolation Team' } })).json();
-    await request.post(`${API}/teams/${team.id}/members`, { headers: a.headers, data: { email: viewer.email, role: 'viewer' } });
-    await request.post(`${API}/teams/${team.id}/members`, { headers: a.headers, data: { email: b.email, role: 'member' } });
+    addMember(team.id, viewer.email, 'viewer');
+    addMember(team.id, b.email, 'member');
     const bare = await bareContext(playwright);
     const create = (headers) => bare.post(`${API}/v1/messages`, { headers, data: body({ teamId: team.id }) });
 

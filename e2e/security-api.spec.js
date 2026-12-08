@@ -11,7 +11,7 @@ import { encryptMessage, deriveAuthTag, decryptMessage } from '../frontend/src/u
 import { generateTOTP } from '../backend/src/utils/totp.js';
 
 import { randomPassword, devServerVar, randomIv, wrongPassword, weakPassword } from './secrets.js';
-import { d1 } from './api-helpers.js';
+import { d1, addMember } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -617,25 +617,28 @@ test.describe('Teams: plans and roles', () => {
     expect((await branding.json()).code).toBe('UPGRADE_REQUIRED');
   });
 
-  test('inviting never reveals whether an email has an account', async ({ request }) => {
+  test('inviting never reveals whether an email has an account, and adds nobody on the spot', async ({ request }) => {
     const owner = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Invite Team' } })).json();
     const ghost = `ghost-${uniq()}@example.com`;
     const real = await newUser(request);
-    const a = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: ghost, role: 'member' } });
-    const b = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'member' } });
-    expect([a.status(), b.status()]).toEqual([201, 201]);
-    expect(await b.json()).toEqual(await a.json());                         // identical body: no oracle
-    expect(await memberRow(request, owner.headers, team.id, ghost)).toBeUndefined();
-    expect(await memberRow(request, owner.headers, team.id, real.email)).toBeTruthy();
-    // adding the same person again, and an account whose email was never confirmed: same answer, no new row
-    const again = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'member' } });
-    expect([again.status(), await again.json()]).toEqual([201, await a.json()]);
     const unverified = await newUser(request, { verified: false });
-    const c = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: unverified.email, role: 'member' } });
-    expect([c.status(), await c.json()]).toEqual([201, await a.json()]);
-    expect(await memberRow(request, owner.headers, team.id, unverified.email)).toBeUndefined();
-    expect((await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'superuser' } })).status()).toBe(400);
+    const invite = (email, role = 'member') => request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email, role } });
+    const a = await invite(ghost);
+    const b = await invite(real.email);
+    const c = await invite(unverified.email);
+    expect([a.status(), b.status(), c.status()]).toEqual([201, 201, 201]);
+    expect(await b.json()).toEqual(await a.json());                         // identical body: no oracle
+    expect(await c.json()).toEqual(await a.json());
+    // nobody is a member yet: a person joins by accepting, not by being added
+    for (const email of [ghost, real.email, unverified.email]) expect(await memberRow(request, owner.headers, team.id, email)).toBeUndefined();
+    // each address got exactly one pending invitation, whether or not it has an account
+    await expect.poll(() => d1(`SELECT COUNT(*) AS n FROM team_invites WHERE team_id = '${team.id}'`, { json: true })[0].n).toBe(3);
+    // inviting again replaces the pending one instead of piling up
+    expect((await invite(real.email)).status()).toBe(201);
+    await expect.poll(() => d1(`SELECT COUNT(*) AS n FROM team_invites WHERE team_id = '${team.id}' AND email = '${real.email}'`, { json: true })[0].n).toBe(1);
+    expect((await invite(real.email, 'superuser')).status()).toBe(400);
+    expect((await invite('not-an-email')).status()).toBe(400);
   });
 
   test('roles: the owner is untouchable and only the owner manages admins', async ({ request }) => {
@@ -644,9 +647,7 @@ test.describe('Teams: plans and roles', () => {
     const admin2 = await newUser(request);
     const member = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Roles Team' } })).json();
-    for (const [u, role] of [[admin1, 'admin'], [admin2, 'admin'], [member, 'member']]) {
-      expect((await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: u.email, role } })).status()).toBe(201);
-    }
+    for (const [u, role] of [[admin1, 'admin'], [admin2, 'admin'], [member, 'member']]) addMember(team.id, u.email, role);
     const ownerRow = await memberRow(request, owner.headers, team.id, owner.email);
     const admin2Row = await memberRow(request, owner.headers, team.id, admin2.email);
     const memberRow_ = await memberRow(request, owner.headers, team.id, member.email);
@@ -672,7 +673,7 @@ test.describe('Teams: plans and roles', () => {
     const outsider = await newUser(request);
     const member = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Private Team' } })).json();
-    await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: member.email, role: 'member' } });
+    addMember(team.id, member.email);
     expect((await request.get(`${API}/teams/${team.id}`, { headers: outsider.headers })).status()).toBeGreaterThanOrEqual(403);
     expect((await request.get(`${API}/teams/${team.id}/members`, { headers: outsider.headers })).status()).toBeGreaterThanOrEqual(403);
     expect((await request.post(`${API}/teams/${team.id}/members`, { headers: member.headers, data: { email: outsider.email, role: 'member' } })).status()).toBe(403);

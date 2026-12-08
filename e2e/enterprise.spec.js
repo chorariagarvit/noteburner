@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import path from 'node:path';
 
 import { randomPassword, randomIv } from './secrets.js';
+import { addMember } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -215,6 +216,12 @@ test.describe('Enterprise Features', () => {
       await page.click('button:has-text("Invite Member")');
       await page.fill('input[type="email"]', inviteEmail);
       await page.click('button:has-text("Send Invite")');
+      // Nobody is added on the spot: the person gets an email and joins by accepting it
+      const sent = page.getByRole('dialog').filter({ hasText: 'Invitation sent' });
+      await expect(sent).toBeVisible();
+      await sent.getByRole('button').click();
+      // ...and the invitation shows up as pending until then
+      await expect(page.getByRole('heading', { name: 'Pending invitations' })).toBeVisible();
       await expect(page.locator(`text=${inviteEmail}`)).toBeVisible();
     });
 
@@ -232,10 +239,7 @@ test.describe('Enterprise Features', () => {
 
       // Add a (registered) member
       const memberEmail = await registerUser(page.request);
-      await page.request.post(`http://localhost:8787/api/teams/${teamId}/members`, {
-        headers: { 'X-Session-Token': sessionToken },
-        data: { email: memberEmail, role: 'member' }
-      });
+      addMember(teamId, memberEmail);
 
       await page.goto(`http://localhost:5173/teams/${teamId}`);
       
@@ -261,10 +265,7 @@ test.describe('Enterprise Features', () => {
       const teamId = teamData.team.id;
 
       const removeEmail = await registerUser(page.request);
-      await page.request.post(`http://localhost:8787/api/teams/${teamId}/members`, {
-        headers: { 'X-Session-Token': sessionToken },
-        data: { email: removeEmail, role: 'member' }
-      });
+      addMember(teamId, removeEmail);
 
       await page.goto(`http://localhost:5173/teams/${teamId}`);
       

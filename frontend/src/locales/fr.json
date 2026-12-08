@@ -456,7 +456,13 @@
     "sendInviteBtn": "Send Invite",
     "cancelBtn": "Cancel",
     "loading": "Loading team...",
-    "notFound": "Team not found"
+    "notFound": "Team not found",
+    "pendingTitle": "Pending invitations",
+    "pendingNone": "No pending invitations",
+    "pendingExpires": "Expires",
+    "withdrawBtn": "Withdraw",
+    "inviteSent": "Invitation sent. The person joins the team once they accept it from the email.",
+    "inviteFailed": "Failed to send the invitation"
   },
   "branding": {
     "title": "Brand Customization",
@@ -901,5 +907,19 @@
     "intro": "Des choix qui ne s’appliquent qu’à ce navigateur. Rien de tout cela n’est envoyé au serveur.",
     "themeLegend": "Thème",
     "themeHelp": "Système suit votre appareil et change avec lui. Clair et Sombre restent tels que vous les choisissez, quoi que fasse l’appareil."
+  },
+  "teamInvite": {
+    "title": "Team invitation",
+    "loginFirst": "Log in with the account this invitation was sent to, then accept it here.",
+    "loginBtn": "Log in",
+    "signupBtn": "Create an account",
+    "acceptBtn": "Join the team",
+    "accepting": "Joining…",
+    "success": "You have joined the team.",
+    "goToTeam": "Open the team",
+    "invalid": "This invitation is invalid, has expired, or was sent to a different address.",
+    "teamFull": "This team is full. Ask an admin to make room.",
+    "networkError": "Could not reach the server. Please try again.",
+    "missingToken": "This invitation link is missing its token."
   }
 }

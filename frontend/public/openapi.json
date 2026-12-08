@@ -3052,13 +3052,13 @@
         "tags": [
           "Teams"
         ],
-        "summary": "Add a member by email (admin)",
+        "summary": "Invite someone by email (admin)",
         "security": [
           {
             "SessionAuth": []
           }
         ],
-        "operationId": "addMember",
+        "operationId": "inviteMember",
         "requestBody": {
           "required": true,
           "content": {
@@ -3088,34 +3088,19 @@
         },
         "responses": {
           "201": {
-            "description": "Added. The answer does not reveal whether the email has an account",
+            "description": "Accepted. The same answer for every address",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "success": {
-                          "type": "boolean"
-                        },
-                        "member": {
-                          "$ref": "#/components/schemas/TeamMember"
-                        }
-                      }
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
                     },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "success": {
-                          "type": "boolean"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      }
+                    "message": {
+                      "type": "string"
                     }
-                  ]
+                  }
                 }
               }
             }
@@ -3131,17 +3116,7 @@
             }
           },
           "403": {
-            "description": "ACCESS_DENIED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "ALREADY_MEMBER",
+            "description": "ACCESS_DENIED, or OWNER_REQUIRED when a non-owner invites as admin",
             "content": {
               "application/json": {
                 "schema": {
@@ -3152,8 +3127,19 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "description": "TOO_MANY_INVITES (more than 20 pending)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Nobody is added on the spot. The address is emailed a one-time link, valid for 7 days, and joins the team only when the owner of that address, logged in with that verified account, accepts it. Every outcome answers the same way, so the endpoint cannot be used to find out which addresses have accounts. Inviting the same address again replaces the pending invitation. Only the team owner can invite as `admin`. Members plus pending invitations may not exceed the team size."
       }
     },
     "/teams/{teamId}/members/{memberId}": {
@@ -4566,6 +4552,228 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/teams/{id}/invites": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "List pending invitations (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listInvites",
+        "responses": {
+          "200": {
+            "description": "Pending, unexpired invitations. The invitation token is never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "invites": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TeamInvite"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}/invites/{inviteId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        },
+        {
+          "name": "inviteId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Withdraw a pending invitation (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "withdrawInvite",
+        "responses": {
+          "200": {
+            "description": "Withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/invites/accept": {
+      "post": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Accept an emailed invitation",
+        "description": "The caller must be logged in with the verified account whose address the invitation was sent to. A wrong, used, expired, withdrawn or someone else's token all give the same 404, so a token tells nobody anything. Limited to 10 attempts per 5 minutes per client.",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "acceptInvite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Joined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "team": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "role": {
+                      "enum": [
+                        "admin",
+                        "member",
+                        "viewer"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "INVITE_INVALID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MEMBER_LIMIT_REACHED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           }
         }
       }
@@ -6378,6 +6586,33 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "TeamInvite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "ms since epoch"
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "ms since epoch"
           }
         }
       }

@@ -456,7 +456,13 @@
     "sendInviteBtn": "Send Invite",
     "cancelBtn": "Cancel",
     "loading": "Loading team...",
-    "notFound": "Team not found"
+    "notFound": "Team not found",
+    "pendingTitle": "Pending invitations",
+    "pendingNone": "No pending invitations",
+    "pendingExpires": "Expires",
+    "withdrawBtn": "Withdraw",
+    "inviteSent": "Invitation sent. The person joins the team once they accept it from the email.",
+    "inviteFailed": "Failed to send the invitation"
   },
   "branding": {
     "title": "Brand Customization",
@@ -901,5 +907,19 @@
     "intro": "这些选项只适用于此浏览器，不会发送到服务器。",
     "themeLegend": "主题",
     "themeHelp": "“跟随系统”跟随你的设备并随之切换。“浅色”和“深色”保持你的选择，不受设备影响。"
+  },
+  "teamInvite": {
+    "title": "Team invitation",
+    "loginFirst": "Log in with the account this invitation was sent to, then accept it here.",
+    "loginBtn": "Log in",
+    "signupBtn": "Create an account",
+    "acceptBtn": "Join the team",
+    "accepting": "Joining…",
+    "success": "You have joined the team.",
+    "goToTeam": "Open the team",
+    "invalid": "This invitation is invalid, has expired, or was sent to a different address.",
+    "teamFull": "This team is full. Ask an admin to make room.",
+    "networkError": "Could not reach the server. Please try again.",
+    "missingToken": "This invitation link is missing its token."
   }
 }
