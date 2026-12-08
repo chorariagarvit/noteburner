@@ -183,6 +183,7 @@ copyBtn.addEventListener('click', async () => {
 
 // Open in NoteBurner
 openBtn.addEventListener('click', () => {
+  if (!isNoteBurnerUrl(currentShareUrl)) return;   // never open anything that is not on noteburner.work
   chrome.tabs.create({ url: currentShareUrl });
   window.close();
 });

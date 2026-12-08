@@ -15,7 +15,7 @@ export function loadCrypto(fetchImpl = () => { throw new Error('fetch not mocked
   // Compile the classic script as a function body in this realm (so results compare equal with
   // host objects) with only `fetch` and `console` overridden.
   const factory = vm.compileFunction(
-    `${read('crypto.js')}\nreturn { createSecureMessage, encryptMessage, deriveAuthTag, deriveKey, generatePassword };`,
+    `${read('crypto.js')}\nreturn { createSecureMessage, encryptMessage, deriveAuthTag, deriveKey, generatePassword, isNoteBurnerUrl };`,
     ['fetch', 'console'],
     { filename: path.join(EXT, 'crypto.js') },
   );

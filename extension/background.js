@@ -24,11 +24,23 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   }
 });
 
-// Handle messages from the popup
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === 'openNoteBurner') {
+// Only addresses on noteburner.work are ever opened by this extension
+function isNoteBurnerUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'noteburner.work' && !url.username && !url.password && !url.port;
+  } catch {
+    return false;
+  }
+}
+
+// Handle messages from the popup. Only the extension's own pages may ask: a web page cannot send this message
+// (no externally_connectable), and the sender is checked anyway so that stays true if that ever changes.
+chrome.runtime.onMessage.addListener((request, sender) => {
+  if (sender?.id !== chrome.runtime.id) return;
+  if (request?.action === 'openNoteBurner') {
     // Open NoteBurner in new tab with encrypted message
-    const url = request.url || 'https://noteburner.work/create';
+    const url = isNoteBurnerUrl(request.url) ? request.url : 'https://noteburner.work/create';
     chrome.tabs.create({ url });
   }
 });
