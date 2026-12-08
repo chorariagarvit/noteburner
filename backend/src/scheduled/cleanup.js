@@ -7,9 +7,19 @@ import { retryDueDeliveries } from '../utils/webhooks.js';
 import { eachInOrder, chunksOf } from '../utils/sequence.js';
 
 const BATCH_LIMIT = 500;
-const R2_CONCURRENCY = 25;
+const R2_KEYS_PER_CALL = 1000;  // R2 accepts up to 1000 keys in one delete
+const R2_KEYS_PER_RUN = 1000;   // total files one run will remove, however the messages are spread
 // D1 allows at most 100 bound parameters per statement: delete in chunks well under that
 const D1_CHUNK = 90;
+
+function parseFileList(json) {
+  try {
+    const list = json ? JSON.parse(json) : [];
+    return Array.isArray(list) ? list.filter((f) => typeof f === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 async function deleteIn(db, table, column, values) {
   await eachInOrder(chunksOf(values, D1_CHUNK), (chunk) =>
@@ -51,42 +61,58 @@ export async function cleanupScheduled(env) {
          )`
     ).bind(now).run();
 
-    // 1. Find expired messages (bounded to BATCH_LIMIT per run)
+    // 1. Find expired messages (bounded to BATCH_LIMIT per run, oldest first so none is starved)
     const messagesToDelete = await env.DB.prepare(
       `SELECT token, media_files FROM messages
        WHERE expires_at IS NOT NULL AND expires_at < ?
+       ORDER BY expires_at
        LIMIT ?`
     ).bind(now, BATCH_LIMIT).all();
 
-    const messages = messagesToDelete.results || [];
-
-    if (messages.length > 0) {
-      // Delete all R2 media files in parallel batches
-      const allMediaFiles = messages.flatMap(m =>
-        m.media_files ? JSON.parse(m.media_files) : []
-      );
-      await eachInOrder(chunksOf(allMediaFiles, R2_CONCURRENCY), (chunk) =>
-        Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId))));
-
-      // Batch-delete messages from D1
-      await deleteIn(env.DB, 'messages', 'token', messages.map(m => m.token));
+    // Bound the R2 work too, not just the message count: a run only takes as many messages as fit in the
+    // key budget (always at least one), so one message with a huge file list cannot use up a whole run
+    const batch = [];
+    let keyCount = 0;
+    for (const m of messagesToDelete.results || []) {
+      const files = parseFileList(m.media_files);
+      if (batch.length > 0 && keyCount + files.length > R2_KEYS_PER_RUN) break;
+      batch.push({ token: m.token, files });
+      keyCount += files.length;
     }
 
-    // 2. Find media files marked for deletion (bounded to BATCH_LIMIT per run)
+    if (batch.length > 0) {
+      // R2 deletes many keys per call. A message's row is removed only once ALL its files are confirmed gone;
+      // otherwise it stays and the next run tries again (its files would be unreachable once the row is gone)
+      const failed = new Set();
+      await eachInOrder(chunksOf(batch.flatMap((b) => b.files), R2_KEYS_PER_CALL), async (keys) => {
+        try {
+          await env.MEDIA_BUCKET.delete(keys);
+        } catch (err) {
+          console.error('R2 delete failed, will retry next run:', err.message);
+          for (const key of keys) failed.add(key);
+        }
+      });
+      const removable = batch.filter((b) => !b.files.some((f) => failed.has(f)));
+      await deleteIn(env.DB, 'messages', 'token', removable.map((b) => b.token));
+    }
+
+    // 2. Find media files marked for deletion (bounded per run)
     const mediaToDelete = await env.DB.prepare(
-      `SELECT file_id FROM media_cleanup WHERE delete_after < ? LIMIT ?`
-    ).bind(now, BATCH_LIMIT).all();
+      `SELECT file_id FROM media_cleanup WHERE delete_after < ? ORDER BY delete_after LIMIT ?`
+    ).bind(now, R2_KEYS_PER_RUN).all();
 
-    const mediaRows = mediaToDelete.results || [];
+    const fileIds = (mediaToDelete.results || []).map(r => r.file_id);
 
-    if (mediaRows.length > 0) {
-      // Delete R2 files in parallel batches
-      const fileIds = mediaRows.map(r => r.file_id);
-      await eachInOrder(chunksOf(fileIds, R2_CONCURRENCY), (chunk) =>
-        Promise.allSettled(chunk.map(fileId => env.MEDIA_BUCKET.delete(fileId))));
-
-      // Batch-delete cleanup records from D1
-      await deleteIn(env.DB, 'media_cleanup', 'file_id', fileIds);
+    if (fileIds.length > 0) {
+      const failed = new Set();
+      try {
+        await env.MEDIA_BUCKET.delete(fileIds);
+      } catch (err) {
+        console.error('R2 delete failed, will retry next run:', err.message);
+        fileIds.forEach((id) => failed.add(id));
+      }
+      // Forget a file only once R2 has confirmed it is gone
+      await deleteIn(env.DB, 'media_cleanup', 'file_id', fileIds.filter((id) => !failed.has(id)));
     }
 
     // 3. Housekeeping for tables that otherwise grow forever (each isolated so one failure

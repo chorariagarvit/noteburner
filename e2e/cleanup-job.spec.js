@@ -34,6 +34,16 @@ async function runCleanupUntil(request, done, maxRuns = 40) {
 }
 
 test.describe('Hourly cleanup job', () => {
+  test('a message with thousands of stored files cannot stall the job, and is removed in bounded steps', async ({ request }) => {
+    const m = await createMessage(request);
+    const ids = Array.from({ length: 2500 }, (_, i) => `#f${i}-${uniq()}#`).join(',');   // '#' stands for a double quote
+    d1(`UPDATE messages SET expires_at = ${Date.now() - 1000}, media_files = replace('[${ids}]', '#', char(34)) WHERE token = '${m.token}'`);
+    const other = await createMessage(request);
+    d1(`UPDATE messages SET expires_at = ${Date.now() - 500} WHERE token = '${other.token}'`);
+    await runCleanupUntil(request, () => !exists(m.token) && !exists(other.token), 8);   // the huge one goes first, the rest are not starved
+    expect([exists(m.token), exists(other.token)]).toEqual([false, false]);
+  });
+
   test('removes signups nobody confirmed or used after 7 days, and only those', async ({ request }) => {
     const mk = async (verified) => newUser(request, { verified });
     const abandoned = await mk(false);          // signed up, logged in once: newUser logs in, so make it look never-used below
