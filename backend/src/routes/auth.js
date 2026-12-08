@@ -17,7 +17,7 @@ import { createSession, revokeSessionById, revokeSession, revokeAllUserSessions,
 import { sendVerificationEmail, sendAccountExistsEmail, sendPasswordResetEmail } from '../utils/email.js';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
-import { isEmailShaped } from '../utils/strings.js';
+import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
 // Computed lazily once per isolate with the real hashing helper (no hash literal in source).
@@ -120,6 +120,10 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
 
     if (!email || !password) {
       return c.json({ error: 'Email and password are required', code: 'MISSING_FIELDS' }, 400);
+    }
+    // Nothing longer than the signup limits can be a real credential: don't hash or store megabytes
+    if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH || typeof password !== 'string' || password.length > 1024) {
+      return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
     }
 
     // Get user
@@ -353,7 +357,7 @@ router.post('/forgot-password', rateLimitMiddleware(5, 300), async (c) => {
     const body = await c.req.json();
     const { email } = body;
 
-    if (!email) {
+    if (!email || typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH) {
       return c.json({ error: 'Email is required', code: 'MISSING_EMAIL' }, 400);
     }
 
@@ -361,46 +365,50 @@ router.post('/forgot-password', rateLimitMiddleware(5, 300), async (c) => {
       SELECT id FROM users WHERE email = ?
     `).bind(email.toLowerCase()).first();
 
-    // Always return success (don't reveal if email exists)
-    if (!user) {
-      return c.json({
-        success: true,
-        message: 'If an account exists with this email, a password reset link has been sent'
-      });
-    }
-
-    // Generate reset token
-    const resetToken = generateResetToken();
-    const resetId = nanoid(16);
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-
-    await c.env.DB.prepare(`
-      INSERT INTO password_resets (id, user_id, reset_token, expires_at)
-      VALUES (?, ?, ?, ?)
-    `).bind(resetId, user.id, await sha256hex(resetToken), expiresAt).run(); // hash only
-
-    // Get user's display name for email
-    const userDetails = await c.env.DB.prepare(`
-      SELECT display_name FROM users WHERE id = ?
-    `).bind(user.id).first();
-
-    // Send password reset email
-    const emailSent = await sendPasswordResetEmail(
-      c.env,
-      email.toLowerCase(),
-      userDetails?.display_name || email.split('@')[0],
-      resetToken
-    );
-
-    // Fallback: log generic message if email fails (dev mode)
-    if (!emailSent) {
-      console.log('[DEV] Password reset email not sent - check email service config');
-    }
-
-    return c.json({
+    const generic = () => c.json({
       success: true,
       message: 'If an account exists with this email, a password reset link has been sent'
     });
+
+    // Always the same answer (don't reveal if email exists), and the same speed: for a real account the
+    // token, the database writes and the email all happen AFTER the answer is sent, so response time says nothing
+    if (!user) return generic();
+
+    const sendReset = async () => {
+      try {
+        const resetToken = generateResetToken();
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
+        await c.env.DB.prepare(`
+          INSERT INTO password_resets (id, user_id, reset_token, expires_at)
+          VALUES (?, ?, ?, ?)
+        `).bind(nanoid(16), user.id, await sha256hex(resetToken), expiresAt).run(); // hash only
+
+        const userDetails = await c.env.DB.prepare(`
+          SELECT display_name FROM users WHERE id = ?
+        `).bind(user.id).first();
+
+        const emailSent = await sendPasswordResetEmail(
+          c.env,
+          email.toLowerCase(),
+          userDetails?.display_name || email.split('@')[0],
+          resetToken
+        );
+        // Fallback: log generic message if email fails (dev mode)
+        if (!emailSent) {
+          console.log('[DEV] Password reset email not sent - check email service config');
+        }
+      } catch (err) {
+        console.error('Password reset delivery failed:', err);
+      }
+    };
+
+    // Run after the response where the platform allows it; otherwise (unit tests) wait for it
+    try {
+      c.executionCtx.waitUntil(sendReset());
+    } catch {
+      await sendReset();
+    }
+    return generic();
   } catch (error) {
     console.error('Forgot password error:', error);
     return c.json({ error: 'Failed to process request', code: 'FORGOT_PASSWORD_FAILED' }, 500);

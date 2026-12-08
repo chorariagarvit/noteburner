@@ -10,6 +10,7 @@ const SALT_ROUNDS = 10;
 
 // Password requirements
 const PASSWORD_MIN_LENGTH = 8;
+const PASSWORD_MAX_LENGTH = 128;
 const PASSWORD_PATTERNS = {
   uppercase: /[A-Z]/,
   lowercase: /[a-z]/,
@@ -63,8 +64,17 @@ export function validatePasswordStrength(password) {
     return { isValid: false, errors: ['Password is required'] };
   }
 
+  if (typeof password !== 'string') {
+    return { isValid: false, errors: ['Password must be text'] };
+  }
+
   if (password.length < PASSWORD_MIN_LENGTH) {
     errors.push(`Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+  }
+
+  // bcrypt only reads the first 72 bytes anyway; this stops megabyte-sized bodies being stored and scanned
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    errors.push(`Password must be at most ${PASSWORD_MAX_LENGTH} characters`);
   }
 
   if (!PASSWORD_PATTERNS.uppercase.test(password)) {

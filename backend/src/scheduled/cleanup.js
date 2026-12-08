@@ -97,6 +97,12 @@ export async function cleanupScheduled(env) {
       ['expired sessions', `DELETE FROM sessions WHERE expires_at < ?`, [nowIso]],
       ['used/expired password resets', `DELETE FROM password_resets WHERE used = 1 OR expires_at < ?`, [nowIso]],
       ['audit logs older than 30 days', `DELETE FROM audit_logs WHERE timestamp < datetime('now', '-30 days')`, []],
+      // Signups nobody confirmed and nobody used: no login ever, owning no keys, teams or memberships
+      ['unverified, unused accounts older than 7 days', `DELETE FROM users WHERE email_verified = 0 AND last_login_at IS NULL
+        AND created_at < datetime('now', '-7 days')
+        AND NOT EXISTS (SELECT 1 FROM api_keys k WHERE k.user_id = users.id)
+        AND NOT EXISTS (SELECT 1 FROM team_members tm WHERE tm.user_id = users.id)
+        AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.owner_id = users.id)`, []],
       ['old login attempts', `DELETE FROM login_attempts WHERE attempted_at < ?`, [monthAgo]],
       ['accessed messages', `DELETE FROM messages WHERE accessed = 1 AND created_at < ?`, [Date.now() - 7 * 24 * 3600 * 1000]],
     ];

@@ -339,6 +339,14 @@ test.describe('Rate limiting and CORS', () => {
     expect(Math.abs(meta.expiresAt - (Date.now() + 30 * 24 * 3600 * 1000))).toBeLessThan(120_000);
   });
 
+  test('oversized credentials are refused before they are hashed or stored', async ({ request }) => {
+    const longEmail = `${'a'.repeat(250)}@example.com`;
+    expect((await request.post(`${API}/auth/signup`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(400);
+    expect((await request.post(`${API}/auth/signup`, { data: { email: `x-${uniq()}@example.com`, password: `Aa1!${'b'.repeat(200)}` } })).status()).toBe(400);
+    expect((await request.post(`${API}/auth/login`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(401);
+    expect((await request.post(`${API}/auth/forgot-password`, { data: { email: longEmail } })).status()).toBe(400);
+  });
+
   test('the global limit follows the client address: a fresh X-API-Key on every request does not reset it', async ({ request }) => {
     const hit = (key) => request.get(`${API}/messages/nobody-${uniq()}`, { headers: { 'X-API-Key': key } });
     const remaining = [];

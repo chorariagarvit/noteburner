@@ -34,6 +34,20 @@ async function runCleanupUntil(request, done, maxRuns = 40) {
 }
 
 test.describe('Hourly cleanup job', () => {
+  test('removes signups nobody confirmed or used after 7 days, and only those', async ({ request }) => {
+    const mk = async (verified) => newUser(request, { verified });
+    const abandoned = await mk(false);          // signed up, logged in once: newUser logs in, so make it look never-used below
+    const used = await mk(false);               // unverified but has logged in (stays)
+    const recent = await mk(false);             // never used, but young (stays)
+    const old = "datetime('now', '-8 days')";
+    d1(`UPDATE users SET last_login_at = NULL, created_at = ${old} WHERE id = '${abandoned.userId}'`);
+    d1(`UPDATE users SET created_at = ${old} WHERE id = '${used.userId}'`);
+    d1(`UPDATE users SET last_login_at = NULL WHERE id = '${recent.userId}'`);
+    const present = (u) => count(`SELECT COUNT(*) AS n FROM users WHERE id = '${u.userId}'`) === 1;
+    await runCleanupUntil(request, () => !present(abandoned));
+    expect([present(abandoned), present(used), present(recent)]).toEqual([false, true, true]);
+  });
+
   test('removes expired and long-burned messages, keeps live and recently burned ones', async ({ request }) => {
     const expired = await createMessage(request);
     const live = await createMessage(request);

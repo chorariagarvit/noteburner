@@ -33,8 +33,11 @@ export function stripTags(html) {
 }
 
 /** Cheap address check: one @, no whitespace, a name before it, and a dotted domain after it. */
+// RFC 5321: an address is at most 254 characters
+export const MAX_EMAIL_LENGTH = 254;
+
 export function isEmailShaped(email) {
-  if (typeof email !== 'string' || /\s/.test(email)) return false;
+  if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH || /\s/.test(email)) return false;
   const at = email.indexOf('@');
   if (at < 1 || at !== email.lastIndexOf('@')) return false;
   const domain = email.slice(at + 1);
