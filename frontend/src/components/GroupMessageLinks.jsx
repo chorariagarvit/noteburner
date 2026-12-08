@@ -111,7 +111,7 @@ export function GroupMessageLinks({ groupData }) {
                   <div className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                     {t('groupLinks.recipientLabel', {n: link.recipientIndex})}
                   </div>
-                  <div className="text-xs font-mono bg-white dark:bg-gray-900 p-2 rounded border border-gray-200 dark:border-gray-700 break-all">
+                  <div data-clarity-mask="true" className="text-xs font-mono bg-white dark:bg-gray-900 p-2 rounded border border-gray-200 dark:border-gray-700 break-all">
                     {link.url}
                   </div>
                 </div>

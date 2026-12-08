@@ -90,16 +90,16 @@ Clarity is privacy-friendly:
 - ✅ Sensitive data can be masked
 - ✅ IP addresses are hashed
 
+### Where recording is allowed
+
+Recording is an **allow-list of public pages**, not a deny-list: `/pricing`, `/privacy`, `/changelog`, `/support`, `/leaderboard` and `/achievements` (`isRecordable` in `frontend/src/utils/clarity.js`). The home page, the create page, message links, account pages and any page added later are never recorded, because they show or build passwords, capability links, API keys and 2FA secrets. NoteBurner is a single-page app, so the check runs again on every in-app navigation: Clarity stops recording as soon as the visitor leaves an allowed page and starts again when they return to one. (An earlier version checked only the first page load, so a visitor who started on the home page was still being recorded on the create page.)
+
 ### Masking Sensitive Data
 
-Add `clarity-mask` class to elements you want to hide from recordings:
+As a second layer, elements that show a secret carry `data-clarity-mask="true"` (the share link, the password, group links, API keys and 2FA secrets). Add the same attribute to anything new that shows a secret, and set the Clarity project's masking mode to **Strict** in the Clarity dashboard (that setting lives in Clarity, not in the repository):
 
 ```jsx
-<input 
-  type="password" 
-  className="clarity-mask" 
-  placeholder="Enter password"
-/>
+<code data-clarity-mask="true">{createdKey.key}</code>
 ```
 
 ## Dashboard Features
@@ -141,7 +141,7 @@ Add `clarity-mask` class to elements you want to hide from recordings:
 2. **Watch Frustration Signals**: Focus on sessions with rage clicks
 3. **Mobile vs Desktop**: Analyze separately for better insights
 4. **Before/After**: Record sessions before and after major changes
-5. **Privacy First**: Always mask sensitive input fields
+5. **Privacy First**: Keep recording to the allow-list, and mask anything that shows a secret
 
 ## Resources
 

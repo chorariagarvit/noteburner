@@ -51,6 +51,19 @@ test.describe('One-time access under concurrency', () => {
     expect((await request.get(`${API}/messages/${m.token}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(404);
   });
 
+  test('the right password is not honoured once the attempt budget is spent (the state a burst of parallel guesses leaves)', async ({ request }) => {
+    const m = await createMessage(request, { body: { maxPasswordAttempts: 3 } });
+    // wrong guesses that were counted but whose burn has not landed yet: attempts == max, message still stored
+    d1(`UPDATE messages SET password_attempts = 3 WHERE token = '${m.token}'`);
+    const res = await request.get(`${API}/messages/${m.token}`, { headers: { 'X-Auth-Tag': m.authTag } });
+    expect(res.status()).toBe(410);
+    expect(await res.json()).not.toHaveProperty('encryptedData');
+    // with budget left the same request works
+    const fresh = await createMessage(request, { body: { maxPasswordAttempts: 3 } });
+    d1(`UPDATE messages SET password_attempts = 2 WHERE token = '${fresh.token}'`);
+    expect((await request.get(`${API}/messages/${fresh.token}`, { headers: { 'X-Auth-Tag': fresh.authTag } })).status()).toBe(200);
+  });
+
   test('a burst of 2FA guesses from many IPs burns the message and never authenticates', async ({ request }) => {
     const m = await createMessage(request, { body: { require2FA: 1 } });
     const res = await parallel(15, (i) => request.post(`${API}/messages/${m.token}/verify-totp`, {
@@ -85,7 +98,7 @@ test.describe('Uniqueness under concurrency', () => {
   test('claiming one custom URL with 6 simultaneous creations: one winner, no 500s', async ({ request }) => {
     const slug = `race-${Date.now().toString().slice(-9)}`;
     const make = async () => {
-      const enc = { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, customSlug: slug };
+      const enc = { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, customSlug: slug, authTag: Buffer.alloc(32, 3).toString('base64') };
       return request.post(`${API}/messages`, { headers: { 'CF-Connecting-IP': randomIp() }, data: enc });
     };
     const statuses = (await parallel(6, make)).map((r) => r.status());
@@ -163,7 +176,9 @@ test.describe('Secrets at rest', () => {
     expect(keys).toContain(sha256(key));
     expect(keys).not.toContain(key);
 
-    const row = d1(`SELECT verification_token FROM users WHERE id = '${user.userId}'`, { json: true })[0];
+    // an account still waiting to be confirmed (a confirmed one has no token left)
+    const pending = await newUser(request, { verified: false });
+    const row = d1(`SELECT verification_token FROM users WHERE id = '${pending.userId}'`, { json: true })[0];
     expect(row.verification_token).toMatch(/^[0-9a-f]{64}$/);
 
     const m = await createMessage(request);

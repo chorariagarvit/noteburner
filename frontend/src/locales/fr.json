@@ -128,7 +128,7 @@
     "passwordMin": "Password * (min 8 characters)",
     "generateButton": "Generate",
     "customUrlAvailable": "✓ Available",
-    "customUrlHint": "3-20 chars: letters, numbers, hyphens, underscores",
+    "customUrlHint": "6-20 chars: letters, numbers, hyphens, underscores",
     "mysteryToggle": "Mystery Message Mode (completely anonymous)",
     "recipientsHint": "Each recipient will get a unique, one-time-use link",
     "burnAllToggle": "🔥 Burn all copies after first view",
@@ -456,7 +456,13 @@
     "sendInviteBtn": "Send Invite",
     "cancelBtn": "Cancel",
     "loading": "Loading team...",
-    "notFound": "Team not found"
+    "notFound": "Team not found",
+    "pendingTitle": "Pending invitations",
+    "pendingNone": "No pending invitations",
+    "pendingExpires": "Expires",
+    "withdrawBtn": "Withdraw",
+    "inviteSent": "Invitation sent. The person joins the team once they accept it from the email.",
+    "inviteFailed": "Failed to send the invitation"
   },
   "branding": {
     "title": "Brand Customization",
@@ -791,7 +797,7 @@
     "securityTitle": "Security Disclosure",
     "securityDesc": "If you discover a security vulnerability, please do NOT report it publicly on GitHub. Email us directly so we can address it responsibly.",
     "faq1q": "Can I recover a message after it's been burned?",
-    "faq1a": "No. Once a message is viewed (burned) or expired, it is deleted from our database and we cannot recover it. We keep no backups of message data of our own.",
+    "faq1a": "No. Once a message is viewed (burned) or expired, it is deleted from our database and we cannot recover it. We keep no separate backups of message data. Our database host's point-in-time recovery keeps up to 30 days of history, and what it holds is ciphertext only: unreadable without the password, which never reaches us.",
     "faq2q": "I lost my password. Can you recover it?",
     "faq2a": "No. NoteBurner uses a zero-knowledge architecture. Your password never leaves your device, so we don't have it and cannot recover it for you.",
     "faq3q": "Is the browser extension safe?",
@@ -828,7 +834,7 @@
     "retentionDesc": "Your data is ephemeral by design. We strictly enforce deletion policies:",
     "retentionItem1": "Burn on read: a message is deleted immediately after its first successful decryption.",
     "retentionItem2": "Expiration: every message has a hard expiry. You can choose from 5 minutes to 7 days in the app (default 24 hours), and the service never keeps a message longer than 30 days.",
-    "retentionItem3": "Permanent removal: expired and read messages are purged from our database by an hourly cleanup job. We keep no backups of message data of our own. Our hosting provider may keep short-lived infrastructure recovery data that we cannot shorten.",
+    "retentionItem3": "Permanent removal: expired and read messages are purged from our database by an hourly cleanup job. We keep no separate backups of message data. Our database host (Cloudflare) keeps point-in-time recovery history for up to 30 days, so a deleted message can remain there, as ciphertext only, until that history ages out; it is unreadable without the password, which never reaches us.",
     "questionsTitle": "Questions?",
     "questionsDesc": "If you have any questions about our privacy practices, please contact us.",
     "sourceCode": "Source Code on GitHub",
@@ -900,6 +906,25 @@
     "title": "Paramètres",
     "intro": "Des choix qui ne s’appliquent qu’à ce navigateur. Rien de tout cela n’est envoyé au serveur.",
     "themeLegend": "Thème",
-    "themeHelp": "Système suit votre appareil et change avec lui. Clair et Sombre restent tels que vous les choisissez, quoi que fasse l’appareil."
+    "themeHelp": "Système suit votre appareil et change avec lui. Clair et Sombre restent tels que vous les choisissez, quoi que fasse l’appareil.",
+    "verifyTitle": "Email address",
+    "verifyHelp": "Your email address is not confirmed yet. Until it is, you cannot create API keys or teams or invite people.",
+    "verifyBtn": "Send a new confirmation email",
+    "verifySent": "If your email still needs confirming, a new link is on its way.",
+    "verifyFailed": "Could not send the email. Please try again later."
+  },
+  "teamInvite": {
+    "title": "Team invitation",
+    "loginFirst": "Log in with the account this invitation was sent to, then accept it here.",
+    "loginBtn": "Log in",
+    "signupBtn": "Create an account",
+    "acceptBtn": "Join the team",
+    "accepting": "Joining…",
+    "success": "You have joined the team.",
+    "goToTeam": "Open the team",
+    "invalid": "This invitation is invalid, has expired, or was sent to a different address.",
+    "teamFull": "This team is full. Ask an admin to make room.",
+    "networkError": "Could not reach the server. Please try again.",
+    "missingToken": "This invitation link is missing its token."
   }
 }

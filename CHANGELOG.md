@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.18.0] - 2026-12-08
+
+### Added - Team invitations and a safer sharing model
+- **Joining a team is now by invitation.** Inviting someone emails them a one-time link (valid 7 days); they join only when they accept it while logged in with that address. Admins see pending invitations and can withdraw them. Needs migration `0017_team_invites.sql`.
+- **Festive seasons are dates in the database.** Which days Christmas (and later Holi and Diwali) are on is a row in a new table (migration `0016_festival_seasons.sql`), read by the site through a small read-only `GET /api/seasons`, so a date can change with one SQL statement and no release.
+- **Turnstile is ready to switch on:** the site key and the allowed hostnames are in the Worker configuration; the human check turns on when the secret is set.
+- **The browser extension shows the password next to the link, the version in its footer, and opens the changelog after an update.**
+- **The footer shows the version** you are on, under the browser-extension buttons, and the console prints it once in bold.
+- **Custom URLs are at least 6 characters and always come with a password.** Group messages carry the same password check as single messages.
+
+### Changed
+- **Messages never stay forever.** Leaving out an expiry now means the 30-day maximum (the home page's "No expiration" is now "30 days (maximum)").
+- **Limits, everywhere they were missing:** group message size and recipients, file uploads (chunk size, files per message, size actually stored), API keys per account and per plan, stored data per API account, and per-address limits on health checks, downloads and guessing.
+- **API keys follow the plan:** a key's daily limit cannot exceed the plan's (free 1000, premium 10000, lifetime any), and an account can hold at most 10 active keys.
+- **"Log out everywhere" and a password reset also switch off API keys and webhooks**, and deleting an account deletes its webhooks.
+- **Team lists and exports no longer include message tokens or custom links**; the audit-log export names messages by the same SHA-256 id the API and webhooks use.
+- **Session replay and tag managers run only on public pages**, and stop as soon as you leave one; anything that shows a password, link or key is masked.
+- Sign-up, login and password-reset inputs have length limits, the forgot-password answer is as fast for unknown addresses as for known ones, and accounts that never confirmed their email or logged in are removed after 7 days.
+- The cleanup job removes a bounded number of files per run and a message only after its files are confirmed gone.
+
+- **Creating API keys, teams and invitations needs a confirmed email address**, and Settings can send a new confirmation link.
+- **Sessions rotate when refreshed** (the old token works for 60 more seconds), and stored addresses are a keyed hash (login attempts) or coarsened (sessions) instead of raw.
+- **Rate limits are one bucket per route**, and unused configuration variables were removed.
+- **Webhook addresses are checked more strictly**, and again at every send.
+- **A 2FA message's guess budget cannot be spent by a blocked country**; without its encryption key a production server refuses to store a 2FA secret instead of storing it in plaintext.
+- **Passwords are limited to 72 bytes** (the part bcrypt reads); longer ones were silently cut before.
+- **Deleting an account also deletes the messages it made through the API** and queues their files.
+- **The extension only opens noteburner.work addresses** and ignores messages that do not come from the extension itself.
+- **The privacy wording about backups now mentions the 30-day point-in-time recovery**, and CI tokens are read-only.
+
+### Fixed
+- The account lockout can no longer be used to keep the real owner out: the correct password still works from an address that logged in before.
+- Several checks that guard one-time access, rate limits and team roles were tightened after a full security review of the code (details are kept private until everyone has updated).
+
 ## [1.17.3] - 2026-12-04
 
 ### Added - Festive season

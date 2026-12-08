@@ -91,7 +91,7 @@ Emails sent:
 - **Verification** — on signup, token valid 24 hours
 - **Password reset** — token valid 1 hour
 - **Welcome** — after email verification
-- **Team invitation** — when a team member is added
+- **Team invitation** — when an admin invites someone; the one-time link is valid 7 days and the person joins only by accepting it while logged in with that address
 
 > **Local dev**: `EMAIL_SENDER` is not available in the local Wrangler dev server. The `sendEmail()` utility detects this and logs `[DEV] Would send email to ...` instead of throwing — auth flows still work, the email step is simply skipped.
 
@@ -162,7 +162,7 @@ Local dev (`npm run dev`) uses `dev-app-token-secret`; Playwright signs test tok
 ### Order
 
 1. Set the secrets (see *API authentication* above), once per environment.
-2. Apply the database migrations: `cd backend && npm run d1:migrations:apply` (all of `backend/migrations`, through `0014`).
+2. Apply the database migrations: `cd backend && npm run d1:migrations:apply` (all of `backend/migrations`, through `0017`).
 3. Deploy the backend, then the frontend (below).
 4. Smoke test (create, open, decrypt, confirm the message is gone), then `npm run check:live-csp --workspace=frontend`.
 
@@ -215,10 +215,8 @@ After a deploy run `npm run check:live-csp --workspace=frontend`: it compares th
 
 ### Backend (wrangler.toml)
 
-- `MAX_MESSAGE_SIZE`: Maximum message size in bytes (default: 10MB)
-- `MAX_FILE_SIZE`: Maximum file size in bytes (default: 2GB, uses chunked uploads for files >100MB)
-- `RATE_LIMIT_REQUESTS`: Max requests per window (default: 10)
-- `RATE_LIMIT_WINDOW`: Rate limit window in seconds (default: 60)
+- Size limits (message about 1.4 MB of ciphertext, files 2 GB in 50 MB chunks) are constants in the code (`utils/messageOptions.js`, `routes/media.js`); the old `MAX_MESSAGE_SIZE`, `MAX_FILE_SIZE` and `DEFAULT_EXPIRY_HOURS` variables were never read and have been removed.
+- Rate limits are set in code per route (`rateLimitMiddleware(limit, windowSeconds)`), not by variables; the old `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_WINDOW` variables were never read and have been removed.
 - `EMAIL_FROM`: Sender address for transactional emails (default: `hello@noteburner.work`)
 
 ### Frontend (.env)
@@ -232,7 +230,8 @@ The hourly cleanup job is already configured: `backend/wrangler.toml` declares t
 - deletes expired messages and their files, and burned messages older than 7 days;
 - deletes the stored files of burned messages after their 24 hour grace period;
 - applies each team's data retention (when auto-delete is on) and removes expired group-message records;
-- removes expired sessions, used or expired password resets, old login attempts and audit logs older than 30 days;
+- removes expired sessions, used or expired password resets, old login attempts and audit logs older than 30 days, expired team invitations, webhooks of deleted accounts, and signups nobody confirmed or used for 7 days;
+- deletes at most 1000 stored files per run (in batches), and removes a message's row only once its files are confirmed gone, so one huge message cannot stall the job;
 - upgrades legacy plaintext creator tokens and 2FA secrets to their hashed and encrypted forms.
 
 To run it locally, start the backend with `npm run dev` (it passes `--test-scheduled`) and open `http://localhost:8787/__scheduled?cron=0+*+*+*+*`.
@@ -277,7 +276,7 @@ Verify R2 bucket is created and bound correctly in `wrangler.toml`.
 
 ## Production Checklist
 
-- [ ] D1 database created and every migration applied (through `0014`)
+- [ ] D1 database created and every migration applied (through `0017`)
 - [ ] R2 bucket, KV namespace (`CACHE`) and the `RateLimiter` Durable Object created (the first `wrangler deploy` creates the Durable Object)
 - [ ] Secrets set: `APP_TOKEN_SECRET`, `TOTP_ENCRYPTION_KEY` (never change it), and as needed `STRIPE_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET`, `TURNSTILE_SECRET_KEY`
 - [ ] Cloudflare Email Routing enabled and `EMAIL_FROM` configured

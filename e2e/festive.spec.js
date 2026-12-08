@@ -6,6 +6,7 @@
  */
 import { test, expect } from './fixtures.js';
 import { AxeBuilder } from '@axe-core/playwright';
+import { API } from './api-helpers.js';
 
 const IN_SEASON = new Date(2026, 11, 8, 10, 0);
 const AFTER_SEASON = new Date(2027, 0, 11, 10, 0);
@@ -67,6 +68,60 @@ test.describe('festive season', () => {
   test('with reduced motion the snow is not shown', async ({ page }) => {
     await open(page, '/', { now: IN_SEASON, reducedMotion: 'reduce' });
     await expect(page.getByTestId('snowfall')).toBeHidden();
+  });
+
+  test.describe('dates from the database', () => {
+    const stub = (page, status, body) => page.route('**/api/seasons', (route) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }));
+    const remembered = (page) => page.waitForFunction(() => localStorage.getItem('nb-festive-seasons') !== null);
+    const row = (ends_on) => ({ season: 'christmas', starts_on: '2026-12-07', ends_on });
+
+    test('the API answers with the seasons and lets the browser keep them', async ({ request }) => {
+      const res = await request.get(`${API}/seasons`);
+      expect(res.status()).toBe(200);
+      expect(res.headers()['cache-control']).toBe('public, max-age=600');
+      const { seasons } = await res.json();
+      expect(Array.isArray(seasons)).toBe(true);
+      for (const s of seasons) expect(Object.keys(s).sort()).toEqual(['ends_on', 'season', 'starts_on']);
+    });
+
+    test('a shorter season in the database ends it from the next visit', async ({ page }) => {
+      await stub(page, 200, { seasons: [row('2026-12-07')] });          // the season already ended yesterday, for a visitor on 8 Dec
+      await open(page, '/', { now: IN_SEASON });
+      await expect(page.getByTestId('snowfall')).toBeAttached();        // first visit: the default dates, the answer is only remembered
+      await remembered(page);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByTestId('snowfall')).toHaveCount(0);
+    });
+
+    test('an empty list in the database switches the season off', async ({ page }) => {
+      await stub(page, 200, { seasons: [] });
+      await open(page, '/', { now: IN_SEASON });
+      await remembered(page);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByTestId('snowfall')).toHaveCount(0);
+    });
+
+    test('a later end date in the database keeps it going after the default end', async ({ page }) => {
+      await stub(page, 200, { seasons: [row('2027-01-20')] });
+      await open(page, '/', { now: AFTER_SEASON });                     // 11 Jan: the defaults say over
+      await expect(page.getByTestId('snowfall')).toHaveCount(0);
+      await remembered(page);
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByTestId('snowfall')).toBeAttached();
+    });
+
+    test('when the server cannot answer, or answers nonsense, the default dates stay', async ({ page }) => {
+      await stub(page, 503, { error: 'x' });
+      await open(page, '/', { now: IN_SEASON });
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByTestId('snowfall')).toBeAttached();
+      await page.unroute('**/api/seasons');
+      await stub(page, 200, { seasons: [{ season: 'bogus', starts_on: 'x', ends_on: 'y' }] });
+      await page.evaluate(() => localStorage.clear());
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.getByTestId('snowfall')).toBeAttached();
+    });
   });
 
   for (const theme of ['light', 'dark']) {

@@ -10,6 +10,9 @@ const SALT_ROUNDS = 10;
 
 // Password requirements
 const PASSWORD_MIN_LENGTH = 8;
+// bcrypt only reads the first 72 BYTES: a longer password would be silently cut, so two different long passwords
+// could open the same account. Refuse them instead (accented and non-Latin letters take 2 to 4 bytes each).
+const PASSWORD_MAX_BYTES = 72;
 const PASSWORD_PATTERNS = {
   uppercase: /[A-Z]/,
   lowercase: /[a-z]/,
@@ -63,8 +66,16 @@ export function validatePasswordStrength(password) {
     return { isValid: false, errors: ['Password is required'] };
   }
 
+  if (typeof password !== 'string') {
+    return { isValid: false, errors: ['Password must be text'] };
+  }
+
   if (password.length < PASSWORD_MIN_LENGTH) {
     errors.push(`Password must be at least ${PASSWORD_MIN_LENGTH} characters`);
+  }
+
+  if (new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES) {
+    errors.push(`Password must be at most ${PASSWORD_MAX_BYTES} bytes (about ${PASSWORD_MAX_BYTES} characters; accented and non-Latin letters take more)`);
   }
 
   if (!PASSWORD_PATTERNS.uppercase.test(password)) {

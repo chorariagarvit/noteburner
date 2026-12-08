@@ -138,9 +138,9 @@ Email templates are defined in `backend/src/utils/emailTemplates.js`:
    - Premium features highlights
 
 4. **Team Invitation** (`emailTemplates.teamInvitation`)
-   - Sent when user is invited to a team
-   - Contains team details and role
-   - Link to login/signup
+   - Sent when an admin invites an address to a team (to any address, whether or not it has an account)
+   - Contains the team, the inviter and the role
+   - The "Accept Invitation" button links to `/team-invite?token=...`, a one-time link valid 7 days; the person joins only after logging in with that address and clicking Join
 
 ### Customizing Templates
 

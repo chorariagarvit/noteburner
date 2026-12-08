@@ -222,7 +222,8 @@ function CreateMessage() {
           expirySeconds,
           recipientCount,
           null, // maxViews - can be added later
-          burnOnFirstView
+          burnOnFirstView,
+          authTag // password proof: the server then checks it (and counts wrong guesses) like for a single message
         );
         setGroupData(result);
       } else {

@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+# The workflow token only needs to read the code
+permissions:
+  contents: read
+
 jobs:
   # Fast checks: unit tests, production build and dependency audit
   unit:

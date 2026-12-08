@@ -29,6 +29,7 @@ const SignupPage = lazy(() => import('./pages/SignupPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const TeamInvitePage = lazy(() => import('./pages/TeamInvitePage'));
 const ApiKeyManager = lazy(() => import('./components/enterprise/ApiKeyManager'));
 const TeamDashboard = lazy(() => import('./components/enterprise/TeamDashboard'));
 const BrandingCustomizer = lazy(() => import('./components/enterprise/BrandingCustomizer'));
@@ -87,6 +88,7 @@ function App() {
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route path="/team-invite" element={<TeamInvitePage />} />
                 
                 {/* Feature pages */}
                 <Route path="/achievements" element={<AchievementsPage />} />

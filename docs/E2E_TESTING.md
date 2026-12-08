@@ -45,6 +45,8 @@ Playwright starts the backend and frontend itself (see `playwright.config.js`). 
 | Password strength, self-destruct, audit logs | `security-enhancements.spec.js` |
 | API v1, tenant isolation | `api-v1.spec.js` |
 | Teams, branding, compliance | `enterprise.spec.js`, `branding-compliance.spec.js`, `team-data.spec.js` |
+| Team invitations (invite, accept, withdraw, the accept page) | `team-invites.spec.js` |
+| The build's version in the footer and console | `app-version.spec.js` |
 | Accounts and authentication | `authentication.spec.js`, `account-lifecycle.spec.js` |
 | Health, caching, performance headers | `scaling-performance.spec.js` |
 | Internationalisation | `i18n.spec.js` |
@@ -58,10 +60,14 @@ Playwright starts the backend and frontend itself (see `playwright.config.js`). 
 ### Helpers
 
 - `e2e/fixtures.js` replaces Playwright's `test`. It gives every test its own client IP through `CF-Connecting-IP`, so the per-IP rate limits do not make unrelated tests fail with 429. Import `test` and `expect` from it, not from `@playwright/test`.
-- `e2e/api-helpers.js` holds shared API helpers, including the app token request every API call needs and the `d1()` helper that queries the local database directly.
+- `e2e/api-helpers.js` holds shared API helpers, including the app token request every API call needs and the `d1()` helper that reads and writes the local test database directly through Node's built-in SQLite (`node:sqlite`, Node 22.13 or newer; one open connection per test process and a 15 second lock wait). It used to start `wrangler d1 execute` for every call, which was slow and now and then collided with the Worker ("database is locked"). The local Worker also retries a statement that hits that lock (`backend/src/utils/devDb.js`, active only when `ENVIRONMENT` is `development`), because the local simulator is a plain SQLite file that does not queue overlapping writes the way real D1 does.
+- `newUser(request, { verified })` signs a user up and logs them in. By default it also marks the email as verified in the local database (several features, such as being added to a team, need a verified address); pass `{ verified: false }` for an account as signup leaves it.
+- `addMember(teamId, email, role)` puts an existing account on a team directly in the local database. Joining a team is by emailed invitation (the invitee accepts a one-time link), and that token cannot be read back from the API, so specs that just need a member use this; `team-invites.spec.js` seeds an invitation row with a token it knows and drives the real accept endpoint and page.
 - `runCleanupUntil` runs the scheduled cleanup job against the local Worker until a condition holds, which is how the cleanup specs avoid fixed sleeps.
 
 ### Writing tests
+
+- Run the specs for the area you changed while you work (`-g` or a file name); run the whole suite before a release. Do not switch git branches while a run is in progress: the dev servers serve the working tree, so the run would test the wrong code.
 
 - Prefer the API for setup and the browser for what the user sees.
 - Query by role or label, not by CSS class.

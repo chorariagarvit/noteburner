@@ -33,9 +33,18 @@ test('only public HTTPS endpoints are accepted', () => {
   assert.equal(isPublicHttpsUrl('https://hooks.example.com/in'), true);
   for (const bad of ['http://example.com', 'https://localhost/x', 'https://127.0.0.1/', 'https://10.0.0.5/', 'https://192.168.1.1/',
     'https://172.16.0.1/', 'https://169.254.169.254/', 'https://[::1]/', 'https://svc.internal/', 'https://u:p@example.com/', 'not a url', '',
-    'https://localhost./', 'https://app.localhost/', 'https://svc.internal./', 'https://100.64.0.1/', 'https://198.18.0.1/', 'https://224.0.0.1/', 'https://240.0.0.1/']) {
+    'https://localhost./', 'https://app.localhost/', 'https://svc.internal./', 'https://100.64.0.1/', 'https://198.18.0.1/', 'https://224.0.0.1/', 'https://240.0.0.1/',
+    'https://2130706433/', 'https://0x7f.0.0.1/', 'https://0177.0.0.1/', 'https://intranet/', 'https://nas.lan/', 'https://printer.home.arpa/',
+    'https://192.0.2.5/', 'https://198.51.100.9/', 'https://203.0.113.9/', 'https://192.0.0.8/']) {
     assert.equal(isPublicHttpsUrl(bad), false, bad);
   }
+});
+
+test('a stored address that no longer passes the rules is not contacted', async () => {
+  let called = false;
+  const out = await sendWebhook({ url: 'https://intranet/hook', secret: 's', event: 'message.burned', deliveryId: 'd', body: '{}', fetchImpl: async () => { called = true; return { status: 200 }; } });
+  assert.deepEqual(out, { ok: false, status: null, error: 'blocked address' });
+  assert.equal(called, false);
 });
 
 test('signature is an HMAC-SHA256 of "<timestamp>.<body>" that a receiver can recompute', async () => {

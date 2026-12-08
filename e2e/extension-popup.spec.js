@@ -23,7 +23,7 @@ async function openPopup(page, stored = {}) {
       },
       tabs: { query: async () => [], create: () => {} },
       scripting: { executeScript: async () => [] },
-      runtime: { sendMessage: () => {} },
+      runtime: { sendMessage: () => {}, getManifest: () => ({ version: '9.9.9' }) },
     };
   }, stored);
   await page.goto(POPUP);
@@ -31,6 +31,11 @@ async function openPopup(page, stored = {}) {
 
 const isDark = (page) => page.evaluate(() => document.body.classList.contains('dark-mode'));
 const toggle = (page) => page.locator('#darkModeToggle');
+
+test('the footer shows the extension version', async ({ page }) => {
+  await openPopup(page);
+  await expect(page.locator('#versionLabel')).toHaveText('v9.9.9');
+});
 
 test.describe('Extension popup colour scheme', () => {
   test('follows a dark system by default', async ({ page }) => {

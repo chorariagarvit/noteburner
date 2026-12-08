@@ -4,7 +4,11 @@ import { sha256hex } from '../utils/password.js';
 import { hashCreatorToken } from '../utils/creatorToken.js';
 import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
+import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { planLimitsFor } from '../utils/plans.js';
+import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
+import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
 
@@ -77,7 +81,8 @@ async function requireApiKey(c, next) {
   await next();
 }
 
-// Apply API key middleware to all routes
+// Per-IP ceiling first (a key's own daily limit does not slow a client that holds many keys), then the key
+router.use('*', rateLimitMiddleware(300, 60));
 router.use('*', requireApiKey);
 
 /**
@@ -149,8 +154,12 @@ function validateEncryptionFields({ encryptedData, iv, salt, authTag }) {
 }
 
 /** Sanitise and check a requested custom slug. Returns { value } (null when none was asked for) or { response }. */
-async function resolveCustomSlug(c, customSlug) {
+async function resolveCustomSlug(c, customSlug, hasPassword) {
   if (!customSlug) return { value: null };
+  // A chosen URL is far easier to guess than a random token, so on its own it must not be the only secret
+  if (!hasPassword) {
+    return { response: c.json({ error: 'A custom slug needs a password proof (authTag): without one, anyone who guesses the slug can read the message', code: 'SLUG_NEEDS_PASSWORD' }, 400) };
+  }
   const sanitized = sanitizeSlug(String(customSlug));
   const validation = validateSlug(sanitized);
   if (!validation.valid) {
@@ -185,6 +194,28 @@ async function checkTeamRules(c, teamId, userId, authTag) {
 }
 
 /**
+ * What one account may hold, however many keys it has: stored messages and bytes, and the plan's cap on
+ * custom URLs (free 5; premium and lifetime unlimited). Returns a response to send, or null when all is well.
+ */
+async function checkAccountLimits(c, userId, finalSlug, newChars) {
+  const used = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(encrypted_data)), 0) AS chars FROM messages WHERE user_id = ?'
+  ).bind(userId).first();
+  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + newChars > MAX_LIVE_CHARS_PER_USER) {
+    return c.json({
+      error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
+      code: 'STORAGE_QUOTA_EXCEEDED'
+    }, 429);
+  }
+  if (!finalSlug) return null;
+  const { custom_urls_limit: urlLimit } = await planLimitsFor(c.env.DB, userId);
+  if (urlLimit < 0) return null;
+  const { n } = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND custom_slug IS NOT NULL').bind(userId).first();
+  if (n < urlLimit) return null;
+  return c.json({ error: `Your plan allows ${urlLimit} custom URLs at a time. Let some expire, delete one, or upgrade.`, code: 'UPGRADE_REQUIRED', max: urlLimit }, 403);
+}
+
+/**
  * POST /api/v1/messages
  * Create a new message programmatically
  */
@@ -208,12 +239,15 @@ router.post('/messages', async (c) => {
   const autoBurnOnSuspicious = flag(body.autoBurnOnSuspicious);
 
   // Custom slug: same sanitising/validation/availability rules as the public endpoint
-  const slug = await resolveCustomSlug(c, customSlug);
+  const slug = await resolveCustomSlug(c, customSlug, !!authTag);
   if (slug.response) return slug.response;
   const finalSlug = slug.value;
 
   const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
   if (teamDenied) return teamDenied;
+
+  const overLimit = await checkAccountLimits(c, userId, finalSlug, encryptedData.length);
+  if (overLimit) return overLimit;
 
   const authHash = authTag ? await sha256hex(authTag) : null;
 
@@ -319,7 +353,7 @@ router.delete('/messages/:id', async (c) => {
 
   // One atomic statement: two concurrent deletes cannot both succeed (and both send a burned event)
   const message = await c.env.DB.prepare(`
-    DELETE FROM messages WHERE token = ? AND user_id = ? RETURNING token, team_id
+    DELETE FROM messages WHERE token = ? AND user_id = ? RETURNING token, team_id, media_files
   `).bind(messageId, userId).first();
 
   if (!message) {
@@ -334,6 +368,8 @@ router.delete('/messages/:id', async (c) => {
 
   await bumpTeamStat(c.env.DB, message.team_id, 'messages_burned');
   await emitWebhookEvent(c, userId, 'message.burned', { message_id: messageId, reason: 'api' });
+  // Attachments go through the same grace-period cleanup as a web burn; without this they stay in R2 forever
+  await markMediaForCleanup(c.env.DB, message.media_files);
 
   return c.json({ success: true, message: 'Message deleted' });
 });
@@ -403,6 +439,8 @@ router.delete('/api-keys/:id', async (c) => {
   if (result.meta.changes === 0) {
     return c.json({ error: 'API key not found', code: 'NOT_FOUND' }, 404);
   }
+
+  await stopWebhooksIfNoKeys(c.env.DB, userId);
 
   return c.json({ success: true, message: 'API key revoked' });
 });

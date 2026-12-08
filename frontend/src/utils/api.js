@@ -90,7 +90,7 @@ export async function deleteMessage(token, protection = {}) {
   return readJson(response);
 }
 
-export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false) {
+export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false, authTag = undefined) {
   const response = await fetch(`${API_URL}/api/messages/group`, {
     method: 'POST',
     headers: {
@@ -104,6 +104,7 @@ export async function createGroupMessage(encryptedData, iv, salt, expiresIn = nu
       recipientCount,
       maxViews,
       burnOnFirstView,
+      authTag,
     }),
   });
 
@@ -160,8 +161,8 @@ export async function uploadMedia(fileData, fileName, fileType, iv, salt, token,
   return readJson(response);
 }
 
-export async function getMedia(fileId) {
-  const response = await fetch(`${API_URL}/api/media/${fileId}`);
+export async function getMedia(fileId, authTag = null) {
+  const response = await fetch(`${API_URL}/api/media/${fileId}`, authTag ? { headers: { 'X-Auth-Tag': authTag } } : undefined);
 
   if (!response.ok) {
     throw new Error(await readError(response, 'Failed to retrieve media'));
@@ -191,8 +192,8 @@ export async function getMedia(fileId) {
   return readJson(response);
 }
 
-export async function getMediaStream(fileId) {
-  const response = await fetch(`${API_URL}/api/media/${fileId}`);
+export async function getMediaStream(fileId, authTag = null) {
+  const response = await fetch(`${API_URL}/api/media/${fileId}`, authTag ? { headers: { 'X-Auth-Tag': authTag } } : undefined);
 
   if (!response.ok) {
     throw new Error(await readError(response, 'Failed to retrieve media'));

@@ -75,7 +75,7 @@ export default function TOTPSetup({ totpData }) {
           {t('totpSetup.secretHint')}
         </p>
         <div className="flex items-center gap-2">
-          <code className="flex-1 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg font-mono text-sm text-gray-800 break-all">
+          <code data-clarity-mask="true" className="flex-1 px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg font-mono text-sm text-gray-800 break-all">
             {totpData.secret}
           </code>
           <button

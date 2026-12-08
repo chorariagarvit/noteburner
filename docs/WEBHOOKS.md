@@ -129,7 +129,7 @@ To rotate a secret, subscribe the same URL again after deleting the old webhook.
 | `400 WEBHOOK_LIMIT` | You already have 10 active webhooks: delete one you no longer use |
 | No events at all | The message was created on the website (no owner) or you did not subscribe to that event; check the list call |
 | Signature never matches | You parsed the body before hashing, used the wrong secret, or trimmed the body: hash the raw bytes |
-| `"active": false` | 20 failed deliveries in a row, or the webhook predates 1.17 and has no secret: delete and subscribe again |
+| `"active": false` | 20 failed deliveries in a row, or the webhook predates 1.17 and has no secret: delete and subscribe again. Webhooks are also switched off when the account's last API key is revoked, and by a password reset or "log out everywhere" (together with the keys), and they are deleted with the account: subscribe again with a new key |
 | Events stopped after an outage | Retries give up after 5 attempts; list shows `failure_count`. Events are not replayed, so reconcile with `GET /api/v1/messages` |
 
 Zapier and similar "catch hook" tools cannot verify the signature; use a URL with an unguessable path and treat the payload as untrusted.

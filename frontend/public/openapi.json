@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "NoteBurner API",
-    "version": "1.17.3",
+    "version": "1.18.0",
     "description": "Programmatic API and webhooks for NoteBurner, a zero-knowledge self-destructing message service. Clients encrypt before sending: the server only ever stores ciphertext. See https://noteburner.work/docs/api and docs/API.md for the crypto format (AES-256-GCM, PBKDF2-SHA256 300,000 iterations, a separate password-derived auth tag). Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls. Every route of the Worker is described here; the browser clients' endpoints are included because the project is open source. Authentication: an app token for anonymous clients, a session token for signed-in users, an API key for /v1 and the webhook calls.",
     "license": {
       "name": "MIT",
@@ -1575,6 +1575,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Auth-Tag",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The password proof of the message the file belongs to. Required while that message is still stored and password-protected."
           }
         ],
         "responses": {
@@ -1609,7 +1618,14 @@
             }
           },
           "401": {
-            "$ref": "#/components/responses/Unauthorized"
+            "description": "AUTH_TAG_REQUIRED: the message is still stored and password-protected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       },
@@ -2016,7 +2032,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Refreshing rotates the session token: store the new one. The old token keeps working for 60 seconds, then stops."
       }
     },
     "/auth/me": {
@@ -2446,7 +2463,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Sign out everywhere",
+        "summary": "Sign out everywhere (also switches off API keys and webhooks)",
         "security": [
           {
             "SessionAuth": []
@@ -2466,6 +2483,18 @@
                     },
                     "message": {
                       "type": "string"
+                    },
+                    "revoked": {
+                      "type": "object",
+                      "description": "How many API keys and webhooks were switched off",
+                      "properties": {
+                        "keys": {
+                          "type": "integer"
+                        },
+                        "webhooks": {
+                          "type": "integer"
+                        }
+                      }
                     }
                   }
                 }
@@ -2633,6 +2662,26 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "UPGRADE_REQUIRED: the plan does not allow that daily limit (free 1000, premium 10000, lifetime any) or EMAIL_NOT_VERIFIED (confirm your email first)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "API_KEY_LIMIT_REACHED: at most 10 active keys per account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2801,6 +2850,16 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "EMAIL_NOT_VERIFIED (confirm your email first)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3052,13 +3111,13 @@
         "tags": [
           "Teams"
         ],
-        "summary": "Add a member by email (admin)",
+        "summary": "Invite someone by email (admin)",
         "security": [
           {
             "SessionAuth": []
           }
         ],
-        "operationId": "addMember",
+        "operationId": "inviteMember",
         "requestBody": {
           "required": true,
           "content": {
@@ -3088,34 +3147,19 @@
         },
         "responses": {
           "201": {
-            "description": "Added. The answer does not reveal whether the email has an account",
+            "description": "Accepted. The same answer for every address",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "success": {
-                          "type": "boolean"
-                        },
-                        "member": {
-                          "$ref": "#/components/schemas/TeamMember"
-                        }
-                      }
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
                     },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "success": {
-                          "type": "boolean"
-                        },
-                        "message": {
-                          "type": "string"
-                        }
-                      }
+                    "message": {
+                      "type": "string"
                     }
-                  ]
+                  }
                 }
               }
             }
@@ -3131,17 +3175,7 @@
             }
           },
           "403": {
-            "description": "ACCESS_DENIED",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "ALREADY_MEMBER",
+            "description": "ACCESS_DENIED, or OWNER_REQUIRED when a non-owner invites as admin or EMAIL_NOT_VERIFIED (confirm your email first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3152,8 +3186,19 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "description": "TOO_MANY_INVITES (more than 20 pending)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
-        }
+        },
+        "description": "Nobody is added on the spot. The address is emailed a one-time link, valid for 7 days, and joins the team only when the owner of that address, logged in with that verified account, accepts it. Every outcome answers the same way, so the endpoint cannot be used to find out which addresses have accounts. Inviting the same address again replaces the pending invitation. Only the team owner can invite as `admin`. Members plus pending invitations may not exceed the team size."
       }
     },
     "/teams/{teamId}/members/{memberId}": {
@@ -4569,6 +4614,312 @@
           }
         }
       }
+    },
+    "/teams/{id}/invites": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "List pending invitations (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "listInvites",
+        "responses": {
+          "200": {
+            "description": "Pending, unexpired invitations. The invitation token is never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "invites": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TeamInvite"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/{id}/invites/{inviteId}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Team id"
+        },
+        {
+          "name": "inviteId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Withdraw a pending invitation (admin)",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "withdrawInvite",
+        "responses": {
+          "200": {
+            "description": "Withdrawn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/teams/invites/accept": {
+      "post": {
+        "tags": [
+          "Teams"
+        ],
+        "summary": "Accept an emailed invitation",
+        "description": "The caller must be logged in with the verified account whose address the invitation was sent to. A wrong, used, expired, withdrawn or someone else's token all give the same 404, so a token tells nobody anything. Limited to 10 attempts per 5 minutes per client.",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "acceptInvite",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Joined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "team": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "role": {
+                      "enum": [
+                        "admin",
+                        "member",
+                        "viewer"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "INVITE_INVALID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MEMBER_LIMIT_REACHED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Send a new email-confirmation link",
+        "description": "For the signed-in account whose email is not confirmed yet (the first link lasts 24 hours; a new one starts a new 24 hours). Creating API keys, teams and invitations needs a confirmed email (403 EMAIL_NOT_VERIFIED). The answer is the same whether or not anything was sent. Limited to 3 a hour per client.",
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "resendVerification",
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seasons": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "summary": "Festive season dates",
+        "description": "When the site's festive looks (Santa hat and snow, later lamps and colours) are on: the enabled seasons that are on now or start within 60 days. The dates are calendar days in the visitor's time zone, both inclusive. Read only; the dates are changed in the database. The answer may be up to ten minutes old.",
+        "security": [
+          {
+            "AppToken": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "operationId": "getFestivalSeasons",
+        "responses": {
+          "200": {
+            "description": "The seasons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FestivalSeasons"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "The seasons cannot be read right now; the site keeps its default dates"
+          }
+        }
+      }
     }
   },
   "webhooks": {
@@ -4928,7 +5279,10 @@
             "default": false
           },
           "customSlug": {
-            "type": "string"
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20,
+            "description": "6 to 20 characters (letters, numbers, hyphens, underscores). Must be sent together with authTag: a chosen URL is easy to guess, so it cannot be the only secret (400 SLUG_NEEDS_PASSWORD)."
           },
           "teamId": {
             "type": "string",
@@ -5385,7 +5739,8 @@
             "type": "string"
           },
           "expiresIn": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Seconds, 1 to 30 days. Omit for the 30-day maximum. The ciphertext size times recipientCount may not exceed 8 million characters (413 GROUP_TOO_LARGE)."
           },
           "recipientCount": {
             "type": "integer",
@@ -5402,6 +5757,10 @@
           },
           "burnOnFirstView": {
             "type": "boolean"
+          },
+          "authTag": {
+            "type": "string",
+            "description": "Password proof (as for a single message). When sent, every recipient link needs the matching X-Auth-Tag and wrong guesses are counted."
           }
         }
       },
@@ -6376,6 +6735,72 @@
               },
               "created_at": {
                 "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "TeamInvite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "member",
+              "viewer"
+            ]
+          },
+          "created_at": {
+            "type": "integer",
+            "description": "ms since epoch"
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "ms since epoch"
+          }
+        }
+      },
+      "FestivalSeasons": {
+        "type": "object",
+        "required": [
+          "seasons"
+        ],
+        "properties": {
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "season",
+                "starts_on",
+                "ends_on"
+              ],
+              "properties": {
+                "season": {
+                  "type": "string",
+                  "enum": [
+                    "christmas",
+                    "holi",
+                    "diwali"
+                  ]
+                },
+                "starts_on": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "First day, inclusive"
+                },
+                "ends_on": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Last day, inclusive"
+                }
               }
             }
           }

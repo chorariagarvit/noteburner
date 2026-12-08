@@ -34,6 +34,30 @@ async function runCleanupUntil(request, done, maxRuns = 40) {
 }
 
 test.describe('Hourly cleanup job', () => {
+  test('a message with thousands of stored files cannot stall the job, and is removed in bounded steps', async ({ request }) => {
+    const m = await createMessage(request);
+    const ids = Array.from({ length: 2500 }, (_, i) => `#f${i}-${uniq()}#`).join(',');   // '#' stands for a double quote
+    d1(`UPDATE messages SET expires_at = ${Date.now() - 1000}, media_files = replace('[${ids}]', '#', char(34)) WHERE token = '${m.token}'`);
+    const other = await createMessage(request);
+    d1(`UPDATE messages SET expires_at = ${Date.now() - 500} WHERE token = '${other.token}'`);
+    await runCleanupUntil(request, () => !exists(m.token) && !exists(other.token), 8);   // the huge one goes first, the rest are not starved
+    expect([exists(m.token), exists(other.token)]).toEqual([false, false]);
+  });
+
+  test('removes signups nobody confirmed or used after 7 days, and only those', async ({ request }) => {
+    const mk = async (verified) => newUser(request, { verified });
+    const abandoned = await mk(false);          // signed up, logged in once: newUser logs in, so make it look never-used below
+    const used = await mk(false);               // unverified but has logged in (stays)
+    const recent = await mk(false);             // never used, but young (stays)
+    const old = "datetime('now', '-8 days')";
+    d1(`UPDATE users SET last_login_at = NULL, created_at = ${old} WHERE id = '${abandoned.userId}'`);
+    d1(`UPDATE users SET created_at = ${old} WHERE id = '${used.userId}'`);
+    d1(`UPDATE users SET last_login_at = NULL WHERE id = '${recent.userId}'`);
+    const present = (u) => count(`SELECT COUNT(*) AS n FROM users WHERE id = '${u.userId}'`) === 1;
+    await runCleanupUntil(request, () => !present(abandoned));
+    expect([present(abandoned), present(used), present(recent)]).toEqual([false, true, true]);
+  });
+
   test('removes expired and long-burned messages, keeps live and recently burned ones', async ({ request }) => {
     const expired = await createMessage(request);
     const live = await createMessage(request);

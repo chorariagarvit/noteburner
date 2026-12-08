@@ -145,7 +145,7 @@ export default function ApiKeyManager() {
             {t('apiKeys.createdHint')}
           </p>
           <div className="flex items-center gap-2">
-            <code className="flex-1 bg-white dark:bg-gray-800 px-4 py-2 rounded border border-green-300 dark:border-green-700 text-sm font-mono text-gray-900 dark:text-gray-100">
+            <code data-clarity-mask="true" className="flex-1 bg-white dark:bg-gray-800 px-4 py-2 rounded border border-green-300 dark:border-green-700 text-sm font-mono text-gray-900 dark:text-gray-100">
               {createdKey.key}
             </code>
             <button

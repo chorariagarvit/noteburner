@@ -341,3 +341,12 @@ script.async = true;  // Non-blocking
 ### Microsoft Clarity
 - [Clarity Docs](https://docs.microsoft.com/en-us/clarity/)
 - [Clarity GitHub](https://github.com/microsoft/clarity)
+
+## Where analytics is allowed to run
+
+Session replay (Clarity) and Google Tag Manager only load on public pages: `/pricing`, `/privacy`, `/changelog`,
+`/support`, `/leaderboard` and `/achievements` (see `isRecordable` in `frontend/src/utils/clarity.js`). The home
+page, the create page, message links, account pages and anything new are excluded by default, because they show or
+build passwords, capability links, API keys and 2FA secrets. Clarity is also re-checked on every in-app navigation and
+stops as soon as the visitor leaves an allowed page. The Content-Security-Policy in `frontend/public/_headers` allows the Tag Manager, Analytics and Clarity hosts in `script-src` because the analytics code can load them. If you do not set `VITE_GTM_ID`, `VITE_GA_MEASUREMENT_ID` and `VITE_CLARITY_ID`, remove those hosts from the policy (a smaller `script-src` is a smaller attack surface); `npm run test:csp` checks the result. Google Tag Manager cannot be unloaded once it has loaded, so do
+not add History Change triggers that send the page URL from a container used on this site.

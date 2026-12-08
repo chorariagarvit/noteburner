@@ -1,21 +1,22 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { consume } from '../utils/rateLimitStore.js';
+import { rateLimitIp } from '../utils/clientIp.js';
 import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
-import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage } from '../utils/messageHelpers.js';
+import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup, parseFileList } from '../utils/messageHelpers.js';
 import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
-import { sealSecret, openSecret } from '../utils/secretBox.js';
+import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verifyTotpProof } from '../utils/totp.js';
-import { eachInOrder } from '../utils/sequence.js';
 
 const app = new Hono();
 
@@ -28,10 +29,30 @@ function safeEqualStr(a, b) {
 }
 
 /**
+ * Budget for the things only a guesser does: opening identifiers that do not exist, and sending wrong password
+ * proofs. Custom slugs are short and chosen by people, so without this a script could list which slugs are in
+ * use and then burn those messages with a few wrong proofs. Returns a 429 response when the budget is spent.
+ * A store outage never blocks anyone.
+ */
+async function overGuessBudget(c, kind, limit, windowSeconds) {
+  try {
+    const result = await consume(c.env, `guess:${kind}:${rateLimitIp(c.req)}`, limit, windowSeconds);
+    if (result && !result.allowed) {
+      const retryAfter = Math.max(1, result.resetAt - Math.floor(Date.now() / 1000));
+      c.header('Retry-After', String(retryAfter));
+      return c.json({ error: 'Too many failed attempts. Please try again later.', code: 'TOO_MANY_GUESSES', retryAfter }, 429);
+    }
+  } catch (err) {
+    console.warn('[RateLimit] guess budget store failed, request allowed:', err.message);
+  }
+  return null;
+}
+
+/**
  * Enforce the password-derived auth tag server-side.
  * Wrong tags count against max_password_attempts (atomic D1 increment); the message is
  * destroyed once the limit is reached. Returns a Response to send, or null if OK.
- * Messages without auth_hash (legacy / group) are not checked.
+ * Messages without auth_hash (legacy ones, and API-created groups sent without a tag) are not checked.
  */
 async function enforceAuthTag(c, message) {
   if (!message.auth_hash) return null;
@@ -41,6 +62,9 @@ async function enforceAuthTag(c, message) {
     return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
   }
   if (safeEqualStr(await sha256hex(tag), message.auth_hash)) return null;
+
+  const tooMany = await overGuessBudget(c, 'badtag', 20, 600);
+  if (tooMany) return tooMany;
 
   const row = await c.env.DB.prepare(
     `UPDATE messages SET password_attempts = password_attempts + 1
@@ -132,8 +156,12 @@ function validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag }) 
 }
 
 /** Sanitise, validate and check availability of an optional custom slug. */
-async function resolveCustomSlug(db, customSlug) {
+async function resolveCustomSlug(db, customSlug, hasPassword) {
   if (!customSlug?.trim()) return { slug: null };
+  // A chosen URL is far easier to guess than a random token, so on its own it must not be the only secret
+  if (!hasPassword) {
+    return { status: 400, error: 'A custom URL needs a password: without one, anyone who guesses the URL can read the message', code: 'SLUG_NEEDS_PASSWORD' };
+  }
   const sanitized = sanitizeSlug(customSlug);
   const validation = validateSlug(sanitized);
   if (!validation.valid) {
@@ -173,7 +201,7 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     const creatorToken = nanoid(32);
     const createdAt = Date.now();
     // expiresIn is in seconds, convert to milliseconds
-    const expiresAt = expiresIn ? createdAt + (Number(expiresIn) * 1000) : null;
+    const expiresAt = createdAt + (Number(expiresIn || DEFAULT_EXPIRY_SECONDS) * 1000);
     const authHash = authTag ? await sha256hex(authTag) : null;
 
     // Get creator's country from CF headers (for geo-matching)
@@ -188,6 +216,10 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     // Generate TOTP secret if 2FA is required
     let totpSecret = null;
     let totpUri = null;
+    if (require2FA && !canSealSecrets(c.env)) {
+      // Fail closed: without the encryption key a 2FA secret would be stored in plaintext
+      return c.json({ error: 'Two-factor protection is temporarily unavailable. Please try again later.', code: 'TWO_FACTOR_UNAVAILABLE' }, 503);
+    }
     if (require2FA) {
       totpSecret = generateTOTPSecret();
       // Create label with short message ID for identification
@@ -196,9 +228,9 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     }
 
     // Handle custom slug if provided
-    const slugResult = await resolveCustomSlug(c.env.DB, customSlug);
+    const slugResult = await resolveCustomSlug(c.env.DB, customSlug, !!authTag);
     if (slugResult.error) {
-      return c.json({ error: slugResult.error }, slugResult.status);
+      return c.json({ error: slugResult.error, code: slugResult.code }, slugResult.status);
     }
     const finalSlug = slugResult.slug;
 
@@ -265,6 +297,32 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
   }
 });
 
+/** Validate a group-create request. Returns { status, body } to send back, or null when it is fine. */
+function validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews }) {
+  const reject = (status, error, code) => ({ status, body: code ? { error, code } : { error } });
+  // Same rules as a single message; the ciphertext is stored once per recipient, so the size limit matters more here
+  if (typeof encryptedData !== 'string' || !encryptedData || !iv || !salt) return reject(400, 'Missing required fields');
+  if (!validIvOrSalt(iv) || !validIvOrSalt(salt)) return reject(400, 'iv and salt must be 16 bytes (24 base64 characters)');
+  if (encryptedData.length > MAX_ENCRYPTED_CHARS) return reject(413, 'Message too large');
+  if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
+    return reject(400, 'Recipient count must be a whole number between 1 and 100');
+  }
+  if (authTag !== undefined && authTag !== null && (typeof authTag !== 'string' || authTag.length < 32 || authTag.length > 128)) {
+    return reject(400, 'Invalid auth tag');
+  }
+  if (encryptedData.length * recipientCount > MAX_GROUP_TOTAL_CHARS) {
+    return reject(413, 'Message too large for this many recipients', 'GROUP_TOO_LARGE');
+  }
+  if (maxViews !== null && (!Number.isInteger(maxViews) || maxViews < 1 || maxViews > 100)) {
+    return reject(400, 'maxViews must be a whole number between 1 and 100');
+  }
+  if (expiresIn !== undefined && expiresIn !== null &&
+      (!Number.isFinite(Number(expiresIn)) || Number(expiresIn) <= 0 || Number(expiresIn) > MAX_EXPIRY_SECONDS)) {
+    return reject(400, 'expiresIn must be between 1 second and 30 days');
+  }
+  return null;
+}
+
 // Create group message (1-to-many)
 app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
   try {
@@ -272,36 +330,18 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     if (!body || typeof body !== 'object') {
       return c.json({ error: 'Request body must be a JSON object' }, 400);
     }
-    const { encryptedData, iv, salt, expiresIn } = body;
+    const { encryptedData, iv, salt, expiresIn, authTag } = body;
     const recipientCount = body.recipientCount === undefined ? 1 : body.recipientCount;
     const maxViews = body.maxViews === undefined ? null : body.maxViews;
     const burnOnFirstView = flag(body.burnOnFirstView) === 1;
 
-    // Same rules as a single message; the ciphertext is stored once per recipient, so the size limit matters more here
-    if (typeof encryptedData !== 'string' || !encryptedData || !iv || !salt) {
-      return c.json({ error: 'Missing required fields' }, 400);
-    }
-    if (!validIvOrSalt(iv) || !validIvOrSalt(salt)) {
-      return c.json({ error: 'iv and salt must be 16 bytes (24 base64 characters)' }, 400);
-    }
-    if (encryptedData.length > MAX_ENCRYPTED_CHARS) {
-      return c.json({ error: 'Message too large' }, 413);
-    }
-    if (!Number.isInteger(recipientCount) || recipientCount < 1 || recipientCount > 100) {
-      return c.json({ error: 'Recipient count must be a whole number between 1 and 100' }, 400);
-    }
-    if (maxViews !== null && (!Number.isInteger(maxViews) || maxViews < 1 || maxViews > 100)) {
-      return c.json({ error: 'maxViews must be a whole number between 1 and 100' }, 400);
-    }
-    if (expiresIn !== undefined && expiresIn !== null &&
-        (!Number.isFinite(Number(expiresIn)) || Number(expiresIn) <= 0 || Number(expiresIn) > MAX_EXPIRY_SECONDS)) {
-      return c.json({ error: 'expiresIn must be between 1 second and 30 days' }, 400);
-    }
+    const invalid = validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews });
+    if (invalid) return c.json(invalid.body, invalid.status);
 
     // Create group message with multiple links
     const groupData = await createGroupMessage(
       c.env.DB,
-      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null },
+      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null },
       { recipientCount, maxViews, burnOnFirstView }
     );
 
@@ -381,8 +421,8 @@ app.get('/:identifier', async (c) => {
     const result = await getMessageByIdentifier(c.env.DB, identifier, { includeSecrets: true });
 
     if (!result) {
-      // Message either doesn't exist or was already accessed
-      return c.json({ error: 'Message not found or already accessed' }, 404);
+      // Message either doesn't exist or was already accessed. Many misses from one address is slug guessing.
+      return (await overGuessBudget(c, 'miss', 30, 600)) || c.json({ error: 'Message not found or already accessed' }, 404);
     }
 
     // Check expiration
@@ -413,11 +453,14 @@ app.get('/:identifier', async (c) => {
     if (authFailure) return authFailure;
 
     // Atomically claim a view. Once max_views is used up the ciphertext is never released
-    // again, so link scanners/unfurlers cannot silently re-fetch it.
+    // again, so link scanners/unfurlers cannot silently re-fetch it. The password-attempt budget is part of
+    // the same statement: a burst of parallel guesses can all pass the check above before any wrong guess is
+    // counted, and the right one must not slip through after the budget is spent.
     const claimed = await c.env.DB.prepare(
       `UPDATE messages SET view_count = view_count + 1
        WHERE token = ? AND accessed = 0
          AND (max_views < 0 OR view_count < COALESCE(NULLIF(max_views, 0), 1))
+         AND (max_password_attempts < 0 OR password_attempts < COALESCE(NULLIF(max_password_attempts, 0), 3))
        RETURNING token, view_count, max_views`
     ).bind(result.token).first();
     if (!claimed) {
@@ -443,7 +486,7 @@ app.get('/:identifier', async (c) => {
       encryptedData: result.encrypted_data,
       iv: result.iv,
       salt: result.salt,
-      mediaFiles: result.media_files ? JSON.parse(result.media_files) : [],
+      mediaFiles: parseFileList(result.media_files),
       createdAt: result.created_at,
       expiresAt: result.expires_at,
       totpRequired: result.require_2fa === 1
@@ -502,6 +545,11 @@ app.post('/:identifier/verify-totp', async (c) => {
       return c.json({ error: 'This message does not require 2FA' }, 400);
     }
 
+    // Country restriction / suspicious-access protection FIRST: a caller who is not allowed to read the
+    // message must not be able to spend its guess budget (and so destroy it) either
+    const restricted = await denyIfRestricted(c, result);
+    if (restricted) return restricted;
+
     // Atomic per-message cap across ALL IPs: burn the message after 10 total guesses
     const counted = await c.env.DB.prepare(
       `UPDATE messages SET totp_attempts = totp_attempts + 1
@@ -518,9 +566,6 @@ app.post('/:identifier/verify-totp', async (c) => {
     }
 
     // Verify TOTP code
-    const restricted = await denyIfRestricted(c, result);
-    if (restricted) return restricted;
-
     const totpSecret = await openSecret(c.env, result.totp_secret, result.token);
     const isValid = verifyTOTP(code, totpSecret, 1); // Allow 1 window drift (±30s)
 
@@ -644,32 +689,6 @@ async function authorizeBurn(c, identifier) {
   // Burning without being the creator requires proof of the password (auth tag),
   // so holders of only the link cannot destroy the message.
   return enforceAuthTag(c, protectedMsg);
-}
-
-/**
- * DON'T delete media files immediately - allow grace period for large file downloads.
- * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
- * @returns {Promise<number>} number of files marked
- */
-async function markMediaForCleanup(db, mediaFilesJson) {
-  if (!mediaFilesJson) return 0;
-  const mediaFiles = JSON.parse(mediaFilesJson);
-  const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
-  const markedAt = Date.now();
-  let marked = 0;
-
-  await eachInOrder(mediaFiles, async (fileId) => {
-    try {
-      // Insert into media_cleanup table (lightweight D1 operation)
-      await db.prepare(
-        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at) VALUES (?, ?, ?)`
-      ).bind(fileId, deleteAfter, markedAt).run();
-      marked++;
-    } catch (err) {
-      console.error('Failed to mark media file:', { fileId, error: err });
-    }
-  });
-  return marked;
 }
 
 export default app;

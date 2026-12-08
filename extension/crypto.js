@@ -207,6 +207,16 @@ async function apiError(response, fallback) {
   return err;
 }
 
+/** Is this an https address on noteburner.work (and nothing else)? Used before the extension opens a link in a tab. */
+function isNoteBurnerUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.hostname === 'noteburner.work' && !url.username && !url.password && !url.port;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Create a secure message via API
  */
@@ -273,7 +283,8 @@ async function createSecureMessage(message, password, expiresIn = '24') {
     
     // API returns either 'url' directly or we construct from token/slug
     // Response format: { success: true, token, slug?, url }
-    const shareUrl = data.url || `https://noteburner.work/m/${data.slug || data.token}`;
+    // Only ever hand the popup an address on noteburner.work, whatever the response says: it opens it in a tab
+    const shareUrl = isNoteBurnerUrl(data.url) ? data.url : `https://noteburner.work/m/${data.slug || data.token}`;
     const messageId = data.slug || data.token;
     
     console.log('[NoteBurner Extension] Message created successfully');

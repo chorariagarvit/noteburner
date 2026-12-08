@@ -276,7 +276,7 @@ function HeroSection({ stats, statsLoading }) {
                                         onChange={(e) => setExpiresIn(e.target.value)}
                                         className="input-field text-sm"
                                     >
-                                        <option value="">No expiration</option>
+                                        <option value="">30 days (maximum)</option>
                                         <option value="60">1 hour</option>
                                         <option value="360">6 hours</option>
                                         <option value="1440">24 hours</option>
@@ -317,7 +317,7 @@ function HeroSection({ stats, statsLoading }) {
                                         <p className="text-xs text-green-500 mt-1">✓ Available</p>
                                     )}
                                     {!customSlug && (
-                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">3-20 chars: letters, numbers, hyphens, underscores</p>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">6-20 chars: letters, numbers, hyphens, underscores</p>
                                     )}
                                 </div>
                             </div>

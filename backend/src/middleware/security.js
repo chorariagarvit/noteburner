@@ -1,4 +1,5 @@
 import { consume, setRateLimitHeaders } from '../utils/rateLimitStore.js';
+import { rateLimitIp } from '../utils/clientIp.js';
 /**
  * Security Headers Middleware
  * Implements Content Security Policy and other security headers
@@ -61,7 +62,7 @@ export const enhancedRateLimit = (options = {}) => {
   const windowSeconds = Math.ceil(windowMs / 1000);
 
   return async (c, next) => {
-    const identifier = await getClientIdentifier(c.req);
+    const identifier = getClientIdentifier(c.req);
     const key = `erl:${identifier}:${maxRequests}:${windowSeconds}`;
 
     let result;
@@ -87,76 +88,10 @@ export const enhancedRateLimit = (options = {}) => {
 };
 
 /**
- * Get client identifier for rate limiting
- * API keys are hashed before use so raw keys never appear in KV keys or logs
+ * Get client identifier for rate limiting.
+ * Always the client address. An X-API-Key header is never part of the bucket: it is client-supplied and
+ * unchecked at this point, so keying on it let a caller pick a fresh bucket for every request.
  */
-async function getClientIdentifier(req) {
-  const apiKey = req.header('X-API-Key');
-  if (apiKey) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(apiKey);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    return `api:${hashHex.slice(0, 16)}`;
-  }
-
-  const ip = req.header('CF-Connecting-IP') ||
-              req.header('X-Forwarded-For')?.split(',')[0] ||
-              'unknown';
-
-  return `ip:${ip}`;
+function getClientIdentifier(req) {
+  return `ip:${rateLimitIp(req)}`;
 }
-
-/**
- * DDoS Protection Middleware
- * KV-backed IP banning — persists across Worker isolates and cold starts
- */
-export const ddosProtection = () => {
-  const THRESHOLD = 1000; // requests per minute before ban
-  const WINDOW_SECONDS = 60;
-  const BAN_SECONDS = 3600; // 1 hour ban
-
-  return async (c, next) => {
-    const kv = c.env.CACHE;
-    const ip = c.req.header('CF-Connecting-IP') ||
-               c.req.header('X-Forwarded-For')?.split(',')[0] ||
-               'unknown';
-
-    if (!kv) {
-      await next();
-      return;
-    }
-
-    // Check if IP is currently banned
-    const banKey = `ddos:ban:${ip}`;
-    const banned = await kv.get(banKey);
-    if (banned) {
-      return c.json({
-        error: 'Access temporarily blocked due to suspicious activity',
-        retryAfter: BAN_SECONDS
-      }, 403);
-    }
-
-    // Increment request counter for this IP
-    const countKey = `ddos:count:${ip}`;
-    const current = await kv.get(countKey);
-    const count = current ? Number.parseInt(current, 10) : 0;
-
-    if (count >= THRESHOLD) {
-      // Ban the IP
-      await kv.put(banKey, '1', { expirationTtl: BAN_SECONDS });
-      await kv.delete(countKey);
-      console.warn(`[DDoS] IP ${ip} banned after ${count} requests in ${WINDOW_SECONDS}s`);
-      return c.json({
-        error: 'Access temporarily blocked due to suspicious activity',
-        retryAfter: BAN_SECONDS
-      }, 403);
-    }
-
-    await kv.put(countKey, String(count + 1), { expirationTtl: WINDOW_SECONDS });
-
-    await next();
-  };
-};
-

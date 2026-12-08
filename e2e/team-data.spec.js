@@ -3,7 +3,7 @@
  * exports and compliance report, and are removed by the GDPR delete. API only.
  */
 import { test, expect } from './fixtures.js';
-import { API, newUser, newApiKey, bareContext, d1 } from './api-helpers.js';
+import { API, newUser, newApiKey, bareContext, d1, addMember } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 import { randomPassword } from './secrets.js';
@@ -21,7 +21,7 @@ async function setup(request) {
   const member = await newUser(request);
   const outsider = await newUser(request);
   const { team } = await (await request.post(`${API}/teams`, { headers: admin.headers, data: { name: 'Data Team' } })).json();
-  expect((await request.post(`${API}/teams/${team.id}/members`, { headers: admin.headers, data: { email: member.email, role: 'member' } })).status()).toBe(201);
+  addMember(team.id, member.email);
   return { admin, member, outsider, teamId: team.id, memberKey: await newApiKey(request, member) };
 }
 

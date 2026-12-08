@@ -3,7 +3,7 @@
  * and that the stored retention / password settings are actually enforced.
  */
 import { test, expect } from './fixtures.js';
-import { API, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv } from './api-helpers.js';
+import { API, newUser, newApiKey, bareContext, d1, uniq, runCleanupUntil, parseCsv, addMember } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 import { randomPassword } from './secrets.js';
@@ -20,7 +20,7 @@ async function setup(request, plan = 'team') {
   const member = await newUser(request);
   const outsider = await newUser(request);
   const { team } = await (await request.post(`${API}/teams`, { headers: admin.headers, data: { name: 'Brand Team' } })).json();
-  expect((await request.post(`${API}/teams/${team.id}/members`, { headers: admin.headers, data: { email: member.email, role: 'member' } })).status()).toBe(201);
+  addMember(team.id, member.email);
   d1(`UPDATE teams SET plan = '${plan}', max_members = 100 WHERE id = '${team.id}'`);
   return { admin, member, outsider, teamId: team.id };
 }
@@ -28,7 +28,7 @@ async function setup(request, plan = 'team') {
 /** A second team with the same admin and member (signups are rate limited, so don't register more users). */
 async function secondTeam(request, { admin, member }) {
   const { team } = await (await request.post(`${API}/teams`, { headers: admin.headers, data: { name: 'Second Team' } })).json();
-  expect((await request.post(`${API}/teams/${team.id}/members`, { headers: admin.headers, data: { email: member.email, role: 'member' } })).status()).toBe(201);
+  addMember(team.id, member.email);
   d1(`UPDATE teams SET plan = 'team', max_members = 100 WHERE id = '${team.id}'`);
   return { admin, member, teamId: team.id };
 }
@@ -180,6 +180,11 @@ test.describe('Compliance API', () => {
     const created = await (await (await bareContext(playwright)).post(`${API}/v1/messages`, { headers: key.headers, data: { ...enc, teamId } })).json();
     const text = await (await request.get(`${API}/compliance/${teamId}/export/messages`, { headers: admin.headers })).text();
     expect(text).not.toContain(created.token);
+    // the audit-log export names messages by the SHA-256 of their token, never the token (a bearer secret)
+    const audit = await (await request.get(`${API}/compliance/${teamId}/export/audit-logs`, { headers: admin.headers })).text();
+    expect(audit).not.toContain(created.token);
+    expect(audit).toContain(created.message_id);
+    expect(audit).not.toContain('custom_slug');
     expect(text).not.toContain(enc.encryptedData);
     const csv = await (await request.get(`${API}/compliance/${teamId}/export/messages?format=csv`, { headers: admin.headers })).text();
     for (const r of parseCsv(csv)) expect(r).toHaveLength(parseCsv(csv)[0].length);

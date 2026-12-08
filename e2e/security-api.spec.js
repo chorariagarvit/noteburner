@@ -11,6 +11,7 @@ import { encryptMessage, deriveAuthTag, decryptMessage } from '../frontend/src/u
 import { generateTOTP } from '../backend/src/utils/totp.js';
 
 import { randomPassword, devServerVar, randomIv, wrongPassword, weakPassword } from './secrets.js';
+import { d1, addMember } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -46,13 +47,15 @@ async function createMessage(request, { password = TEST_PASSWORD_2, text = 'top 
 const get = (request, id, headers = {}) => request.get(`${API}/messages/${id}`, { headers });
 const burn = (request, id, headers = {}) => request.delete(`${API}/messages/${id}`, { headers });
 
-async function newUser(request) {
+/** `verified: false` leaves the account as signup made it (email not yet confirmed). */
+async function newUser(request, { verified = true } = {}) {
   const email = `sec-${uniq()}@example.com`;
   const signup = await request.post(`${API}/auth/signup`, { data: { email, password: PASSWORD } });
   expect(signup.status(), await signup.text()).toBe(201);
   const login = await request.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(login.status()).toBe(200);
   const body = await login.json();
+  if (verified) d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = '${body.user.id}'`);
   return { email, userId: body.user.id, token: body.sessionToken, headers: { 'X-Session-Token': body.sessionToken } };
 }
 
@@ -328,6 +331,54 @@ test.describe('Rate limiting and CORS', () => {
     expect((await quick({ 'CF-Connecting-IP': otherIp() })).status()).toBe(201);
   });
 
+  test('a single message created without expiresIn expires in 30 days, never stays forever', async ({ request }) => {
+    const res = await request.post(`${API}/messages`, { data: { encryptedData: 'abc', iv: IV, salt: IV } });
+    expect(res.status()).toBe(201);
+    const { token } = await res.json();
+    const meta = await (await request.get(`${API}/messages/${token}/meta`)).json();
+    expect(Math.abs(meta.expiresAt - (Date.now() + 30 * 24 * 3600 * 1000))).toBeLessThan(120_000);
+  });
+
+  test('guessing slugs is slowed: many misses from one address, then many wrong password proofs, hit a budget', async ({ request }) => {
+    const statuses = [];
+    for (let i = 0; i < 34; i++) statuses.push((await request.get(`${API}/messages/guess-${uniq()}`)).status());
+    expect(statuses.slice(0, 30).every((s) => s === 404)).toBe(true);
+    expect(statuses.slice(30)).toContain(429);
+    const limited = await request.get(`${API}/messages/guess-${uniq()}`);
+    expect([limited.status(), (await limited.json()).code]).toEqual([429, 'TOO_MANY_GUESSES']);
+    expect(Number(limited.headers()['retry-after'])).toBeGreaterThan(0);
+    // another address is unaffected
+    expect((await request.get(`${API}/messages/guess-${uniq()}`, { headers: { 'CF-Connecting-IP': otherIp() } })).status()).toBe(404);
+  });
+
+  test('a custom URL needs a password proof and at least 6 characters', async ({ request }) => {
+    const create = (extra) => request.post(`${API}/messages`, { data: { encryptedData: 'abc', iv: IV, salt: IV, expiresIn: 3600, ...extra } });
+    const bare = await create({ customSlug: `guessme-${uniq()}`.slice(0, 20) });
+    expect([bare.status(), (await bare.json()).code]).toEqual([400, 'SLUG_NEEDS_PASSWORD']);
+    const tag = Buffer.alloc(32, 6).toString('base64');
+    expect((await create({ customSlug: 'abc12', authTag: tag })).status()).toBe(400);
+    expect((await create({ customSlug: `ok-${uniq()}`.slice(0, 20), authTag: tag })).status()).toBe(201);
+    const check = await (await request.get(`${API}/messages/check-slug/abc12`)).json();
+    expect(check.available).toBe(false);
+  });
+
+  test('oversized credentials are refused before they are hashed or stored', async ({ request }) => {
+    const longEmail = `${'a'.repeat(250)}@example.com`;
+    expect((await request.post(`${API}/auth/signup`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(400);
+    expect((await request.post(`${API}/auth/signup`, { data: { email: `x-${uniq()}@example.com`, password: `Aa1!${'b'.repeat(200)}` } })).status()).toBe(400);
+    expect((await request.post(`${API}/auth/login`, { data: { email: longEmail, password: PASSWORD } })).status()).toBe(401);
+    expect((await request.post(`${API}/auth/forgot-password`, { data: { email: longEmail } })).status()).toBe(400);
+  });
+
+  test('the global limit follows the client address: a fresh X-API-Key on every request does not reset it', async ({ request }) => {
+    const hit = (key) => request.get(`${API}/messages/nobody-${uniq()}`, { headers: { 'X-API-Key': key } });
+    const remaining = [];
+    for (let i = 0; i < 3; i++) remaining.push(Number((await hit(`junk-${crypto.randomBytes(12).toString('hex')}-${i}`)).headers()['x-ratelimit-remaining']));
+    // only the global limiter guards this route; with a key-based bucket every call would report the same "remaining"
+    expect(remaining[1]).toBeLessThan(remaining[0]);
+    expect(remaining[2]).toBeLessThan(remaining[1]);
+  });
+
   test('check-slug is rate limited', async ({ request }) => {
     const statuses = [];
     for (let i = 0; i < 33; i++) statuses.push((await request.get(`${API}/messages/check-slug/probe-${i}`)).status());
@@ -397,7 +448,8 @@ test.describe('Accounts and sessions', () => {
 
   test('login does not reveal which accounts exist or are locked', async ({ request }) => {
     const user = await newUser(request);
-    const attempt = (email, password) => request.post(`${API}/auth/login`, { data: { email, password } });
+    const stranger = otherIp();    // an address this account never logged in from (a locked owner still gets in from a known one)
+    const attempt = (email, password) => request.post(`${API}/auth/login`, { headers: { 'CF-Connecting-IP': stranger }, data: { email, password } });
     const unknown = await attempt(`nobody-${uniq()}@example.com`, wrongPassword());
     const unknownBody = await unknown.json();
     expect(unknown.status()).toBe(401);
@@ -566,17 +618,28 @@ test.describe('Teams: plans and roles', () => {
     expect((await branding.json()).code).toBe('UPGRADE_REQUIRED');
   });
 
-  test('inviting never reveals whether an email has an account', async ({ request }) => {
+  test('inviting never reveals whether an email has an account, and adds nobody on the spot', async ({ request }) => {
     const owner = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Invite Team' } })).json();
     const ghost = `ghost-${uniq()}@example.com`;
     const real = await newUser(request);
-    const a = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: ghost, role: 'member' } });
-    const b = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'member' } });
-    expect([a.status(), b.status()]).toEqual([201, 201]);
-    expect(await memberRow(request, owner.headers, team.id, ghost)).toBeUndefined();
-    expect(await memberRow(request, owner.headers, team.id, real.email)).toBeTruthy();
-    expect((await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'superuser' } })).status()).toBe(400);
+    const unverified = await newUser(request, { verified: false });
+    const invite = (email, role = 'member') => request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email, role } });
+    const a = await invite(ghost);
+    const b = await invite(real.email);
+    const c = await invite(unverified.email);
+    expect([a.status(), b.status(), c.status()]).toEqual([201, 201, 201]);
+    expect(await b.json()).toEqual(await a.json());                         // identical body: no oracle
+    expect(await c.json()).toEqual(await a.json());
+    // nobody is a member yet: a person joins by accepting, not by being added
+    for (const email of [ghost, real.email, unverified.email]) expect(await memberRow(request, owner.headers, team.id, email)).toBeUndefined();
+    // each address got exactly one pending invitation, whether or not it has an account
+    await expect.poll(() => d1(`SELECT COUNT(*) AS n FROM team_invites WHERE team_id = '${team.id}'`, { json: true })[0].n).toBe(3);
+    // inviting again replaces the pending one instead of piling up
+    expect((await invite(real.email)).status()).toBe(201);
+    await expect.poll(() => d1(`SELECT COUNT(*) AS n FROM team_invites WHERE team_id = '${team.id}' AND email = '${real.email}'`, { json: true })[0].n).toBe(1);
+    expect((await invite(real.email, 'superuser')).status()).toBe(400);
+    expect((await invite('not-an-email')).status()).toBe(400);
   });
 
   test('roles: the owner is untouchable and only the owner manages admins', async ({ request }) => {
@@ -585,9 +648,7 @@ test.describe('Teams: plans and roles', () => {
     const admin2 = await newUser(request);
     const member = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Roles Team' } })).json();
-    for (const [u, role] of [[admin1, 'admin'], [admin2, 'admin'], [member, 'member']]) {
-      expect((await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: u.email, role } })).status()).toBe(201);
-    }
+    for (const [u, role] of [[admin1, 'admin'], [admin2, 'admin'], [member, 'member']]) addMember(team.id, u.email, role);
     const ownerRow = await memberRow(request, owner.headers, team.id, owner.email);
     const admin2Row = await memberRow(request, owner.headers, team.id, admin2.email);
     const memberRow_ = await memberRow(request, owner.headers, team.id, member.email);
@@ -599,6 +660,10 @@ test.describe('Teams: plans and roles', () => {
     expect((await put(admin1.headers, admin2Row, 'viewer')).status()).toBe(403);  // admins can't demote admins
     expect((await del(admin1.headers, admin2Row)).status()).toBe(403);            // ...or remove them
     expect((await put(admin1.headers, memberRow_, 'admin')).status()).toBe(403);  // only the owner grants admin
+    const outsider = await newUser(request);
+    const viaAdd = await request.post(`${API}/teams/${team.id}/members`, { headers: admin1.headers, data: { email: outsider.email, role: 'admin' } });
+    expect([viaAdd.status(), (await viaAdd.json()).code]).toEqual([403, 'OWNER_REQUIRED']); // ...also when adding someone
+    expect(await memberRow(request, owner.headers, team.id, outsider.email)).toBeUndefined();
     expect((await put(owner.headers, memberRow_, 'admin')).status()).toBe(200);   // the owner can
     expect((await put(owner.headers, ownerRow, 'viewer')).status()).toBe(403);    // not even the owner demotes themselves
     expect((await put(owner.headers, memberRow_, 'wizard')).status()).toBe(400);
@@ -609,7 +674,7 @@ test.describe('Teams: plans and roles', () => {
     const outsider = await newUser(request);
     const member = await newUser(request);
     const { team } = await (await request.post(`${API}/teams`, { headers: owner.headers, data: { name: 'Private Team' } })).json();
-    await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: member.email, role: 'member' } });
+    addMember(team.id, member.email);
     expect((await request.get(`${API}/teams/${team.id}`, { headers: outsider.headers })).status()).toBeGreaterThanOrEqual(403);
     expect((await request.get(`${API}/teams/${team.id}/members`, { headers: outsider.headers })).status()).toBeGreaterThanOrEqual(403);
     expect((await request.post(`${API}/teams/${team.id}/members`, { headers: member.headers, data: { email: outsider.email, role: 'member' } })).status()).toBe(403);
@@ -632,7 +697,10 @@ test.describe('File uploads are creator-only', () => {
     const ok = await upload(request, m.token, { 'X-Creator-Token': m.creatorToken });
     expect(ok.status()).toBe(201);
     const { fileId } = await ok.json();
-    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(200);
+    // while the message is stored, its file needs the message's password proof, not just the file id
+    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(401);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': Buffer.alloc(32, 9).toString('base64') } })).status()).toBe(401);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(200);
 
     expect((await burn(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(200);
     expect((await upload(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(403); // burned message
@@ -644,13 +712,25 @@ test.describe('File uploads are creator-only', () => {
 
     // message still live: anyone holding the id (e.g. a link scanner) cannot destroy the attachment
     expect((await request.delete(`${API}/media/${fileId}`)).status()).toBe(404);
-    expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(200);
+    expect((await request.get(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(200);
     expect((await request.delete(`${API}/media/${'z'.repeat(32)}`)).status()).toBe(404); // unknown id
 
     // the reader burns the message, then confirms the download
     expect((await burn(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(200);
     expect((await request.delete(`${API}/media/${fileId}`)).status()).toBe(200);
     expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(404);
+  });
+
+  test('a message carries at most 10 files, and the one-request upload refuses anything over 100MB', async ({ request }) => {
+    const m = await createMessage(request);
+    const asCreator = { 'X-Creator-Token': m.creatorToken };
+    const upload = (fileData) => request.post(`${API}/media`, { headers: asCreator, data: { fileData, fileName: 'a.bin', fileType: 'x/y', iv: IV, salt: IV, token: m.token } });
+    const huge = await upload('A'.repeat(Math.ceil((100 * 1024 * 1024) / 3) * 4 + 4));
+    expect([huge.status(), (await huge.json()).code]).toEqual([413, 'FILE_TOO_LARGE']);
+    expect((await upload('AA==')).status()).toBe(201);
+    d1(`UPDATE messages SET media_files = json_array('a','b','c','d','e','f','g','h','i','j') WHERE token = '${m.token}'`);
+    const eleventh = await upload('AA==');
+    expect([eleventh.status(), (await eleventh.json()).code]).toEqual([409, 'TOO_MANY_FILES']);
   });
 
   test('multipart endpoints enforce the same rule and sane limits', async ({ request }) => {
@@ -665,10 +745,14 @@ test.describe('File uploads are creator-only', () => {
     expect((await chunk({}, {})).status()).toBe(403);
     expect((await chunk(asCreator, { chunkIndex: 100000 })).status()).toBe(400);
     expect((await chunk(asCreator, { chunkIndex: -1 })).status()).toBe(400);
+    expect((await chunk(asCreator, { chunkIndex: 41 })).status()).toBe(400);      // 41 x 50MB already covers the 2GB cap
+    const tooBig = await chunk(asCreator, { chunkData: 'A'.repeat(Math.ceil((50 * 1024 * 1024) / 3) * 4 + 4) });
+    expect([tooBig.status(), (await tooBig.json()).code]).toEqual([413, 'CHUNK_TOO_LARGE']);
 
     const complete = (headers, parts) => request.post(`${API}/media/complete`, { headers, data: { fileId: 'f'.repeat(32), uploadId: 'u', parts, fileName: 'x', token: m.token } });
     expect((await complete({}, [{ partNumber: 1, etag: 'e' }])).status()).toBe(403);
     expect((await complete(asCreator, [])).status()).toBe(400);
+    expect((await complete(asCreator, Array.from({ length: 42 }, (_, i) => ({ partNumber: i + 1, etag: 'e' })))).status()).toBe(400);
     expect((await complete(asCreator, Array.from({ length: 500 }, (_, i) => ({ partNumber: i + 1, etag: 'e' })))).status()).toBe(400);
   });
 });

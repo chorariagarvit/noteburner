@@ -1,7 +1,10 @@
 import { Hono } from 'hono';
 import { nanoid } from 'nanoid';
-import { requireAuth, getUserId } from '../middleware/requireAuth.js';
+import { requireAuth, requireVerifiedEmail, getUserId } from '../middleware/requireAuth.js';
 import { sha256hex } from '../utils/password.js';
+import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
+import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
+import { planLimitsFor } from '../utils/plans.js';
 
 const router = new Hono();
 
@@ -27,7 +30,7 @@ router.get('/', requireAuth, async (c) => {
  * POST /api/api-keys
  * Create a new API key
  */
-router.post('/', requireAuth, async (c) => {
+router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
   const userId = getUserId(c);
   const body = await c.req.json();
 
@@ -44,6 +47,28 @@ router.post('/', requireAuth, async (c) => {
       error: 'Invalid rate limit. Must be one of: 100, 1000, 10000, 100000', 
       code: 'INVALID_RATE_LIMIT' 
     }, 400);
+  }
+
+  // A key's daily limit is per key, so unlimited keys would mean unlimited capacity
+  const { n: activeKeys } = await c.env.DB.prepare(
+    'SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ? AND active = 1'
+  ).bind(userId).first();
+  if (activeKeys >= MAX_ACTIVE_API_KEYS) {
+    return c.json({
+      error: `You can have at most ${MAX_ACTIVE_API_KEYS} active API keys. Revoke one to create another.`,
+      code: 'API_KEY_LIMIT_REACHED',
+      max: MAX_ACTIVE_API_KEYS
+    }, 409);
+  }
+
+  // A key's daily limit may not exceed what the account's plan allows (free 1000, premium 10000, lifetime unlimited)
+  const planLimit = (await planLimitsFor(c.env.DB, userId)).api_calls_limit;
+  if (planLimit >= 0 && rate_limit > planLimit) {
+    return c.json({
+      error: `Your plan allows keys of up to ${planLimit} requests a day. Pick a lower limit or upgrade.`,
+      code: 'UPGRADE_REQUIRED',
+      max: planLimit
+    }, 403);
   }
 
   const id = nanoid(16);
@@ -84,6 +109,8 @@ router.delete('/:id', requireAuth, async (c) => {
   if (result.meta.changes === 0) {
     return c.json({ error: 'API key not found', code: 'NOT_FOUND' }, 404);
   }
+
+  await stopWebhooksIfNoKeys(c.env.DB, userId);
 
   return c.json({ success: true, message: 'API key revoked' });
 });

@@ -41,6 +41,14 @@ NoteBurner supports file uploads up to **2GB** using chunked multipart uploads. 
 - **Files ≤ 100MB**: Use direct upload (`POST /api/media`)
 - **Files > 100MB**: Use chunked upload (multipart API)
 
+### Server-side limits
+
+- 2 GB per file; chunks of at most 50 MB (a bigger chunk answers `413 CHUNK_TOO_LARGE`) and at most 41 chunks per file.
+- The one-request upload refuses anything over 100 MB (`413 FILE_TOO_LARGE`).
+- At most 10 files per message (`409 TOO_MANY_FILES`).
+- The size claimed when the upload starts is only a claim: when the upload completes, the size R2 actually stored is checked against 2 GB.
+- Downloading a file of a message that is still stored and password-protected needs that message's `X-Auth-Tag`.
+
 ## Backend API
 
 ### 1. Initialize Upload

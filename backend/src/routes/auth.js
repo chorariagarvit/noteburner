@@ -17,7 +17,11 @@ import { createSession, revokeSessionById, revokeSession, revokeAllUserSessions,
 import { sendVerificationEmail, sendAccountExistsEmail, sendPasswordResetEmail } from '../utils/email.js';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
-import { isEmailShaped } from '../utils/strings.js';
+import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
+import { revokeApiAccess } from '../utils/apiAccess.js';
+import { markMediaForCleanup } from '../utils/messageHelpers.js';
+import { eachInOrder } from '../utils/sequence.js';
+import { ipFingerprint, coarseIp } from '../utils/ipPrivacy.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
 // Computed lazily once per isolate with the real hashing helper (no hash literal in source).
@@ -121,6 +125,10 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
     if (!email || !password) {
       return c.json({ error: 'Email and password are required', code: 'MISSING_FIELDS' }, 400);
     }
+    // Nothing longer than the signup limits can be a real credential: don't hash or store megabytes
+    if (typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH || typeof password !== 'string' || password.length > 1024) {
+      return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+    }
 
     // Get user
     const user = await c.env.DB.prepare(`
@@ -130,7 +138,9 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
     `).bind(email.toLowerCase()).first();
 
     // Record login attempt
-    const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null;
+    // Addresses are not stored: login attempts keep a keyed hash, sessions a coarse address (see utils/ipPrivacy.js)
+    const rawIp = c.req.header('CF-Connecting-IP') || null;
+    const ipAddress = await ipFingerprint(c.env, rawIp);
     
     if (!user) {
       // Log failed attempt (email not found)
@@ -143,22 +153,28 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
       return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
     }
 
-    // Check if account is locked (same generic response as a bad password: no account enumeration)
+    // Locked accounts: anyone can lock an account by failing five times, so a lock must not keep the real owner
+    // out. The correct password from an address that has logged in to this account before still gets in; every
+    // other caller gets the same generic answer as for a wrong password (no account enumeration).
+    let passwordChecked = null;
     if (user.locked_until) {
-      const lockedUntil = new Date(user.locked_until);
-      if (lockedUntil > new Date()) {
-        await verifyPassword(password, await getDummyHash());
-        return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-      } else {
-        // Lock expired, reset failed attempts
-        await c.env.DB.prepare(`
-          UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?
-        `).bind(user.id).run();
+      if (new Date(user.locked_until) > new Date()) {
+        passwordChecked = await verifyPassword(password, user.password_hash);
+        const trusted = passwordChecked && ipAddress && await c.env.DB.prepare(`
+          SELECT 1 AS known FROM login_attempts WHERE email = ? AND ip_address = ? AND success = 1 LIMIT 1
+        `).bind(user.email, ipAddress).first();
+        if (!trusted) {
+          return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+        }
       }
+      // The lock has expired, or the owner got in from a known address: start counting again
+      await c.env.DB.prepare(`
+        UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?
+      `).bind(user.id).run();
     }
 
     // Verify password
-    const passwordValid = await verifyPassword(password, user.password_hash);
+    const passwordValid = passwordChecked ?? await verifyPassword(password, user.password_hash);
 
     if (!passwordValid) {
       // Atomic increment (parallel guesses can't all read the same counter); lock at 5 failures
@@ -194,7 +210,7 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
     const userAgent = c.req.header('User-Agent') || null;
     const session = await createSession(c.env.DB, user.id, {
       rememberMe,
-      ipAddress,
+      ipAddress: coarseIp(rawIp),
       userAgent
     });
 
@@ -302,6 +318,31 @@ router.get('/me', requireAuth, async (c) => {
 });
 
 /**
+ * POST /api/auth/resend-verification
+ * A new verification link for the signed-in, still unconfirmed account (the first one lasts 24 hours).
+ * Answers the same whether or not anything was sent.
+ */
+router.post('/resend-verification', requireAuth, rateLimitMiddleware(3, 3600), async (c) => {
+  try {
+    const user = await c.env.DB.prepare(
+      'SELECT id, email, display_name, email_verified FROM users WHERE id = ?'
+    ).bind(getUserId(c)).first();
+    if (user && user.email_verified !== 1) {
+      const token = generateVerificationToken();
+      // created_at is what the 24 hour window counts from, so a new link starts a new window
+      await c.env.DB.prepare(
+        'UPDATE users SET verification_token = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?'
+      ).bind(await sha256hex(token), user.id).run();
+      await sendVerificationEmail(c.env, user.email, user.display_name || user.email.split('@')[0], token);
+    }
+    return c.json({ success: true, message: 'If your email still needs confirming, a new link has been sent.' });
+  } catch (error) {
+    console.error('Resend verification error:', error);
+    return c.json({ error: 'Failed to send the email', code: 'RESEND_FAILED' }, 500);
+  }
+});
+
+/**
  * POST /api/auth/verify-email
  * Verify email with token
  */
@@ -347,7 +388,7 @@ router.post('/forgot-password', rateLimitMiddleware(5, 300), async (c) => {
     const body = await c.req.json();
     const { email } = body;
 
-    if (!email) {
+    if (!email || typeof email !== 'string' || email.length > MAX_EMAIL_LENGTH) {
       return c.json({ error: 'Email is required', code: 'MISSING_EMAIL' }, 400);
     }
 
@@ -355,46 +396,50 @@ router.post('/forgot-password', rateLimitMiddleware(5, 300), async (c) => {
       SELECT id FROM users WHERE email = ?
     `).bind(email.toLowerCase()).first();
 
-    // Always return success (don't reveal if email exists)
-    if (!user) {
-      return c.json({
-        success: true,
-        message: 'If an account exists with this email, a password reset link has been sent'
-      });
-    }
-
-    // Generate reset token
-    const resetToken = generateResetToken();
-    const resetId = nanoid(16);
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
-
-    await c.env.DB.prepare(`
-      INSERT INTO password_resets (id, user_id, reset_token, expires_at)
-      VALUES (?, ?, ?, ?)
-    `).bind(resetId, user.id, await sha256hex(resetToken), expiresAt).run(); // hash only
-
-    // Get user's display name for email
-    const userDetails = await c.env.DB.prepare(`
-      SELECT display_name FROM users WHERE id = ?
-    `).bind(user.id).first();
-
-    // Send password reset email
-    const emailSent = await sendPasswordResetEmail(
-      c.env,
-      email.toLowerCase(),
-      userDetails?.display_name || email.split('@')[0],
-      resetToken
-    );
-
-    // Fallback: log generic message if email fails (dev mode)
-    if (!emailSent) {
-      console.log('[DEV] Password reset email not sent - check email service config');
-    }
-
-    return c.json({
+    const generic = () => c.json({
       success: true,
       message: 'If an account exists with this email, a password reset link has been sent'
     });
+
+    // Always the same answer (don't reveal if email exists), and the same speed: for a real account the
+    // token, the database writes and the email all happen AFTER the answer is sent, so response time says nothing
+    if (!user) return generic();
+
+    const sendReset = async () => {
+      try {
+        const resetToken = generateResetToken();
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString(); // 1 hour
+        await c.env.DB.prepare(`
+          INSERT INTO password_resets (id, user_id, reset_token, expires_at)
+          VALUES (?, ?, ?, ?)
+        `).bind(nanoid(16), user.id, await sha256hex(resetToken), expiresAt).run(); // hash only
+
+        const userDetails = await c.env.DB.prepare(`
+          SELECT display_name FROM users WHERE id = ?
+        `).bind(user.id).first();
+
+        const emailSent = await sendPasswordResetEmail(
+          c.env,
+          email.toLowerCase(),
+          userDetails?.display_name || email.split('@')[0],
+          resetToken
+        );
+        // Fallback: log generic message if email fails (dev mode)
+        if (!emailSent) {
+          console.log('[DEV] Password reset email not sent - check email service config');
+        }
+      } catch (err) {
+        console.error('Password reset delivery failed:', err);
+      }
+    };
+
+    // Run after the response where the platform allows it; otherwise (unit tests) wait for it
+    try {
+      c.executionCtx.waitUntil(sendReset());
+    } catch {
+      await sendReset();
+    }
+    return generic();
   } catch (error) {
     console.error('Forgot password error:', error);
     return c.json({ error: 'Failed to process request', code: 'FORGOT_PASSWORD_FAILED' }, 500);
@@ -452,6 +497,8 @@ router.post('/reset-password', rateLimitMiddleware(5, 300), async (c) => {
     // Revoke all existing sessions and invalidate any other outstanding reset links
     await revokeAllUserSessions(c.env.DB, reset.user_id);
     await c.env.DB.prepare(`UPDATE password_resets SET used = 1 WHERE user_id = ?`).bind(reset.user_id).run();
+    // A reset is what an owner does after a compromise: keys and webhooks an intruder made must stop too
+    await revokeApiAccess(c.env.DB, reset.user_id);
 
     return c.json({
       success: true,
@@ -550,6 +597,14 @@ router.delete('/account', requireAuth, async (c) => {
 
     // api_keys has no FK to users, so remove them explicitly (keys must not outlive the account)
     await c.env.DB.prepare(`DELETE FROM api_keys WHERE user_id = ?`).bind(userId).run();
+    // Messages made through the API belong to the account: they go with it, and their files are queued for removal
+    // (these tables have no foreign key to users, so nothing else would ever clean them up)
+    const owned = await c.env.DB.prepare('SELECT token, media_files FROM messages WHERE user_id = ? LIMIT 5000').bind(userId).all();
+    await eachInOrder(owned.results || [], (m) => markMediaForCleanup(c.env.DB, m.media_files));
+    await c.env.DB.prepare('DELETE FROM messages WHERE user_id = ?').bind(userId).run();
+    // ...and so must webhooks (and their queued deliveries): they hold a URL and a sealed secret
+    await c.env.DB.prepare(`DELETE FROM webhook_deliveries WHERE webhook_id IN (SELECT id FROM webhooks WHERE user_id = ?)`).bind(userId).run();
+    await c.env.DB.prepare(`DELETE FROM webhooks WHERE user_id = ?`).bind(userId).run();
 
     // Delete user (CASCADE will delete sessions, password_resets, etc.)
     await c.env.DB.prepare(`DELETE FROM users WHERE id = ?`).bind(userId).run();
@@ -597,10 +652,12 @@ router.delete('/sessions', requireAuth, async (c) => {
   try {
     const userId = getUserId(c);
     await revokeAllUserSessions(c.env.DB, userId);
+    const revoked = await revokeApiAccess(c.env.DB, userId);
 
     return c.json({
       success: true,
-      message: 'Logged out from all devices'
+      message: 'Logged out from all devices',
+      revoked // API keys and webhooks are switched off as well: create new keys when you need them
     });
   } catch (error) {
     console.error('Delete sessions error:', error);

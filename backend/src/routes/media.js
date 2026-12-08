@@ -3,6 +3,9 @@ import { nanoid } from 'nanoid';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { incrementStat } from '../utils/stats.js';
 import { sanitizeForLog } from '../utils/logSafe.js';
+import { sha256hex } from '../utils/password.js';
+import { parseFileList } from '../utils/messageHelpers.js';
+import crypto from 'node:crypto';
 
 import { matchesCreatorToken, upgradeCreatorToken } from '../utils/creatorToken.js';
 
@@ -11,7 +14,13 @@ const app = new Hono();
 // Uploads are only allowed for the message's creator: the share link alone (the token) is not
 // enough, otherwise a recipient/scanner could attach files or fill storage.
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;   // hard cap (plan limits are UI-level)
-const MAX_PARTS = 200;                            // 200 x 50MB chunks > 2GB
+const CHUNK_BYTES = 50 * 1024 * 1024;             // the chunk size /init tells clients to use
+const MAX_PARTS = Math.ceil(MAX_FILE_BYTES / CHUNK_BYTES); // enough 50MB chunks for the 2GB cap, no more
+const MAX_SINGLE_UPLOAD_BYTES = 100 * 1024 * 1024; // the legacy one-request endpoint is for files under 100MB
+const MAX_FILES_PER_MESSAGE = 10;
+const base64Length = (bytes) => Math.ceil(bytes / 3) * 4;
+
+const fileCount = (message) => parseFileList(message.media_files).length;
 
 async function authorizeUpload(c, token) {
   const creatorToken = c.req.header('X-Creator-Token');
@@ -73,7 +82,7 @@ app.post('/init', rateLimitMiddleware(5, 60), async (c) => {
       success: true,
       fileId,
       uploadId: multipartUpload.uploadId,
-      chunkSize: 50 * 1024 * 1024 // 50MB chunks
+      chunkSize: CHUNK_BYTES
     }, 201);
   } catch (error) {
     console.error('Error initializing upload:', error);
@@ -92,6 +101,9 @@ app.post('/chunk', rateLimitMiddleware(50, 60), async (c) => {
     }
     if (!Number.isInteger(chunkIndex) || chunkIndex < 0 || chunkIndex >= MAX_PARTS) {
       return c.json({ error: 'Invalid chunk index' }, 400);
+    }
+    if (typeof chunkData !== 'string' || chunkData.length > base64Length(CHUNK_BYTES)) {
+      return c.json({ error: 'Chunk too large', code: 'CHUNK_TOO_LARGE', maxBytes: CHUNK_BYTES }, 413);
     }
     if (!(await authorizeUpload(c, token))) {
       return c.json({ error: 'Not authorized to upload to this message' }, 403);
@@ -120,7 +132,7 @@ app.post('/chunk', rateLimitMiddleware(50, 60), async (c) => {
 });
 
 // Complete multipart upload
-app.post('/complete', async (c) => {
+app.post('/complete', rateLimitMiddleware(20, 60), async (c) => {
   try {
     const body = await c.req.json();
     const { fileId, uploadId, parts, fileName, token } = body;
@@ -135,9 +147,19 @@ app.post('/complete', async (c) => {
       return c.json({ error: 'Not authorized to upload to this message' }, 403);
     }
 
+    if (fileCount(message) >= MAX_FILES_PER_MESSAGE) {
+      return c.json({ error: `A message can carry at most ${MAX_FILES_PER_MESSAGE} files`, code: 'TOO_MANY_FILES' }, 409);
+    }
+
     // Complete the multipart upload
     const multipartUpload = c.env.MEDIA_BUCKET.resumeMultipartUpload(fileId, uploadId);
     const object = await multipartUpload.complete(parts);
+
+    // The size claimed at /init is only a claim: what R2 actually stored decides
+    if (object?.size > MAX_FILE_BYTES) {
+      await c.env.MEDIA_BUCKET.delete(fileId);
+      return c.json({ error: 'File size exceeds 2GB limit', code: 'FILE_TOO_LARGE' }, 413);
+    }
 
     // The object must have been initiated for THIS message
     if (object?.customMetadata?.messageToken && object.customMetadata.messageToken !== token) {
@@ -145,7 +167,7 @@ app.post('/complete', async (c) => {
       return c.json({ error: 'Upload does not belong to this message' }, 403);
     }
 
-    const existingFiles = message.media_files ? JSON.parse(message.media_files) : [];
+    const existingFiles = parseFileList(message.media_files);
     existingFiles.push(fileId);
 
     await c.env.DB.prepare(
@@ -177,9 +199,15 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
       return c.json({ error: 'Missing required fields' }, 400);
     }
 
+    if (typeof fileData !== 'string' || fileData.length > base64Length(MAX_SINGLE_UPLOAD_BYTES)) {
+      return c.json({ error: 'File too large for this endpoint; use the chunked upload', code: 'FILE_TOO_LARGE' }, 413);
+    }
     const message = await authorizeUpload(c, token);
     if (!message) {
       return c.json({ error: 'Not authorized to upload to this message' }, 403);
+    }
+    if (fileCount(message) >= MAX_FILES_PER_MESSAGE) {
+      return c.json({ error: `A message can carry at most ${MAX_FILES_PER_MESSAGE} files`, code: 'TOO_MANY_FILES' }, 409);
     }
 
     // Generate unique file ID
@@ -206,7 +234,7 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
     });
 
     // Update message with file reference
-    const existingFiles = message.media_files ? JSON.parse(message.media_files) : [];
+    const existingFiles = parseFileList(message.media_files);
     existingFiles.push(fileId);
 
     await c.env.DB.prepare(
@@ -229,7 +257,7 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
 });
 
 // Get encrypted media file
-app.get('/:fileId', async (c) => {
+app.get('/:fileId', rateLimitMiddleware(60, 60), async (c) => {
   try {
     const fileId = c.req.param('fileId');
 
@@ -242,6 +270,21 @@ app.get('/:fileId', async (c) => {
 
     if (!object) {
       return c.json({ error: 'File not found or already downloaded' }, 404);
+    }
+
+    // A file of a message that is still stored and password-protected needs that message's password proof, not
+    // just the file id. (After the message is burned its files stay for a grace period so the reader can finish
+    // downloading; by then the id, which only the password-gated message ever revealed, is the capability.)
+    const owner = object.customMetadata?.messageToken
+      ? await c.env.DB.prepare('SELECT auth_hash FROM messages WHERE token = ?').bind(object.customMetadata.messageToken).first()
+      : null;
+    if (owner?.auth_hash) {
+      const tag = c.req.header('X-Auth-Tag');
+      const a = Buffer.from(await sha256hex(tag || ''));
+      const b = Buffer.from(owner.auth_hash);
+      if (!tag || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
+      }
     }
 
     // For large files (>100MB), stream directly from R2

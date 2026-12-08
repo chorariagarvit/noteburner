@@ -1,6 +1,6 @@
 # NoteBurner 🔥
 
-**Version**: v1.17.3 · see [CHANGELOG.md](./CHANGELOG.md) for what changed and [ROADMAP.md](./ROADMAP.md) for what is next
+**Version**: v1.18.0 · see [CHANGELOG.md](./CHANGELOG.md) for what changed and [ROADMAP.md](./ROADMAP.md) for what is next
 
 Send a secret that destroys itself after it is read. Messages are encrypted in your browser before they leave it, can be opened once, and are then permanently deleted. NoteBurner's servers only ever hold ciphertext.
 
@@ -11,17 +11,17 @@ Send a secret that destroys itself after it is read. Messages are encrypted in y
 - 🔥 **One-time access, enforced by the server**: a password-derived proof is checked, attempt and view limits are atomic, and burning needs the proof or the creator token
 - ⚙️ **Self-destruct options**: max views, time limits, password attempts, optional 2FA (TOTP), and optional country restriction and auto-burn on suspicious activity (failed guesses from several countries, Tor), using the country Cloudflare reports
 - 📎 **Encrypted files** up to 2 GB (large files upload in chunks with retries), deleted with the message
-- 🚫 **No backups**: burned means gone; audit logs keep country codes only (never IP addresses) for 30 days
+- 🚫 **No separate backups**: burned messages are deleted from the database (the database host's 30-day point-in-time recovery may still hold their ciphertext, never the password); audit logs keep country codes only (never IP addresses) for 30 days
 
 ### Sharing
-- 🌐 Custom short URLs, 📱 QR codes, ⏱️ countdown timers, 🔗 social previews
-- 👥 **Group messages**: 1 to 100 unique recipient links from one message
+- 🌐 Custom short URLs (6 to 20 characters, always with a password: a chosen URL is easy to guess), 📱 QR codes, ⏱️ countdown timers, 🔗 social previews
+- 👥 **Group messages**: 1 to 100 unique recipient links from one message, with the same server-checked password proof as a single message
 - 🧩 **Browser extension**: right-click to send selected text; it only runs when you use it. Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/noteburner/jibijfhlnoealebkcibpfpomfdllhhdc) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/noteburner/)
 - 🎁 Referral rewards and an invite page; message templates and keyboard shortcuts
 
 ### Accounts, teams and the API
-- 👤 Accounts with email verification, sessions you can review and revoke, password reset and brute-force lockout; signup does not reveal which emails are registered
-- 🏢 **Teams** with roles (owner, admin, member, viewer), team message lists and usage stats, custom branding, and compliance tools (data retention, "require password", audit-log and message exports, GDPR delete)
+- 👤 Accounts with email verification, sessions you can review and revoke, password reset and brute-force lockout (the owner still gets in from a known address); signup, forgot-password and team invitations do not reveal which emails are registered
+- 🏢 **Teams** joined by invitation (an emailed one-time link that the invitee accepts), with roles (owner, admin, member, viewer), team message lists and usage stats, custom branding, and compliance tools (data retention, "require password", audit-log and message exports, GDPR delete)
 - 🔑 **API**: every `/api/*` call needs a session, an API key or a signed app token; API keys and a public `/api/v1` for programmatic message creation ([docs/API.md](./docs/API.md), importable as [OpenAPI 3.1](https://noteburner.work/openapi.json)); signed webhooks for message events ([setup guide](./docs/WEBHOOKS.md))
 - 💎 Premium and Lifetime plans, with the Stripe webhook in place (the checkout flow is not built yet)
 
@@ -36,11 +36,13 @@ Send a secret that destroys itself after it is read. Messages are encrypted in y
 
 1. All encryption and decryption happen in the browser; the password never leaves it.
 2. The server stores only ciphertext, and a hash of a password-derived proof (never the password).
-3. One-time access, attempt limits, view limits and burning are decided by the server, atomically.
+3. One-time access, attempt limits, view limits and burning are decided by the server, atomically (the password-attempt budget is part of the same statement that releases a message, so a burst of parallel guesses cannot get past it).
 4. Creator tokens are stored hashed, 2FA secrets encrypted, sessions and API keys hashed.
-5. Every API call is authenticated; rate limits are exact (a Cloudflare Durable Object), with an optional Turnstile challenge on the anonymous token endpoint.
-6. A strict Content-Security-Policy is verified against the production build in CI.
-7. Dependency scans and static analysis (Snyk, SonarCloud) run on every change.
+5. Every API call is authenticated; rate limits are exact (a Cloudflare Durable Object) and follow the client address, never a client-supplied header, with a separate budget for guessing and an optional Turnstile challenge on the anonymous token endpoint.
+6. Nothing an anonymous caller can create lives forever or grows without bound: messages expire within 30 days at most, and group messages, uploads, API keys and per-account storage all have caps.
+7. Recovery cuts access off: a password reset or "log out everywhere" also switches off API keys and webhooks.
+8. A strict Content-Security-Policy is verified against the production build in CI. Session replay and tag managers run only on public pages, never where a password, link or key is on screen.
+9. Dependency scans and static analysis (Snyk, SonarCloud) run on every change, and a Claude Security scan of the whole repository was run before the 1.18 release.
 
 ## Architecture
 

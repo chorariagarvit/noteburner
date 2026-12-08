@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { initClarity } from './utils/clarity';
+import { logVersion } from './utils/version';
 import { initGTM, initGA4 } from './utils/analytics';
 import { installApiAuth } from './utils/apiBase';
 import { registerServiceWorker, checkInstallability, setupOnlineStatusDetection } from './utils/pwa';
@@ -10,6 +11,8 @@ import { detectLocale, loadLocale } from './utils/i18n';
 
 // Attach signed app token to all API calls (must run before any fetch)
 installApiAuth();
+
+logVersion();     // which build is this? (console)
 
 // Initialize analytics (only if IDs are configured)
 initGTM();        // Google Tag Manager

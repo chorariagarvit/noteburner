@@ -18,6 +18,7 @@ const MOUNTS = [
   ['/messages', 'backend/src/routes/messages.js'],
   ['/media', 'backend/src/routes/media.js'],
   ['/stats', 'backend/src/routes/stats.js'],
+  ['/seasons', 'backend/src/routes/seasons.js'],
   ['/audit', 'backend/src/routes/audit.js'],
   ['/auth', 'backend/src/routes/auth.js'],
   ['/premium', 'backend/src/routes/premium.js'],

@@ -3,7 +3,7 @@
  * API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, IV, newUser, newApiKey, bareContext } from './api-helpers.js';
+import { API, IV, newUser, newApiKey, bareContext, d1, uniq, addMember } from './api-helpers.js';
 import { encryptMessage, deriveAuthTag } from '../frontend/src/utils/crypto.js';
 
 test.describe.configure({ timeout: 120_000 });
@@ -66,8 +66,8 @@ test.describe('Tenant isolation', () => {
     const { a, b, keyB } = await twoTenants(request);
     const viewer = await newUser(request); const viewerKey = await newApiKey(request, viewer);
     const { team } = await (await request.post(`${API}/teams`, { headers: a.headers, data: { name: 'Isolation Team' } })).json();
-    await request.post(`${API}/teams/${team.id}/members`, { headers: a.headers, data: { email: viewer.email, role: 'viewer' } });
-    await request.post(`${API}/teams/${team.id}/members`, { headers: a.headers, data: { email: b.email, role: 'member' } });
+    addMember(team.id, viewer.email, 'viewer');
+    addMember(team.id, b.email, 'member');
     const bare = await bareContext(playwright);
     const create = (headers) => bare.post(`${API}/v1/messages`, { headers, data: body({ teamId: team.id }) });
 
@@ -82,6 +82,70 @@ test.describe('Tenant isolation', () => {
     const outsiderView = await (await bare.get(`${API}/v1/messages?team_id=${team.id}`, { headers: outsiderKey.headers })).json();
     expect(outsiderView.messages).toEqual([]);
     await bare.dispose();
+  });
+});
+
+test.describe('Limits on what one account can hold', () => {
+  test('an account can hold at most 10 active API keys, and revoking one frees a slot', async ({ request }) => {
+    const user = await newUser(request);
+    const keys = [];
+    for (let i = 0; i < 10; i++) keys.push(await newApiKey(request, user));
+    const eleventh = await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'one too many', rate_limit: 100000 } });
+    expect([eleventh.status(), (await eleventh.json()).code]).toEqual([409, 'API_KEY_LIMIT_REACHED']);
+    expect((await request.delete(`${API}/api-keys/${keys[0].id}`, { headers: user.headers })).status()).toBe(200);
+    expect((await request.post(`${API}/api-keys`, { headers: user.headers, data: { name: 'fits now', rate_limit: 100 } })).status()).toBe(201);
+  });
+
+  test('a key\'s daily limit follows the plan: free 1000, premium 10000, lifetime any', async ({ request }) => {
+    const user = await newUser(request);
+    const make = (rate_limit) => request.post(`${API}/api-keys`, { headers: user.headers, data: { name: `k-${rate_limit}`, rate_limit } });
+    const denied = await make(10000);
+    expect([denied.status(), (await denied.json()).code, (await denied.json()).max]).toEqual([403, 'UPGRADE_REQUIRED', 1000]);
+    expect((await make(1000)).status()).toBe(201);
+    d1(`INSERT INTO user_subscriptions (id, user_id, plan_id, status) VALUES ('s-${uniq()}', '${user.userId}', 'premium', 'active')`);
+    expect((await make(10000)).status()).toBe(201);
+    expect((await make(100000)).status()).toBe(403);
+    d1(`UPDATE user_subscriptions SET plan_id = 'lifetime' WHERE user_id = '${user.userId}'`);
+    expect((await make(100000)).status()).toBe(201);
+  });
+
+  test('the free plan holds at most 5 custom URLs at a time; premium has no cap', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    const proof = { authTag: Buffer.alloc(32, 8).toString('base64') };
+    const make = (n) => bare.post(`${API}/v1/messages`, { headers: key.headers, data: body({ customSlug: `cap-${uniq()}-${n}`.slice(0, 20), ...proof }) });
+    for (let i = 0; i < 5; i++) expect((await make(i)).status(), `url ${i + 1}`).toBe(201);
+    const sixth = await make(5);
+    expect([sixth.status(), (await sixth.json()).code]).toEqual([403, 'UPGRADE_REQUIRED']);
+    d1(`INSERT INTO user_subscriptions (id, user_id, plan_id, status) VALUES ('s-${uniq()}', '${user.userId}', 'premium', 'active')`);
+    expect((await make(6)).status()).toBe(201);
+  });
+
+  test('message storage per account is capped however many keys it holds', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    // fill the account up to the message cap with one bulk insert, then one more must be refused
+    const rows = Array.from({ length: 1000 }, (_, i) => `('q-${uniq()}-${i}', 'x', 'iv', 'salt', ${Date.now()}, ${Date.now() + 3600_000}, 0, '${user.userId}')`);
+    for (let i = 0; i < rows.length; i += 100) {
+      d1(`INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, user_id) VALUES ${rows.slice(i, i + 100).join(',')}`);
+    }
+    const res = await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() });
+    expect([res.status(), (await res.json()).code]).toEqual([429, 'STORAGE_QUOTA_EXCEEDED']);
+    d1(`DELETE FROM messages WHERE user_id = '${user.userId}'`);
+    expect((await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() })).status()).toBe(201);
+  });
+
+  test('deleting through the API queues the message\'s attachments for cleanup', async ({ request, playwright }) => {
+    const user = await newUser(request);
+    const key = await newApiKey(request, user);
+    const bare = await bareContext(playwright);
+    const { token } = await (await bare.post(`${API}/v1/messages`, { headers: key.headers, data: body() })).json();
+    const fileId = `file-${uniq()}`;
+    d1(`UPDATE messages SET media_files = json_array('${fileId}') WHERE token = '${token}'`);
+    expect((await bare.delete(`${API}/v1/messages/${token}`, { headers: key.headers })).status()).toBe(200);
+    expect(d1(`SELECT COUNT(*) AS n FROM media_cleanup WHERE file_id = '${fileId}'`, { json: true })[0].n).toBe(1);
   });
 });
 
@@ -100,17 +164,20 @@ test.describe('Creating messages through the API', () => {
       expect((await post(body({ expiresInMinutes }))).status(), `expiresInMinutes=${expiresInMinutes}`).toBe(400);
     }
     expect((await post(body({ authTag: 'too-short' }))).status()).toBe(400);
-    for (const customSlug of ['../etc/passwd', 'x', 'admin']) {
-      expect((await post(body({ customSlug }))).status(), `slug=${customSlug}`).toBe(400);
+    const proof = { authTag: Buffer.alloc(32, 4).toString('base64') };   // a custom slug always comes with a password proof
+    for (const customSlug of ['../etc/passwd', 'x', 'admin', 'abc12']) {   // the last is under the 6-character minimum
+      expect((await post(body({ customSlug, ...proof }))).status(), `slug=${customSlug}`).toBe(400);
     }
+    const noPassword = await post(body({ customSlug: `nopw-${Date.now().toString().slice(-8)}` }));
+    expect([noPassword.status(), (await noPassword.json()).code]).toEqual([400, 'SLUG_NEEDS_PASSWORD']);
     const slug = `v1-${Date.now().toString().slice(-8)}`;
-    expect((await post(body({ customSlug: slug }))).status()).toBe(201);
-    expect((await post(body({ customSlug: slug }))).status()).toBe(409);
+    expect((await post(body({ customSlug: slug, ...proof }))).status()).toBe(201);
+    expect((await post(body({ customSlug: slug, ...proof }))).status()).toBe(409);
     // spaces/case are normalised the same way as on the public endpoint (not rejected, not stored raw)
-    const spaced = await post(body({ customSlug: `My V1 ${Date.now().toString().slice(-6)}` }));
+    const spaced = await post(body({ customSlug: `My V1 ${Date.now().toString().slice(-6)}`, ...proof }));
     expect(spaced.status()).toBe(201);
     expect((await spaced.json()).url).toMatch(/\/m\/my-v1-\d+$/);
-    const markup = await post(body({ customSlug: `<b>${Date.now().toString().slice(-9)}</b>` }));
+    const markup = await post(body({ customSlug: `<b>${Date.now().toString().slice(-9)}</b>`, ...proof }));
     if (markup.status() === 201) expect((await markup.json()).url).not.toMatch(/[<>"' ]/); // sanitised, never stored raw
     else expect(markup.status()).toBe(400);
     await bare.dispose();

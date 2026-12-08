@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { eachInOrder, chunksOf } from '../utils/sequence.js';
+import { sha256hex } from '../utils/password.js';
 
 const router = new Hono();
 
@@ -169,9 +170,8 @@ router.get('/:teamId/export/audit-logs', requireAuth, async (c) => {
   // Get audit logs for team messages
   let query = `
     SELECT al.id, al.message_id, al.event_type, al.country, al.timestamp, al.success, al.metadata,
-           al.team_id, m.custom_slug
+           al.team_id
     FROM audit_logs al
-    LEFT JOIN messages m ON al.message_id = m.token
     WHERE al.team_id = ?
   `;
   const params = [teamId];
@@ -187,7 +187,13 @@ router.get('/:teamId/export/audit-logs', requireAuth, async (c) => {
 
   query += ` ORDER BY al.timestamp DESC LIMIT 10000`; // Max 10k records
 
-  const logs = await c.env.DB.prepare(query).bind(...params).all();
+  const found = await c.env.DB.prepare(query).bind(...params).all();
+  // message_id in the log is the message's token, which is a bearer secret (it is the link). An export is
+  // handed around, so it carries the SHA-256 of the token instead: the same id the API and webhooks report.
+  const logs = { results: await Promise.all((found.results || []).map(async (row) => ({
+    ...row,
+    message_id: row.message_id ? await sha256hex(row.message_id) : row.message_id
+  }))) };
 
   if (format === 'csv') {
     // Generate CSV
@@ -237,7 +243,7 @@ router.get('/:teamId/export/messages', requireAuth, async (c) => {
       m.accessed_at,
       m.view_count,
       m.max_views,
-      m.custom_slug,
+      m.custom_slug IS NOT NULL AS has_custom_slug,
       m.created_via,
       m.user_id as created_by,
       LENGTH(m.encrypted_data) as content_length
@@ -248,7 +254,7 @@ router.get('/:teamId/export/messages', requireAuth, async (c) => {
   `).bind(teamId).all();
 
   if (format === 'csv') {
-    const csvLines = ['ID,Created,Expires,Accessed,Views,Max Views,Slug,Created Via,Content Length'];
+    const csvLines = ['ID,Created,Expires,Accessed,Views,Max Views,Has Custom Slug,Created Via,Content Length'];
     
     for (const msg of (messages.results || [])) {
       csvLines.push(csvLine([
@@ -258,7 +264,7 @@ router.get('/:teamId/export/messages', requireAuth, async (c) => {
         msg.accessed_at || '',
         msg.view_count || 0,
         msg.max_views || 1,
-        msg.custom_slug || '',
+        msg.has_custom_slug ? 'yes' : 'no',
         msg.created_via || 'web',
         msg.content_length || 0
       ]));

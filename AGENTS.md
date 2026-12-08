@@ -9,7 +9,7 @@ NoteBurner is a secure, one-time message encryption and decryption application. 
 
 - **Frontend**: React 19 + Vite 8 + Tailwind, deployed to Cloudflare Pages
 - **Backend**: Cloudflare Workers (serverless) with Hono
-- **Database**: Cloudflare D1 (SQLite) — migrations in `backend/migrations/` (0001–0014)
+- **Database**: Cloudflare D1 (SQLite) — migrations in `backend/migrations/` (0001–0017)
 - **Storage**: Cloudflare R2 (encrypted file attachments)
 - **Cache / counters**: Cloudflare KV
 - **Tests**: Playwright end-to-end on five browsers (Chromium, Firefox, WebKit, Mobile Chrome, Mobile Safari; the API-only specs run on Chromium), backend / frontend / extension unit tests, production-build CSP and theme checks (`e2e-csp`), an axe accessibility scan of every page in light and dark mode, Google's Modern Web Guidance scan and a release/version check (`scripts/`). Details: `docs/E2E_TESTING.md`.
@@ -71,7 +71,7 @@ noteburner/
 │   │   ├── utils/                # totp, appToken, session, kvCounter, signatures, messageHelpers, ...
 │   │   ├── config/cors.js
 │   │   └── scheduled/cleanup.js  # Hourly cleanup + housekeeping
-│   ├── migrations/               # D1 SQL migrations (0001–0014)
+│   ├── migrations/               # D1 SQL migrations (0001–0017)
 │   └── test/                     # Node unit tests
 ├── frontend/
 │   ├── public/                   # sw.js, theme-init.js, manifest, _headers (CSP etc. for Pages)
@@ -98,7 +98,7 @@ noteburner/
 - The client also derives a separate **auth tag** (`deriveAuthTag`, domain-separated PBKDF2 over `salt || "nb-auth-v1"`). The server stores only `SHA-256(tag)` (`messages.auth_hash`).
 - `GET /api/messages/:id/meta` returns salt/expiry/protections **without ciphertext**.
 - `GET /api/messages/:id` requires `X-Auth-Tag`: wrong tags count atomically against `max_password_attempts` and burn the message at the limit; a correct tag atomically claims the single view (`view_count < max_views`), so ciphertext is released once.
-- `DELETE /api/messages/:id` (burn) needs the creator token **or** the auth tag (and the TOTP proof for 2FA messages). Messages without `auth_hash` (legacy, group messages) skip the tag check but still get the view limit.
+- `DELETE /api/messages/:id` (burn) needs the creator token **or** the auth tag (and the TOTP proof for 2FA messages). Messages without `auth_hash` (legacy ones, and API-created groups sent without a tag) skip the tag check but still get the view limit. The password-attempt budget is part of the same atomic statement that claims the view, so a burst of parallel guesses cannot let the right one through after the budget is spent.
 - **2FA (TOTP)** is enforced by the server: `POST /:id/verify-totp` returns an HMAC proof (`X-TOTP-Proof`, 10 min) required by GET/DELETE; guesses are capped atomically per message (`totp_attempts`).
 - `totp_secret` and `auth_hash` are excluded from default queries; read them only via `getMessageByIdentifier(db, id, { includeSecrets: true })`.
 - Frontend changes to `crypto.js` must stay in sync with `extension/crypto.js` (`deriveAuthTag`); `extension/test/crypto-parity.test.js` fails if they drift. When a server change alters request validation or error responses, update `extension/crypto.js` (`describeApiError`) and its contract test too.
@@ -127,7 +127,8 @@ The policy lives in `frontend/public/_headers`; `npm run test:csp` (`e2e-csp/`, 
 ### Rate limiting
 - Limits are consumed through `utils/rateLimitStore.js` `consume()`: an **exact, atomic Durable Object** (`durable/RateLimiter.js`, binding `RATE_LIMITER`) when bound, otherwise the KV counters below. The KV path is eventually consistent and can be bypassed by a parallel burst (a measured 45/45 requests got through a limit of 30), so never rely on it alone for something that matters. Both fail open on store errors.
 - `utils/kvCounter.js` implements a fixed-window counter whose KV expiry is preserved (a plain KV `put` without a TTL removes the expiry — don't do that). Limiters take **seconds** (`rateLimitMiddleware(limit, windowSeconds)`).
-- Dev server uses higher limits (`RATE_LIMIT_REQUESTS` var).
+- Limits are set per route in code; there is no environment variable for them.
+- Limits are keyed on the client address only (`utils/clientIp.js`: `CF-Connecting-IP`, IPv6 collapsed to its /64). Never key a limit on a client-supplied header such as `X-API-Key`: it let a caller pick a fresh bucket per request. Guessing (misses on unknown ids, wrong password proofs) has its own per-address budget in `routes/messages.js` (`overGuessBudget`).
 
 ### API proxy (local dev)
 The Vite dev server proxies `/api/*` → `http://localhost:8787`. `API_BASE` is `VITE_API_URL || ''` (same-origin in production, where Worker routes serve `/api/*`).
@@ -140,7 +141,7 @@ The Vite dev server proxies `/api/*` → `http://localhost:8787`. `API_BASE` is 
 
 Deploy is manual. Order matters because the frontend depends on the backend's endpoints:
 1. Secrets, once: `openssl rand -hex 32 | wrangler secret put APP_TOKEN_SECRET` and the same for `TOTP_ENCRYPTION_KEY` (never change the latter).
-2. `npm run d1:migrations:apply` (from `backend/`; migrations through `0014`).
+2. `npm run d1:migrations:apply` (from `backend/`; migrations through `0017`).
 3. `npm run deploy:backend`, then `npm run deploy:frontend` / push `main`. Deploy with the top-level wrangler config (no `--env`): `backend/wrangler.toml` has a single production configuration.
 4. Smoke test: create a message, open the link, decrypt, confirm it's gone; run `npm run check:live-csp --workspace=frontend`.
 5. Publish the extension builds (`./extension/build.sh`) when the extension changed: see [docs/EXTENSION_PUBLISHING_API.md](docs/EXTENSION_PUBLISHING_API.md) (Chrome needs the signed `.crx`, Firefox the zip; both stores review before users get it).
@@ -183,6 +184,9 @@ Deploy is manual. Order matters because the frontend depends on the backend's en
 ### Security — do not weaken
 - PBKDF2 300k iterations; AES-256-GCM; bcryptjs for passwords; CSPRNG (`crypto.getRandomValues`) for every secret/token — never `Math.random`.
 - Server-side enforcement of one-time access, attempt limits and 2FA (above) — the client must never be the only gate.
+- bcrypt cost 10 is deliberate: `bcryptjs` is pure JavaScript running on a Worker, each extra cost step doubles the CPU time, and a login that runs out of CPU is worse than a slightly cheaper hash. Measure on the real plan before raising it. Passwords are limited to 72 bytes because bcrypt ignores the rest.
+- `utils/devDb.js` makes the local D1 simulator retry statements that fail with "database is locked" (development only; production is untouched). Do not add other test-only behaviour to code that runs in production.
+- Anything an anonymous caller can create must be bounded in size, count and lifetime (expiry default, group total, upload caps, per-account quotas); anything a caller can guess must have a budget.
 - apiGate must stay fail-closed; do not add routes to its public allowlist without a signature/credential check.
 - Webhook handlers must verify signatures and fail closed when the secret is missing.
 - `extension.pem` / `*.crx` must never be committed (the old key is in history and must be rotated).
@@ -213,7 +217,11 @@ A knowledge graph of this repo (code, docs, migrations) lives in `graphify-out/`
 
 - **Version**: `package.json` is the source of truth (the API reports it, the extension manifests and the docs must match: `npm run test:release`). The release history is `CHANGELOG.md`; status and next steps are `ROADMAP.md`.
 - **Disabled**: Slack/Zapier/Discord message creators (return 501), `/subscribe` (payments are webhook-only, no checkout flow yet).
-- **Group messages and legacy messages** have no auth tag.
+- **Group messages**: the web app sends the password proof (`authTag`) and the server checks it on every link; API callers may omit it (then the links are open to anyone who holds them). **Legacy messages** have no auth tag. A custom slug always needs one, and is at least 6 characters.
+- **No message lives forever**: omitting `expiresIn` means the 30-day maximum (`DEFAULT_EXPIRY_SECONDS`). Group messages are limited by size times recipients, and an account's `/api/v1` storage by `MAX_LIVE_*` in `utils/messageOptions.js`.
+- **Team membership is by invitation**: `POST /api/teams/:id/members` only creates an emailed invitation (`team_invites`, token stored hashed); the invitee accepts with `POST /api/teams/invites/accept`. Only verified accounts can join, only the owner can invite as admin, and every answer is identical so account existence never leaks.
+- **Recovery cuts off programmatic access**: a password reset, "log out everywhere" and account deletion switch off API keys and webhooks (`utils/apiAccess.js`).
+- **Analytics only on public pages** (`isRecordable` in `utils/clarity.js`); anything that shows a password, link or key must never be recorded or sent to a tag manager.
 - **Locales**: en, es, fr, de, zh, hi in `frontend/src/locales/`; a unit test fails if any language misses, adds or empties a key.
-- **Uploads**: creator token required; chunked upload with retries for large files (`chunkedUpload.js`), 100 MB free / 1 GB premium (UI-level), 2 GB hard cap server-side.
+- **Uploads**: creator token required; chunked upload with retries for large files (`chunkedUpload.js`), 100 MB free / 1 GB premium (UI-level), 2 GB hard cap server-side (50 MB per chunk, at most 41 chunks, 10 files per message, measured size enforced at completion).
 - **Cloudflare dashboard settings** that affect the app (Browser Cache TTL, Rocket Loader, Web Analytics injection) are listed in `SETUP.md`; `check:live-csp` shows when they are wrong.

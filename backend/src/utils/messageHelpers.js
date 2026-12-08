@@ -1,3 +1,4 @@
+import { eachInOrder } from './sequence.js';
 /**
  * Utility functions for message route operations
  */
@@ -65,10 +66,46 @@ export async function deleteMessageByIdentifier(db, identifier) {
 export async function deleteExpiredMessage(db, mediaBucket, identifier, message) {
   const deleted = await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
 
-  if (message.media_files) {
-    const mediaFiles = JSON.parse(message.media_files);
+  const mediaFiles = parseFileList(message.media_files);
+  if (mediaFiles.length > 0) {
     await Promise.allSettled(mediaFiles.map(fileId => mediaBucket.delete(fileId)));
   }
   // Did this call remove the row? (false when a concurrent request already did: no second "burned" event)
   return (deleted?.meta?.changes ?? 1) > 0;
+}
+
+/**
+ * DON'T delete media files immediately - allow grace period for large file downloads.
+ * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
+ * @returns {Promise<number>} number of files marked
+ */
+export async function markMediaForCleanup(db, mediaFilesJson) {
+  const mediaFiles = parseFileList(mediaFilesJson);
+  if (mediaFiles.length === 0) return 0;
+  const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
+  const markedAt = Date.now();
+  let marked = 0;
+
+  await eachInOrder(mediaFiles, async (fileId) => {
+    try {
+      // Insert into media_cleanup table (lightweight D1 operation)
+      await db.prepare(
+        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at) VALUES (?, ?, ?)`
+      ).bind(fileId, deleteAfter, markedAt).run();
+      marked++;
+    } catch (err) {
+      console.error('Failed to mark media file:', { fileId, error: err });
+    }
+  });
+  return marked;
+}
+
+/** A message's stored list of file ids. One malformed row must never stop a burn or the hourly job. */
+export function parseFileList(json) {
+  try {
+    const list = json ? JSON.parse(json) : [];
+    return Array.isArray(list) ? list.filter((f) => typeof f === 'string') : [];
+  } catch {
+    return [];
+  }
 }
