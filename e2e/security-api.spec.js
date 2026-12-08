@@ -448,7 +448,8 @@ test.describe('Accounts and sessions', () => {
 
   test('login does not reveal which accounts exist or are locked', async ({ request }) => {
     const user = await newUser(request);
-    const attempt = (email, password) => request.post(`${API}/auth/login`, { data: { email, password } });
+    const stranger = otherIp();    // an address this account never logged in from (a locked owner still gets in from a known one)
+    const attempt = (email, password) => request.post(`${API}/auth/login`, { headers: { 'CF-Connecting-IP': stranger }, data: { email, password } });
     const unknown = await attempt(`nobody-${uniq()}@example.com`, wrongPassword());
     const unknownBody = await unknown.json();
     expect(unknown.status()).toBe(401);

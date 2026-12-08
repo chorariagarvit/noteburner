@@ -266,7 +266,16 @@ test.describe('Profile, logout and refresh', () => {
     const other = (await (await login(request, user.email, PASSWORD)).json()).sessionToken;
     const refreshed = await request.post(`${API}/auth/refresh`, { headers: user.headers });
     expect(refreshed.status()).toBe(200);
-    expect((await refreshed.json()).sessionToken).toBe(user.token);
+    const rotated = (await refreshed.json()).sessionToken;
+    expect(rotated).not.toBe(user.token);                                         // refreshing hands out a NEW token
+    const fresh = { 'X-Session-Token': rotated };
+    expect((await request.get(`${API}/auth/me`, { headers: fresh })).status()).toBe(200);
+    expect((await request.get(`${API}/auth/me`, { headers: user.headers })).status()).toBe(200);   // the old one lives on briefly (two tabs, a lost response)
+    // ...and only briefly: once its grace period is over a leaked copy is useless
+    d1(`UPDATE sessions SET expires_at = '2000-01-01T00:00:00.000Z' WHERE session_token = '${sha256(user.token)}'`);
+    expect((await request.get(`${API}/auth/me`, { headers: user.headers })).status()).toBe(401);
+    expect((await request.get(`${API}/auth/me`, { headers: fresh })).status()).toBe(200);
+    user.headers = fresh;
 
     expect((await request.post(`${API}/auth/logout`, { headers: user.headers })).status()).toBe(200);
     expect((await request.get(`${API}/auth/me`, { headers: user.headers })).status()).toBe(401);

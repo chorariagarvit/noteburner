@@ -19,6 +19,7 @@ import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
 import { revokeApiAccess } from '../utils/apiAccess.js';
+import { ipFingerprint, coarseIp } from '../utils/ipPrivacy.js';
 
 // Hash compared against for unknown emails so response time doesn't reveal account existence.
 // Computed lazily once per isolate with the real hashing helper (no hash literal in source).
@@ -135,7 +136,9 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
     `).bind(email.toLowerCase()).first();
 
     // Record login attempt
-    const ipAddress = c.req.header('CF-Connecting-IP') || c.req.header('X-Forwarded-For') || null;
+    // Addresses are not stored: login attempts keep a keyed hash, sessions a coarse address (see utils/ipPrivacy.js)
+    const rawIp = c.req.header('CF-Connecting-IP') || null;
+    const ipAddress = await ipFingerprint(c.env, rawIp);
     
     if (!user) {
       // Log failed attempt (email not found)
@@ -205,7 +208,7 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
     const userAgent = c.req.header('User-Agent') || null;
     const session = await createSession(c.env.DB, user.id, {
       rememberMe,
-      ipAddress,
+      ipAddress: coarseIp(rawIp),
       userAgent
     });
 

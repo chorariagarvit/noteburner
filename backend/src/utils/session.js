@@ -31,6 +31,8 @@ export function generateSessionToken() {
  * @param {Object} options - Session options
  * @returns {Promise<Object>} - Session data
  */
+const ROTATION_GRACE_MS = 60 * 1000;
+
 export async function createSession(db, userId, options = {}) {
   const {
     rememberMe = false,
@@ -110,24 +112,25 @@ export async function validateSession(db, sessionToken) {
  */
 export async function refreshSession(db, sessionToken) {
   const session = await validateSession(db, sessionToken);
-  
+
   if (!session) {
     return null;
   }
 
-  const expiryMs = session.rememberMe ? SESSION_EXPIRY_LONG : SESSION_EXPIRY_SHORT;
-  const newExpiresAt = new Date(Date.now() + expiryMs).toISOString();
+  // Refreshing ROTATES the token: a token that leaked (a log, a shared screen) stops being useful as soon as
+  // the real client next refreshes. The old one keeps working for a short grace period, so two tabs that
+  // refresh at the same moment, or a response that never arrived, do not sign the user out.
+  const oldHash = await sha256hex(sessionToken);
+  const old = await db.prepare('SELECT ip_address, user_agent FROM sessions WHERE session_token = ?').bind(oldHash).first();
+  const fresh = await createSession(db, session.userId, {
+    rememberMe: session.rememberMe,
+    ipAddress: old?.ip_address ?? null,
+    userAgent: old?.user_agent ?? null
+  });
+  const graceUntil = new Date(Date.now() + ROTATION_GRACE_MS).toISOString();
+  await db.prepare('UPDATE sessions SET expires_at = MIN(expires_at, ?) WHERE session_token = ?').bind(graceUntil, oldHash).run();
 
-  await db.prepare(`
-    UPDATE sessions
-    SET expires_at = ?, last_accessed_at = CURRENT_TIMESTAMP
-    WHERE session_token = ?
-  `).bind(newExpiresAt, await sha256hex(sessionToken)).run();
-
-  return {
-    ...session,
-    expiresAt: newExpiresAt
-  };
+  return { ...fresh, sessionId: sessionIdOf(await sha256hex(fresh.sessionToken)) };
 }
 
 /**
