@@ -11,6 +11,7 @@ import { encryptMessage, deriveAuthTag, decryptMessage } from '../frontend/src/u
 import { generateTOTP } from '../backend/src/utils/totp.js';
 
 import { randomPassword, devServerVar, randomIv, wrongPassword, weakPassword } from './secrets.js';
+import { d1 } from './api-helpers.js';
 
 // Generated each run (see secrets.js): no password literals in the repository
 const TEST_PASSWORD_1 = randomPassword();
@@ -46,13 +47,15 @@ async function createMessage(request, { password = TEST_PASSWORD_2, text = 'top 
 const get = (request, id, headers = {}) => request.get(`${API}/messages/${id}`, { headers });
 const burn = (request, id, headers = {}) => request.delete(`${API}/messages/${id}`, { headers });
 
-async function newUser(request) {
+/** `verified: false` leaves the account as signup made it (email not yet confirmed). */
+async function newUser(request, { verified = true } = {}) {
   const email = `sec-${uniq()}@example.com`;
   const signup = await request.post(`${API}/auth/signup`, { data: { email, password: PASSWORD } });
   expect(signup.status(), await signup.text()).toBe(201);
   const login = await request.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(login.status()).toBe(200);
   const body = await login.json();
+  if (verified) d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = '${body.user.id}'`);
   return { email, userId: body.user.id, token: body.sessionToken, headers: { 'X-Session-Token': body.sessionToken } };
 }
 
@@ -574,8 +577,16 @@ test.describe('Teams: plans and roles', () => {
     const a = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: ghost, role: 'member' } });
     const b = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'member' } });
     expect([a.status(), b.status()]).toEqual([201, 201]);
+    expect(await b.json()).toEqual(await a.json());                         // identical body: no oracle
     expect(await memberRow(request, owner.headers, team.id, ghost)).toBeUndefined();
     expect(await memberRow(request, owner.headers, team.id, real.email)).toBeTruthy();
+    // adding the same person again, and an account whose email was never confirmed: same answer, no new row
+    const again = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'member' } });
+    expect([again.status(), await again.json()]).toEqual([201, await a.json()]);
+    const unverified = await newUser(request, { verified: false });
+    const c = await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: unverified.email, role: 'member' } });
+    expect([c.status(), await c.json()]).toEqual([201, await a.json()]);
+    expect(await memberRow(request, owner.headers, team.id, unverified.email)).toBeUndefined();
     expect((await request.post(`${API}/teams/${team.id}/members`, { headers: owner.headers, data: { email: real.email, role: 'superuser' } })).status()).toBe(400);
   });
 
@@ -599,6 +610,10 @@ test.describe('Teams: plans and roles', () => {
     expect((await put(admin1.headers, admin2Row, 'viewer')).status()).toBe(403);  // admins can't demote admins
     expect((await del(admin1.headers, admin2Row)).status()).toBe(403);            // ...or remove them
     expect((await put(admin1.headers, memberRow_, 'admin')).status()).toBe(403);  // only the owner grants admin
+    const outsider = await newUser(request);
+    const viaAdd = await request.post(`${API}/teams/${team.id}/members`, { headers: admin1.headers, data: { email: outsider.email, role: 'admin' } });
+    expect([viaAdd.status(), (await viaAdd.json()).code]).toEqual([403, 'OWNER_REQUIRED']); // ...also when adding someone
+    expect(await memberRow(request, owner.headers, team.id, outsider.email)).toBeUndefined();
     expect((await put(owner.headers, memberRow_, 'admin')).status()).toBe(200);   // the owner can
     expect((await put(owner.headers, ownerRow, 'viewer')).status()).toBe(403);    // not even the owner demotes themselves
     expect((await put(owner.headers, memberRow_, 'wizard')).status()).toBe(400);

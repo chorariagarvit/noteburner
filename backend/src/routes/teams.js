@@ -252,10 +252,15 @@ router.post('/:id/members', requireAuth, async (c) => {
     return c.json({ error: 'Valid email required', code: 'INVALID_EMAIL' }, 400);
   }
 
-  // Check team capacity
+  // Check team capacity (and who owns the team)
   const team = await c.env.DB.prepare(`
-    SELECT max_members FROM teams WHERE id = ?
+    SELECT max_members, owner_id FROM teams WHERE id = ?
   `).bind(teamId).first();
+
+  // Only the owner decides who gets admin rights (PUT and DELETE already enforce the same rule)
+  if (role === 'admin' && userId !== team.owner_id) {
+    return c.json({ error: 'Only the team owner can grant admin', code: 'OWNER_REQUIRED' }, 403);
+  }
 
   const memberCount = await c.env.DB.prepare(`
     SELECT COUNT(*) as count FROM team_members WHERE team_id = ?
@@ -269,42 +274,28 @@ router.post('/:id/members', requireAuth, async (c) => {
     }, 400);
   }
 
-  // Look up existing registered user by email — don't create phantom rows
+  // Every outcome below answers with the SAME status and body, so an admin cannot use this endpoint to
+  // learn which addresses have accounts (or which are verified, or already in the team).
+  const answer = () => c.json({
+    success: true,
+    message: 'If a verified account exists for that email, it has been added to the team.'
+  }, 201);
+
+  // Only a verified address can be added: an account made with someone else's email proves nothing
   const existingUser = await c.env.DB.prepare(`
-    SELECT id FROM users WHERE email = ?
+    SELECT id FROM users WHERE email = ? AND email_verified = 1
   `).bind(email.toLowerCase()).first();
-
-  if (!existingUser) {
-    // Same shape as success so team admins can't probe which emails have accounts
-    return c.json({
-      success: true,
-      message: 'If an account exists for that email, it has been added to the team.'
-    }, 201);
-  }
-
-  const memberId = nanoid(16);
+  if (!existingUser) return answer();
 
   try {
     await c.env.DB.prepare(`
       INSERT INTO team_members (id, team_id, user_id, email, role)
       VALUES (?, ?, ?, ?, ?)
-    `).bind(memberId, teamId, existingUser.id, email.toLowerCase(), role).run();
-
-    return c.json({
-      success: true,
-      member: {
-        id: memberId,
-        email,
-        role,
-        joined_at: new Date().toISOString()
-      }
-    }, 201);
+    `).bind(nanoid(16), teamId, existingUser.id, email.toLowerCase(), role).run();
   } catch (err) {
-    if (err.message.includes('UNIQUE')) {
-      return c.json({ error: 'User already in team', code: 'ALREADY_MEMBER' }, 409);
-    }
-    throw err;
+    if (!/UNIQUE/i.test(String(err?.message))) throw err;
   }
+  return answer();
 });
 
 /**

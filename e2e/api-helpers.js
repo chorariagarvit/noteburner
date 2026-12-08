@@ -46,13 +46,15 @@ export async function createMessage(request, { password = `Bb2#${crypto.randomBy
   return { ...(await res.json()), enc, authTag, password, text };
 }
 
-export async function newUser(request) {
+/** `verified: false` leaves the account as signup made it (email not yet confirmed). */
+export async function newUser(request, { verified = true } = {}) {
   const email = `t-${uniq()}@example.com`;
   const signup = await request.post(`${API}/auth/signup`, { data: { email, password: PASSWORD } });
   expect(signup.status(), await signup.text()).toBe(201);
   const login = await request.post(`${API}/auth/login`, { data: { email, password: PASSWORD } });
   expect(login.status()).toBe(200);
   const body = await login.json();
+  if (verified) d1(`UPDATE users SET email_verified = 1, verification_token = NULL WHERE id = '${body.user.id}'`);
   return { email, userId: body.user.id, token: body.sessionToken, headers: { 'X-Session-Token': body.sessionToken } };
 }
 
