@@ -121,7 +121,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [ ] Discord message creator (`/discord/create`): returns 501, same redesign needed
 
 ### Technical debt
-- After 10 Jan 2027: remove the festive season (hat, snow, tab icon): delete `frontend/src/festive/`, the two lines for it in `frontend/src/App.jsx`, `e2e/festive.spec.js` and `frontend/test/season.test.js` (the folder's README says the same)
+- Festive seasons: the dates are in the database now (`festival_seasons`, edited with SQL; see `frontend/src/festive/README.md`). After 10 Jan 2027 the Christmas look stays for next year: add the 2027 rows in the table before 7 Dec 2027, or remove the feature as the README describes
 - [ ] Snyk: replace the hard-coded test passwords in the end-to-end tests with random ones, and ignore the Turnstile false positive in the Snyk app
 
 ### Ideas (unscheduled)
