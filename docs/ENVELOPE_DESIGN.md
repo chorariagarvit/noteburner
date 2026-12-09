@@ -120,3 +120,14 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 3. **Where the picker sits.** Collapsed on the create page (proposed), or its own step?
 4. **Homepage highlight** in the same release or after (proposed: after).
 5. **The prototype look** (kraft envelope, dark stage): keep, or change the paper and background?
+
+## Decisions of 9 Dec 2026 (override anything above that disagrees)
+
+- **Headline.** The envelope is the headline feature of v2.0. It stays optional; the plain create flow remains the default.
+- **Custom seal.** Needs a verified login, not a paid plan. One seal per user at a time: the user can delete it and upload another (replace). Only the traced path is stored (`user_seals`, <= 8 KB), never the picture.
+- **Seal designs.** Flame, lock, key, flower, star, initial, plus the user's own. Wax is always red; there is no wax colour choice, so the wax-colour column is dropped from the data model.
+- **Paper.** Many paper colours and patterns (plain, linen, dots, stripes, sheen, holo), stored as plain ids, validated server-side.
+- **Letter typeface.** Six system-font choices (classic, typewriter, handwritten, modern, elegant, bold slab), stored as an id. Nothing is downloaded.
+- **Stage theme.** The stage follows NoteBurner's own theme: system, light or dark.
+- **Designer app.** The designer is a separate front-end app ("Envelope Studio", in the style of Supabase launch-week: a hero fan of envelopes, then a step tray: Paper, Pattern, Seal, Letter, Files). It shares the scene code with the recipient view and hands the chosen ids to the create page. Deployment shape (separate Pages project or workspace package) is still open.
+- Working prototype: `design-references/envelope-studio/index.html`.
