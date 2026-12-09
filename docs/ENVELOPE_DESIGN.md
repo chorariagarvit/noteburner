@@ -146,3 +146,11 @@ Build notes: the custom colour picker is a canvas hue/saturation wheel with a br
 - **Colour picker:** the picker stays where the prototype puts it (the Paper tab, with the Custom swatch opening the gamut modal).
 - **Studio deployment (final):** Studio is its own app in its own folder (`studio/`, its own build) but is published **under the main domain at `/studio/`, in the same Pages project**. Reasons: the login is a session token the browser keeps for the main site's address, not a cookie, so a separate subdomain could not see it; keeping one address means Studio is already logged in for the seal upload, replace and delete, with **no CORS change, no second sign-in and no token passed in a URL**. The scene code (envelope, seal, burn, pages) lives in a shared folder both apps import (no publishing). The main bundle stays small because Studio loads only when opened. The hand-off to the create page is a plain design code (ids and the `#rrggbb`), so no new server request. A subdomain was considered and rejected for the reasons above.
 - **Build start:** 14 Dec 2026, not before. Until then only design and the prototype change.
+
+## Download shredding (9 Dec 2026)
+
+Backend (checked in `backend/src/routes/media.js`): the file is only deleted from R2 after the message has been burned and the reader confirms the download (`DELETE /api/media/:fileId`, allowed only for files of a burned message, which are listed in `media_cleanup`); otherwise the burn's cleanup removes it after a grace period. So "downloaded means gone" already holds on the server.
+
+On screen: pressing **Download** on an attachment page tears that page into 10 vertical strips. They separate, fall and settle as a heap across the bottom of the envelope, and stay there. The page itself is left empty. Pressing **Burn it now** sets the strips alight with the letter (they glow, char and fade as ash). Reduced motion: the strips appear in the heap without the fall. Pure CSS and Web Animations in the browser; no new request.
+
+Implementation note: only the page in view takes clicks (the stacked pages and their containers ignore the pointer), because in a 3D stack the browser otherwise hands the click to the transparent container in front of a page.
