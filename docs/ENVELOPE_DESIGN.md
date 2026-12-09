@@ -140,4 +140,9 @@ Behaviours verified in the browser prototype (`design-references/envelope-studio
 
 Build notes: the custom colour picker is a canvas hue/saturation wheel with a brightness slider and a hex box (3 or 6 digits, validated); the wheel is pointer-only, so the hex box is the keyboard route. Handwritten falls back to the first installed script font and then to a generic cursive; bundling one font would be a download, so it would need an exception to the system-fonts rule.
 
-Still open: file names inside the encrypted body; where the picker sits on the create page; Studio deployment shape (separate Pages project or workspace package); build start date.
+## Decisions of 9 Dec 2026, part 2
+
+- **File names:** the browser also puts each file's name (and type and size) **inside the encrypted letter body**, and the attachment pages read them from there. The names and sizes the server already keeps as plain text stay as they are for now (user's call). Note for later: while the plain copy stays, the privacy gain of the encrypted copy is not realised; revisit if we want to drop the plain copy.
+- **Colour picker:** the picker stays where the prototype puts it (the Paper tab, with the Custom swatch opening the gamut modal).
+- **Studio deployment:** a **separate Cloudflare Pages project in the same repository** (a `studio/` folder), served from its own subdomain, with the scene code (envelope, seal, burn, pages) in a small **shared folder both apps import** (a workspace package, no publishing). Reasons: the designer and its assets stay out of the main app bundle; one repo and one set of tests; Pages on the free plan allows a second project at no cost; the hand-off to the create page is a plain design code (ids and the `#rrggbb`) in the link fragment, so no new server request.
+- **Build start:** 14 Dec 2026, not before. Until then only design and the prototype change.
