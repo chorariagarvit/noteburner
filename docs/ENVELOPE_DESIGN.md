@@ -131,3 +131,4 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 - **Stage theme.** The stage follows NoteBurner's own theme: system, light or dark.
 - **Designer app.** The designer is a separate front-end app ("Envelope Studio", in the style of Supabase launch-week: a hero fan of envelopes, then a step tray: Paper, Pattern, Seal, Letter, Files). It shares the scene code with the recipient view and hands the chosen ids to the create page. Deployment shape (separate Pages project or workspace package) is still open.
 - Working prototype: `design-references/envelope-studio/index.html`.
+- **Paper colours (added 9 Dec).** About 28 named colours plus a custom colour chosen on an RGB gamut wheel (hue and saturation on the wheel, brightness slider, hex box). A custom colour is stored as a validated `#rrggbb` string next to the paper id; patterns grew to 18.
