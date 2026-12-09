@@ -31,7 +31,7 @@ Seasonal extras (a diya seal for Diwali, a snowflake for Christmas) can be added
 
 ## Burning it by hand
 
-When a message was sent with an envelope, the opened letter has a **"Burn it now"** button (a real button, keyboard reachable, focus moves to it when the letter is open). Pressing it plays the burn: a lighter comes in from the side and lights the bottom edge of the letter, a jagged glowing char line climbs the page, embers drift up, and a small pile of ash is left; the status line then says it is gone and the link no longer works.
+When a message was sent with an envelope, the opened letter has a **"Burn it now"** button (a real button, keyboard reachable, focus moves to it when the letter is open). Pressing it plays the burn: a lighter comes in from the side and lights the bottom edge of the letter, a jagged glowing char line climbs the page, embers drift up, grey flakes of ash fall and settle into a visible pile in front of the envelope, which keeps growing until the letter is gone; the status line below the pile then says it is gone and the link no longer works. The same in the light and dark theme.
 
 - It calls the **existing burn** (`DELETE /api/messages/:id` with the proof the page already holds), sent when the flame starts, so closing the tab mid-animation still burns the message. No new endpoint.
 - For a one-view message the server has already marked it read; the button then simply makes the destruction visible and immediate. For a message with views left (or a group link) it destroys it for everyone at once.
@@ -43,7 +43,8 @@ When a message was sent with an envelope, the opened letter has a **"Burn it now
 If the message has files:
 
 - **On the outside (before the password):** a paper clip and a tag, "3 attachments", sit on the closed envelope. This is the only attachment fact shown before the password: **the count**. `GET /api/messages/:id/meta` returns it (`attachments: n`, derived from the file list the server already holds; no new request and no extra write). File names and sizes are never shown before the password.
-- **On the inside:** the letter becomes a **stack of pages**: page 1 is the message, then one page per file with a file icon, its name, type and size, and a Download button (the existing download, with the same password proof). Pages sit fanned behind the letter; "Back" and "Next" controls turn them (the turned page slides off to the left), with a live "Page 2 of 4" label. Burning burns every page.
+- **On the inside:** the letter becomes a **stack of pages**: page 1 is the message, then one page per file with a file icon, its name, type and size, and a Download button (the existing download, with the same password proof). Pages sit stacked behind the letter; "Back" and "Next" controls turn them like a book: the turned page swings over, stays resting on the **left** (its blank back showing) and the spread re-centres, with a live "Page 2 of 4" label.
+- **Burning burns every page.** On Burn, turned pages swing back, the pager hides and the whole bundle is fanned out (each page slightly tilted) so every page is seen burning together; the fire line is wider than the stack so no page escapes it. Afterwards no page and no "attachments" tag remains.
 - Without files nothing changes: one page, no clip.
 
 Open point: file names and sizes are currently kept by the server as plain text next to each stored file. To show them on the pages we should move them **into the encrypted message body** (the browser encrypts them with the text), which is also a privacy gain; the pages would read them from there.
@@ -132,3 +133,11 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 - **Designer app.** The designer is a separate front-end app ("Envelope Studio", in the style of Supabase launch-week: a hero fan of envelopes, then a step tray: Paper, Pattern, Seal, Letter, Files). It shares the scene code with the recipient view and hands the chosen ids to the create page. Deployment shape (separate Pages project or workspace package) is still open.
 - Working prototype: `design-references/envelope-studio/index.html`.
 - **Paper colours (added 9 Dec).** About 28 named colours plus a custom colour chosen on an RGB gamut wheel (hue and saturation on the wheel, brightness slider, hex box). A custom colour is stored as a validated `#rrggbb` string next to the paper id; patterns grew to 18.
+
+## Prototype notes (9 Dec 2026)
+
+Behaviours verified in the browser prototype (`design-references/envelope-studio/index.html`, light and dark): stamp comes down and presses the seal; seal breaks, letter slides out and unfolds; the designer shows the letter beside the envelope in the chosen typeface (the sample is not repeated in the Letter tab); turned pages rest on the left; Burn takes every page; ash falls and builds a pile; the broken seal and animated layers never block the Back/Next buttons (they ignore pointer events once spent).
+
+Build notes: the custom colour picker is a canvas hue/saturation wheel with a brightness slider and a hex box (3 or 6 digits, validated); the wheel is pointer-only, so the hex box is the keyboard route. Handwritten falls back to the first installed script font and then to a generic cursive; bundling one font would be a download, so it would need an exception to the system-fonts rule.
+
+Still open: file names inside the encrypted body; where the picker sits on the create page; Studio deployment shape (separate Pages project or workspace package); build start date.
