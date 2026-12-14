@@ -191,3 +191,5 @@
 .nbe .page-wrap.shredded .sheet { visibility: hidden; }
 .nbe .burned .clip-tag { display: none; }
 .nbe .burned .shreds { display: none; }
+/* Studio's design view shows the opened envelope at once, with no opening animation */
+.nbe.nbe-instant *, .nbe.nbe-instant *::before, .nbe.nbe-instant *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }

@@ -44,9 +44,10 @@ export function designStyle(design) {
 export default function EnvelopeScene({
   design, letter = '', sealLabel, hint, interactive = false, onSealClick,
   open = false, onUnfolded, burn = false, onBurned, withBurn = false, stampRun = 0, onStamped, withStamp = false, className = '',
-  attachments = 0, files = [], page = 0, labels = {}, downloading = {}, onDownload,
+  attachments = 0, files = [], page = 0, labels = {}, downloading = {}, onDownload, instant = false,
 }) {
   const reduced = useReducedMotion();
+  const quick = reduced || instant;   // `instant`: show the opened envelope at once, as Studio's design view does
   const [seal, setSeal] = useState('sealed');        // sealed | cracking | broken
   const [opened, setOpened] = useState(false);
   const [unfolded, setUnfolded] = useState(false);
@@ -72,12 +73,12 @@ export default function EnvelopeScene({
     }
     setSeal('cracking');
     const timers = [
-      setTimeout(() => setSeal('broken'), reduced ? 0 : OPEN_MS.crack),
-      setTimeout(() => setOpened(true), reduced ? 0 : OPEN_MS.flap),
-      setTimeout(() => { setUnfolded(true); callbacks.current.onUnfolded?.(); }, reduced ? OPEN_MS.quick : OPEN_MS.unfolded),
+      setTimeout(() => setSeal('broken'), quick ? 0 : OPEN_MS.crack),
+      setTimeout(() => setOpened(true), quick ? 0 : OPEN_MS.flap),
+      setTimeout(() => { setUnfolded(true); callbacks.current.onUnfolded?.(); }, quick ? OPEN_MS.quick : OPEN_MS.unfolded),
     ];
     return () => timers.forEach(clearTimeout);
-  }, [open, reduced]);
+  }, [open, quick]);
 
   // a file that was downloaded leaves the list: its page is torn into strips, then dropped from the stack; a new file joins it
   useEffect(() => {
@@ -124,7 +125,7 @@ export default function EnvelopeScene({
   const text = <p>{letter}</p>;
 
   return (
-    <div className={`nbe ${className}`} style={paperStyle} aria-hidden={interactive ? undefined : 'true'}>
+    <div className={`nbe${instant ? ' nbe-instant' : ''} ${className}`} style={paperStyle} aria-hidden={interactive ? undefined : 'true'}>
       <div className={envelopeClass}>
         <div style={{ position: 'absolute', inset: 0, transformStyle: 'preserve-3d' }} className="env-body">
           <div className="env-back" />
@@ -185,14 +186,86 @@ export default function EnvelopeScene({
             <div className="stamper" aria-hidden="true">
               <div className="tool"><div className="handle" /><div className="collar" /><div className="base" /></div>
               <svg className="hand" viewBox="0 0 116 130" aria-hidden="true" focusable="false">
-                <polygon points="52,26 82,34 214,-118 178,-156" fill="#352d28" />
-                <polygon points="50,18 84,28 92,12 58,2" fill="#efe7da" stroke="#c8b9a2" strokeWidth="1.5" />
-                <ellipse cx="52" cy="54" rx="34" ry="28" fill="#f6efe4" stroke="#c8b9a2" strokeWidth="2" />
-                <rect x="30" y="56" width="44" height="13" rx="6.5" fill="#faf5ec" stroke="#c8b9a2" strokeWidth="1.5" />
-                <rect x="30" y="69" width="44" height="13" rx="6.5" fill="#faf5ec" stroke="#c8b9a2" strokeWidth="1.5" />
-                <rect x="32" y="82" width="40" height="12" rx="6" fill="#faf5ec" stroke="#c8b9a2" strokeWidth="1.5" />
-                <path d="M26 44c-10 4-14 18-6 30 4 6 12 4 12-3 0-8 0-18 4-24z" fill="#faf5ec" stroke="#c8b9a2" strokeWidth="1.5" />
-              </svg>
+  <defs>
+    <linearGradient id="nbe-h-skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stopColor="#c98d66"/><stop offset=".14" stopColor="#e8b28c"/><stop offset=".32" stopColor="#f6d3b8"/><stop offset=".62" stopColor="#e3a67f"/><stop offset="1" stopColor="#b47550"/>
+    </linearGradient>
+    <linearGradient id="nbe-h-back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stopColor="#f1c6a6"/><stop offset=".5" stopColor="#dfa47d"/><stop offset="1" stopColor="#b9774f"/>
+    </linearGradient>
+    <radialGradient id="nbe-h-knuckle" cx=".4" cy=".3" r=".8">
+      <stop offset="0" stopColor="#f8dcc4"/><stop offset=".55" stopColor="#e6ae88"/><stop offset="1" stopColor="#c68560" stopOpacity="0"/>
+    </radialGradient>
+    <linearGradient id="nbe-h-nail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fdf0e8"/><stop offset=".6" stopColor="#f1cdbd"/><stop offset="1" stopColor="#dfa795"/></linearGradient>
+    <linearGradient id="nbe-h-sleeve" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#4c423b"/><stop offset=".55" stopColor="#352d28"/><stop offset="1" stopColor="#211b16"/></linearGradient>
+    <linearGradient id="nbe-h-cuff" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fdfaf4"/><stop offset=".6" stopColor="#e9e3d7"/><stop offset="1" stopColor="#bdb5a6"/></linearGradient>
+    <filter id="nbe-h-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".8"/></filter>
+  </defs>
+
+  {/* sleeve with a few folds, and a shirt cuff */}
+  <polygon points="78,20 110,32 234,-118 194,-160" fill="url(#nbe-h-sleeve)"/>
+  <g stroke="#14100c" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".45" filter="url(#nbe-h-soft)">
+    <path d="M92 8 C110 -8 128 -22 146 -44"/><path d="M104 14 C124 -6 144 -28 164 -56"/><path d="M116 22 C140 -4 162 -34 184 -70"/>
+  </g>
+  <path d="M96 6 C112 -8 130 -24 146 -42" stroke="#6a5e55" strokeWidth="1.2" strokeLinecap="round" fill="none" opacity=".5"/>
+  <polygon points="72,27 114,40 130,22 88,8" fill="url(#nbe-h-cuff)"/>
+  <path d="M72 27 L114 40" stroke="#a79e90" strokeWidth="1" opacity=".7"/>
+  <path d="M88 8 L130 22" stroke="#fff" strokeWidth="1" opacity=".7"/>
+
+  {/* wrist and the back of the hand */}
+  <path d="M74 32 C80 28 94 30 104 38 L108 56 C98 62 82 60 70 54 Z" fill="url(#nbe-h-back)"/>
+  <path d="M60 58 C58 44 72 34 88 36 C102 38 110 52 110 68 L110 98 C110 108 102 114 94 112 L66 108 C60 106 58 98 60 90 Z" fill="url(#nbe-h-back)"/>
+  <g stroke="#a96a47" strokeWidth="1.1" strokeLinecap="round" fill="none" opacity=".5" filter="url(#nbe-h-soft)">
+    <path d="M72 42 C78 50 86 56 94 58"/><path d="M82 40 C88 48 96 54 104 56"/><path d="M92 40 C98 46 104 52 108 54"/>
+  </g>
+  <path d="M70 44 C82 38 98 42 104 52" stroke="#fff" strokeWidth="2" strokeLinecap="round" fill="none" opacity=".25" filter="url(#nbe-h-soft)"/>
+
+  {/* the thumb, behind the fingers on the near side */}
+  <path d="M44 100 C22 100 4 90 4.5 74 C5 62 11 53 19 53 C29 53.4 40 58 40 69 C40 77 42 84 44 88 Z" fill="url(#nbe-h-skin)"/>
+  <path d="M10 62 C8 74 12 88 26 97" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity=".35" filter="url(#nbe-h-soft)"/>
+  <g stroke="#9c5f3f" strokeWidth=".9" strokeLinecap="round" fill="none" opacity=".6"><path d="M10 80 Q17 83 25 81"/><path d="M11 83.4 Q17 86 24 84.4"/></g>
+  <path d="M11.5 60.5 C11.5 55.4 16.6 53.4 21.4 54.6 C24.4 57 24.6 63.4 22 66.4 C17 68 11.5 66 11.5 60.5 Z" fill="url(#nbe-h-nail)" stroke="#c28f80" strokeWidth=".6" transform="rotate(-8 18 60)"/>
+  
+  {/* four fingers wrapped round the handle */}
+  <g>
+    <path d="M100 56 C84 54.5 60 54.5 40 55.5 C30 56 23.5 60 23.5 63.5 C23.5 68 30 71 40 71.2 C60 72 84 72 100 71 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M100 70.5 C84 69.5 60 70 42 70.5 C32 71 25.5 75 25.5 78.5 C25.5 83 32 86 42 86.2 C60 87 84 87 100 86 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M100 85.5 C84 84.5 62 85 46 85.5 C36 86 28.5 89.5 28.5 92 C28.5 96 36 99 46 99 C62 99.8 84 99.8 100 99 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M99 98.8 C84 98 66 98.5 50 99 C40 99.4 34 102 34 104.5 C34 108 41 110.5 50 110.6 C66 111 84 111 99 110.5 Z" fill="url(#nbe-h-skin)"/>
+    {/* shadow where one finger rests on the next */}
+    <g stroke="#6b3a22" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".4" filter="url(#nbe-h-soft)">
+      <path d="M32 71.6 C56 72.6 84 72.6 98 71.4"/><path d="M34 86.6 C58 87.6 84 87.6 98 86.4"/><path d="M40 99.6 C62 100.4 84 100.4 98 99.4"/>
+    </g>
+    {/* highlights along the top of each finger */}
+    <g stroke="#fff" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity=".4" filter="url(#nbe-h-soft)">
+      <path d="M36 58.5 C58 57.5 82 57.5 96 58.5"/><path d="M38 73.5 C60 72.5 82 72.5 96 73.5"/><path d="M42 88 C62 87 82 87 96 88"/><path d="M46 100.8 C64 100.2 82 100.2 94 100.8"/>
+    </g>
+    {/* joints: the creases over the middle knuckles, and the ones near the tips */}
+    <g stroke="#9c5f3f" strokeWidth=".9" strokeLinecap="round" fill="none" opacity=".6">
+      <path d="M71 58 Q69.4 63.6 71 69"/><path d="M74.5 58.6 Q73 63.6 74.5 68.4"/><path d="M78 58 Q76.6 63.6 78 69"/>
+      <path d="M71 73 Q69.4 78.4 71 84"/><path d="M74.5 73.6 Q73 78.4 74.5 83.4"/><path d="M78 73 Q76.6 78.4 78 84"/>
+      <path d="M71 87.4 Q69.6 92.4 71 97.4"/><path d="M74.5 88 Q73.2 92.4 74.5 96.8"/><path d="M78 87.4 Q76.8 92.4 78 97.4"/>
+      <path d="M72 100.6 Q70.8 104.8 72 109"/><path d="M75.5 101 Q74.4 104.8 75.5 108.6"/>
+      <path d="M46 57.4 Q44.6 63 46 69.6"/><path d="M49.5 57.8 Q48.2 63 49.5 69"/>
+      <path d="M47 72.4 Q45.6 78.4 47 84.4"/><path d="M50.5 72.8 Q49.2 78.4 50.5 84"/>
+      <path d="M50 87.2 Q48.6 92.4 50 97.6"/><path d="M53.5 87.6 Q52.2 92.4 53.5 97.2"/>
+    </g>
+    {/* nails at the tips */}
+    <g fill="url(#nbe-h-nail)" stroke="#c28f80" strokeWidth=".6">
+      <path d="M26 63.5 C26 59.8 31 58.4 36.6 59 C38.4 60.6 38.4 66.4 36.6 68 C31 68.6 26 67.2 26 63.5 Z"/>
+      <path d="M28 78.5 C28 74.8 33 73.4 38.6 74 C40.4 75.6 40.4 81.4 38.6 83 C33 83.6 28 82.2 28 78.5 Z"/>
+      <path d="M31 92 C31 88.6 35.6 87.6 40.8 88.2 C42.4 89.6 42.4 94.4 40.8 95.8 C35.6 96.4 31 95.4 31 92 Z"/>
+      <path d="M36.4 104.5 C36.4 101.6 40.4 100.8 45 101.4 C46.4 102.6 46.4 106.4 45 107.6 C40.4 108.2 36.4 107.4 36.4 104.5 Z"/>
+    </g>
+  </g>
+
+  {/* the knuckles stand out where the fingers meet the hand */}
+  <g>
+    <ellipse cx="97" cy="63.5" rx="9" ry="9" fill="url(#nbe-h-knuckle)"/><ellipse cx="99" cy="78.5" rx="9" ry="9" fill="url(#nbe-h-knuckle)"/>
+    <ellipse cx="99" cy="92.5" rx="8.6" ry="8.6" fill="url(#nbe-h-knuckle)"/><ellipse cx="96" cy="104.5" rx="8" ry="7.6" fill="url(#nbe-h-knuckle)"/>
+  </g>
+
+  </svg>
             </div>
           </>
         )}

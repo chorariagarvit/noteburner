@@ -323,7 +323,7 @@ test.describe('Viral Mechanics Features', () => {
     await expect(hero).toBeVisible();
 
     // Check for background elements
-    const hasGradient = await page.locator('.bg-gradient-to-br, .bg-gradient-to-r').isVisible();
+    const hasGradient = await page.locator('.bg-gradient-to-br, .bg-gradient-to-r').first().isVisible();   // (first: the home page has more than one gradient section)
     expect(hasGradient).toBeTruthy();
   });
 

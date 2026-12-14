@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Burn it now.** The recipient can destroy the letter on the spot, with a lighter, fire and ash. It uses the same delete as before.
 - **Attachments as pages.** The closed envelope shows a paper clip and how many files there are (never their names). Inside, each file is a page behind the letter, turned with Back and Next. Downloading a file tears its page into strips; burning the letter takes every page. File names travel inside the encrypted letter.
 - **Your own seal.** A signed-in user with a confirmed email can press their own mark into the wax: choose a picture (PNG, JPG, WebP or SVG, up to 1 MB), your browser turns it into a one-colour outline with a live preview, and only the outline is saved, never the picture. One seal per account, 3 saves a day; deleting or replacing it shows the flame on letters already sealed with it.
+- **A "New" section on the home page** with a small stamping envelope (it loads only when you scroll near it, and stands still with reduced motion) and a button that opens the create page with an envelope already chosen.
+- **Envelope Studio shows the envelope opened, with the letter on top,** as your recipient will see it (with a switch to see it sealed), and the stamping hand is now a realistic drawing.
 - **Six languages** for all of it (English, Spanish, French, German, Hindi, Chinese).
 
 ### Technical

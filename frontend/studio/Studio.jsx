@@ -39,6 +39,7 @@ export default function Studio() {
   const [design, setDesign] = useState(() => parseCode(decodeURIComponent(globalThis.location.hash.slice(1))) ?? { ...DEFAULT_DESIGN });
   const [started, setStarted] = useState(() => globalThis.location.hash.length > 1 && parseCode(decodeURIComponent(globalThis.location.hash.slice(1))) !== null);
   const [step, setStep] = useState('paper');
+  const [view, setView] = useState('open');   // the picture while designing: the envelope opened with its letter (as the recipient sees it) or sealed
   const [preview, setPreview] = useState(false);
   const [stampRun, setStampRun] = useState(0);
   const [stamping, setStamping] = useState(false);
@@ -85,7 +86,7 @@ export default function Studio() {
   const letterStyle = { fontFamily: font.stack, fontStyle: font.style ?? 'normal', fontWeight: font.weight ?? 400, fontSize: font.size };
 
   const begin = (paper) => { if (paper) set({ paper }); setStarted(true); setStatus(t('envelope.statusIntro')); };
-  const sealIt = () => { setStamping(true); setStampRun((n) => n + 1); setStatus(t('envelope.sealing')); };
+  const sealIt = () => { setView('sealed'); setStamping(true); setStampRun((n) => n + 1); setStatus(t('envelope.sealing')); };
   const startPreview = () => { setPreview(true); setStatus(t('envelope.statusPreview')); };
   const stopPreview = () => { setPreview(false); setOpen(false); setBurn(false); setUnfolded(false); setStatus(t('envelope.statusIntro')); };
   const useIt = () => {
@@ -133,10 +134,19 @@ export default function Studio() {
               design={design} letter={sampleLetter} withStamp withBurn
               sealLabel={t('envelope.breakSealLabel')} hint={t('envelope.breakSeal')}
               interactive={preview && !open} onSealClick={() => { setOpen(true); setStatus(t('envelope.opened')); }}
-              open={open} onUnfolded={() => setUnfolded(true)} burn={burn} onBurned={() => setStatus(t('envelope.burned'))}
+              open={preview ? open : view === 'open'} instant={!preview && view === 'open'} onUnfolded={() => setUnfolded(true)} burn={burn} onBurned={() => setStatus(t('envelope.burned'))}
               stampRun={stampRun} onStamped={() => { setStamping(false); setStatus(t('envelope.statusSealed')); }}
             />
           </div>
+          {!preview && (
+            <div role="radiogroup" aria-label={t('envelope.viewLabel')} className="mt-3 flex justify-center gap-2">
+              {['open', 'sealed'].map((v) => (
+                <Choice key={v} name="view" value={v} label={t(`envelope.view${v === 'open' ? 'Opened' : 'Sealed'}`)} checked={view === v} onChange={() => setView(v)} className="min-h-10 px-4 text-sm">
+                  {t(`envelope.view${v === 'open' ? 'Opened' : 'Sealed'}`)}
+                </Choice>
+              ))}
+            </div>
+          )}
           <p role="status" className="mt-3 min-h-6 text-center text-gray-700 dark:text-gray-300">{status}</p>
           {preview && unfolded && !burn && (
             <div className="text-center">
@@ -148,12 +158,14 @@ export default function Studio() {
               </button>
             </div>
           )}
+          {(preview || view === 'sealed') && (
           <div className="mx-auto mt-5 max-w-sm rotate-1 rounded bg-[#faf3e3] p-4 pb-7 text-[#3b3326] shadow-md" style={letterStyle} data-testid="sample-letter">
             <p className="m-0 mb-1.5">{t('envelope.sampleGreeting')}</p>
             <p className="m-0 mb-1.5">{t('envelope.sampleBody')}</p>
             <p className="m-0"><em>{t('envelope.sampleEnd')}</em></p>
             <span className="mt-2 block text-center font-sans text-[11px] font-semibold not-italic text-[#5f523f]">{t('envelope.letterCaption')}</span>
           </div>
+          )}
         </section>
 
         <aside className="card self-start">
@@ -170,7 +182,7 @@ export default function Studio() {
                 {STEPS.map((s) => (
                   <button
                     key={s} type="button" role="tab" id={`tab-${s}`} aria-selected={step === s} aria-controls={`panel-${s}`}
-                    onClick={() => setStep(s)}
+                    onClick={() => { setStep(s); setView(s === 'seal' ? 'sealed' : 'open'); }}
                     className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 aria-selected:border-primary-700 aria-selected:bg-primary-700 aria-selected:text-white dark:border-gray-600 dark:text-gray-200"
                   >
                     {t(`envelope.step${s[0].toUpperCase()}${s.slice(1)}`)}

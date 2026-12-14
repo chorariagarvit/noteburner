@@ -1093,6 +1093,13 @@
     "ownErrComplex": "这张图片太复杂。请换一张更简单的。",
     "ownErrSave": "无法保存你的印章：{reason}",
     "ownErrLoad": "无法连接到你的账号，请重试。",
-    "ownMine": "你已保存的印章"
+    "ownMine": "你已保存的印章",
+    "homeBadge": "新功能",
+    "homeTitle": "用封好的信封发送",
+    "homeBody": "选择信纸、图案和蜡封，甚至用你自己的图案。收件人拆开封蜡、输入密码，信就展开了。附上文件，它们会变成一页页信纸。读完后，它就会焚毁。",
+    "homeCta": "制作信封",
+    "viewLabel": "显示信封",
+    "viewOpened": "已拆开",
+    "viewSealed": "已封好"
   }
 }

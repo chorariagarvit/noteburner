@@ -426,6 +426,72 @@ test.describe('Your own seal', () => {
   });
 });
 
+
+// ---- Stage 3: the home page highlight ----
+const homeSection = (page) => page.getByRole('region', { name: 'Send it in a sealed envelope' });
+
+test.describe('The home page highlight', () => {
+  test('announces the feature with real text, and the picture is not downloaded until the section is near', async ({ page }) => {
+    const scripts = [];
+    page.on('request', (r) => { if (/EnvelopeScene|HomeEnvelope/.test(r.url())) scripts.push(r.url()); });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();   // the first screen is up
+    await expect(homeSection(page).getByText('New', { exact: true })).toBeAttached();
+    await expect(homeSection(page).getByRole('button', { name: 'Make an envelope' })).toBeAttached();
+    expect(scripts, 'nothing of the envelope is loaded for the first screen').toEqual([]);
+    await expect(page.locator('.nbe')).toHaveCount(0);
+
+    await homeSection(page).scrollIntoViewIfNeeded();
+    await expect(page.locator('.nbe')).toHaveCount(1);
+    expect(scripts.length).toBeGreaterThan(0);
+  });
+
+  test('the picture is hidden from assistive technology while the text beside it stays', async ({ page }) => {
+    await page.goto('/');
+    await homeSection(page).scrollIntoViewIfNeeded();
+    await expect(page.locator('.nbe')).toHaveCount(1);
+    expect(await page.locator('.nbe').evaluate((el) => !!el.closest('[aria-hidden="true"]'))).toBe(true);
+    await expect(homeSection(page).getByRole('heading', { level: 2 })).toHaveText('Send it in a sealed envelope');
+  });
+
+  test('the button leaves an envelope on the create page, ready to change', async ({ page }) => {
+    await page.goto('/');
+    await homeSection(page).getByRole('button', { name: 'Make an envelope' }).click();
+    await expect(page).toHaveURL(/\/create$/);
+    await expect(page.getByText('Your envelope is ready: Kraft, Linen, Flame')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Change the design' })).toBeVisible();
+  });
+
+  test('is in the visitor\'s language', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('noteburner_locale', 'de'));
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Im versiegelten Umschlag senden' }).getByRole('button', { name: 'Umschlag erstellen' })).toBeAttached();
+  });
+
+  test.describe('with motion', () => {
+    test.use({ reducedMotion: 'no-preference' });
+    test('stamps while it is on screen, and again later', async ({ page }) => {
+      test.skip(test.info().project.name !== 'chromium', 'the timing is the same in every engine');
+      await page.goto('/');
+      await homeSection(page).scrollIntoViewIfNeeded();
+      await expect(page.locator('.nbe .envelope.stamping')).toHaveCount(1, { timeout: 10_000 });
+      await expect(page.locator('.nbe .envelope.stamping')).toHaveCount(0, { timeout: 10_000 });   // done
+      await expect(page.locator('.nbe .envelope.stamping')).toHaveCount(1, { timeout: 10_000 });   // and again
+    });
+  });
+
+  test.describe('with reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('stands still: the finished seal, never a stamping', async ({ page }) => {
+      await page.goto('/');
+      await homeSection(page).scrollIntoViewIfNeeded();
+      await expect(page.locator('.nbe')).toHaveCount(1);
+      await page.waitForTimeout(1500);
+      await expect(page.locator('.nbe .envelope.stamping')).toHaveCount(0);
+    });
+  });
+});
+
 test.describe('Envelope Studio', () => {
   test.use({ reducedMotion: 'reduce' });
   // "Use this envelope" closes Studio's tab when the create page opened it (Firefox allows that for script-opened pages, which
@@ -572,6 +638,13 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Save this seal' }).click();
       await expect(page.getByText('Your seal is saved and chosen.')).toBeVisible();
       await scan(page, 'own seal, saved');
+    });
+
+    test('the home page with its envelope section', async ({ page }) => {
+      await page.goto('/');
+      await homeSection(page).scrollIntoViewIfNeeded();
+      await expect(page.locator('.nbe')).toHaveCount(1);
+      await scan(page, 'home page');
     });
 
     test('the create page with an envelope chosen, and after sending', async ({ page }) => {

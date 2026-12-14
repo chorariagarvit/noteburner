@@ -1093,6 +1093,13 @@
     "ownErrComplex": "Esa imagen es demasiado detallada. Prueba una más simple.",
     "ownErrSave": "No se pudo guardar tu sello: {reason}",
     "ownErrLoad": "No se pudo acceder a tu cuenta. Inténtalo de nuevo.",
-    "ownMine": "Tu sello guardado"
+    "ownMine": "Tu sello guardado",
+    "homeBadge": "Nuevo",
+    "homeTitle": "Envíalo en un sobre sellado",
+    "homeBody": "Elige el papel, el patrón y el sello de cera, incluso tu propia marca. Tu destinatario rompe el sello, escribe la contraseña y la carta se despliega. Adjunta archivos y llegan como páginas. Cuando se lee, se quema.",
+    "homeCta": "Crear un sobre",
+    "viewLabel": "Mostrar el sobre",
+    "viewOpened": "Abierto",
+    "viewSealed": "Sellado"
   }
 }

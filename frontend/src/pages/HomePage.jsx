@@ -6,6 +6,7 @@ import { useStats } from '../hooks/useStats';
 
 // Page Components
 import HeroSection from '../components/home/HeroSection';
+import EnvelopeSection from '../components/home/EnvelopeSection';
 import FeaturesSection from '../components/home/FeaturesSection';
 import EnterpriseFeaturesSection from '../components/home/EnterpriseFeaturesSection';
 import HowItWorksSection from '../components/home/HowItWorksSection';
@@ -44,6 +45,7 @@ function HomePage() {
   return (
     <div className="min-h-[calc(100vh-8rem)]">
       <HeroSection stats={stats} statsLoading={statsLoading} />
+      <EnvelopeSection />
       <FeaturesSection />
       <EnterpriseFeaturesSection />
       <HowItWorksSection />

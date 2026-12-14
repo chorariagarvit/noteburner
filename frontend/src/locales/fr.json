@@ -1093,6 +1093,13 @@
     "ownErrComplex": "Cette image est trop détaillée. Essayez-en une plus simple.",
     "ownErrSave": "Votre sceau n’a pas pu être enregistré : {reason}",
     "ownErrLoad": "Votre compte n’est pas joignable. Réessayez.",
-    "ownMine": "Votre sceau enregistré"
+    "ownMine": "Votre sceau enregistré",
+    "homeBadge": "Nouveau",
+    "homeTitle": "Envoyez-le dans une enveloppe scellée",
+    "homeBody": "Choisissez le papier, le motif et le sceau de cire, même votre propre marque. Votre destinataire brise le sceau, saisit le mot de passe, et la lettre se déplie. Joignez des fichiers : ils arrivent sous forme de pages. Une fois lue, elle brûle.",
+    "homeCta": "Créer une enveloppe",
+    "viewLabel": "Afficher l’enveloppe",
+    "viewOpened": "Ouverte",
+    "viewSealed": "Scellée"
   }
 }

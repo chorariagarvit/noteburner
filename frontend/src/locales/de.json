@@ -1093,6 +1093,13 @@
     "ownErrComplex": "Das Bild ist zu detailliert. Probiere ein einfacheres.",
     "ownErrSave": "Dein Siegel konnte nicht gespeichert werden: {reason}",
     "ownErrLoad": "Dein Konto ist nicht erreichbar. Versuche es erneut.",
-    "ownMine": "Dein gespeichertes Siegel"
+    "ownMine": "Dein gespeichertes Siegel",
+    "homeBadge": "Neu",
+    "homeTitle": "Im versiegelten Umschlag senden",
+    "homeBody": "Wähle Papier, Muster und Wachssiegel, sogar dein eigenes Zeichen. Dein Empfänger bricht das Siegel, gibt das Passwort ein, und der Brief entfaltet sich. Hänge Dateien an, sie kommen als Seiten an. Ist er gelesen, verbrennt er.",
+    "homeCta": "Umschlag erstellen",
+    "viewLabel": "Umschlag anzeigen",
+    "viewOpened": "Geöffnet",
+    "viewSealed": "Versiegelt"
   }
 }

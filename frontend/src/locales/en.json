@@ -1093,6 +1093,13 @@
     "ownErrComplex": "That picture is too detailed. Try a simpler one.",
     "ownErrSave": "Your seal could not be saved: {reason}",
     "ownErrLoad": "Your account could not be reached. Try again.",
-    "ownMine": "Your saved seal"
+    "ownMine": "Your saved seal",
+    "homeBadge": "New",
+    "homeTitle": "Send it in a sealed envelope",
+    "homeBody": "Pick the paper, the pattern and the wax seal, even your own mark. Your recipient breaks the seal, enters the password, and the letter unfolds. Attach files and they arrive as pages. When it is read, it burns.",
+    "homeCta": "Make an envelope",
+    "viewLabel": "Show the envelope",
+    "viewOpened": "Opened",
+    "viewSealed": "Sealed"
   }
 }
