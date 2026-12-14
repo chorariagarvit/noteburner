@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-14
+
+### Added - Envelopes
+- **Send a message in a sealed envelope.** Choose the paper (28 colours or your own), a pattern, a wax seal and the typeface of the letter in **Envelope Studio** (`/studio/`), and the recipient gets a sealed envelope: they break the seal, enter the password, and the letter unfolds. Everything is drawn with CSS and SVG: no pictures are downloaded, and it respects "reduce motion".
+- **Stamping on your side.** After you create the message, the wax is stamped on the envelope (with a Skip button).
+- **Burn it now.** The recipient can destroy the letter on the spot, with a lighter, fire and ash. It uses the same delete as before.
+- **Attachments as pages.** The closed envelope shows a paper clip and how many files there are (never their names). Inside, each file is a page behind the letter, turned with Back and Next. Downloading a file tears its page into strips; burning the letter takes every page. File names travel inside the encrypted letter.
+- **Your own seal.** A signed-in user with a confirmed email can press their own mark into the wax: choose a picture (PNG, JPG, WebP or SVG, up to 1 MB), your browser turns it into a one-colour outline with a live preview, and only the outline is saved, never the picture. One seal per account, 3 saves a day; deleting or replacing it shows the flame on letters already sealed with it.
+- **Six languages** for all of it (English, Spanish, French, German, Hindi, Chinese).
+
+### Technical
+- **Two new migrations, apply both to production before deploying the Worker:** `0018_envelope.sql` (a nullable `messages.envelope` column) and `0019_user_seals.sql` (`user_seals`, one row per account). Both have rollback files.
+- **API:** `POST /api/messages` accepts an optional `envelope` design code (checked against allow-lists, at most 64 characters); `GET /api/messages/:id/meta` returns `envelope`, `attachments` (envelope messages only) and `sealPath` (own seals only); new `GET/POST/DELETE /api/seals`. Group messages and `/api/v1` do not take an envelope yet.
+- **Envelope Studio is a second page of the same build**, loaded only when opened. The envelope code is a lazy chunk: a message with no envelope costs no extra request, no extra database write and no extra download. A recipient's envelope code is about 14 KB gzipped (more than the 6 KB planned: burn, ash, attachments and your own seal were added).
+- A seal outline is only drawing commands inside a 100 by 100 box (at most 600 commands and 8 KB), checked by the server and the browser with the same rules; it is drawn by our own SVG template, so it can never carry a script, a link or an image.
+
+### Changed
+- The countdown on a message uses a darker orange so it passes the colour contrast check.
+
+### Fixed
+- The hand-off from Envelope Studio to the create page no longer loses the chosen envelope when the page reloads or mounts twice.
+
+---
+
 ## [1.18.0] - 2026-12-08
 
 ### Added - Team invitations and a safer sharing model

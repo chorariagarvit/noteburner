@@ -2,7 +2,7 @@
 
 **Mission**: Make NoteBurner the go-to platform for secure, self-destructing messages.
 
-**Current version**: v1.18.0 (Dec 8, 2026) · **Next**: v1.19.0 (the envelope feature, from 14 Dec), picked from section 2
+**Current version**: v2.0.0 (Dec 14, 2026) · **Next**: v2.1.0, picked from section 2
 
 > This file covers **status and what's next**. Details live elsewhere:
 > - [CHANGELOG.md](CHANGELOG.md): what shipped in each version
@@ -58,6 +58,7 @@ The release that turns the app from "stores the settings" into "enforces them", 
 
 | Version | Released | Focus |
 |---|---|---|
+| v2.0.0 | Dec 14, 2026 | Envelopes: send a message in a sealed envelope (paper, pattern, seal, typeface), attachments as a stack of pages, Burn it now, your own seal; Envelope Studio at /studio/ |
 | v1.18.0 | Dec 8, 2026 | Security review of the whole code (every finding fixed), team invitations, limits on everything anonymous callers can create, festive season dates in the database, version in the footer |
 | v1.17.3 | Dec 4, 2026 | Festive season (Santa hat and snow) |
 | v1.17.0 | Nov 30, 2026 | Webhook delivery (signed, retried), Settings page with the theme choice, rollback files for every migration, SonarCloud cleanup |
@@ -85,9 +86,19 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 
 ## 2. What's next
 
-**Version plan:** releases before 25 Dec 2026 stay 1.x (1.18, then 1.19); from 25 Dec 2026 the app moves to **v2** (v2.0.0). The version numbers have followed the week count since the early releases (v1.12 was week 12), so the item parked for "week 19" is v1.19.
+**Version plan:** the envelope feature is the headline of **v2.0.0** (14 Dec 2026), earlier than the 25 Dec first planned, so the app is now on v2. Before that the version numbers followed the week count (v1.12 was week 12); from v2 they follow the features.
 
-**v1.19.0** is picked from the open items below. In order of urgency:
+**v2.1.0** is picked from the open items below. In order of urgency:
+
+### v2.0.0 (Dec 14, 2026): envelopes
+- [x] Envelope Studio and the sealed envelope: recipient view, password dialog, unfolding letter, stamping on the sender's page (migration `0018_envelope.sql`)
+- [x] Attachments as pages: paper clip and count, Back and Next, torn-up downloads, every page burns
+- [x] Burn it now, with the lighter and the ash
+- [x] Your own seal: traced in the browser, only the outline stored (migration `0019_user_seals.sql`: apply 0018 and 0019 to production **before** deploying the Worker)
+- [ ] Stage 3: a homepage highlight for the feature
+- [ ] Stage 4: group messages and the `/api/v1` field, then (optionally) the extension
+- [ ] A report link on a custom seal
+- [ ] Run the whole end-to-end suite on all five browsers before the release (the envelope, view and create specs were run on all five; the rest of the suite only on Chromium)
 
 ### v1.18.0 (Dec 8, 2026): security review, team invitations, festive season dates
 - [x] A full security review of the code (Claude Security scan, a pen-test pass and an outside report) and a fix for every finding, each with a test; details are kept private until everyone has updated. See the Unreleased section of [CHANGELOG.md](CHANGELOG.md)
@@ -195,4 +206,4 @@ Solo project for now, open to collaboration in Q2:
 
 ---
 
-**Last updated**: Dec 8, 2026 · **Current version**: v1.18.0 · **Next release**: v1.19.0
+**Last updated**: Dec 14, 2026 · **Current version**: v2.0.0 · **Next release**: v2.1.0
