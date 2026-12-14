@@ -1,0 +1,12 @@
+/* Envelope Studio's hero: a slowly turning ring of envelopes. CSS 3D only, no canvas, no library, no request. */
+.nbs-fan { height: 330px; perspective: 1300px; position: relative; overflow: hidden; }
+.nbs-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; animation: nbs-spin 70s linear infinite; }
+.nbs-fan:hover .nbs-ring { animation-play-state: paused; }
+@keyframes nbs-spin { to { transform: rotateY(-360deg); } }
+.nbs-mini {
+  position: absolute; left: -90px; top: -60px; width: 180px; height: 120px; border-radius: 8px; background: var(--c); backface-visibility: hidden;
+  transform: rotateY(calc(var(--i) * 30deg)) translateZ(430px); box-shadow: 0 10px 24px #0004; overflow: hidden;
+}
+.nbs-mini::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--c), #fff 26%), color-mix(in srgb, var(--c), #000 8%)); clip-path: polygon(0 0, 100% 0, 50% 62%); }
+.nbs-mini::after { content: ''; position: absolute; left: 50%; top: 53%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #e0574c, #b3261e 60%, #7d1510); box-shadow: 0 2px 4px #0006; }
+@media (prefers-reduced-motion: reduce) { .nbs-ring { animation: none; } }

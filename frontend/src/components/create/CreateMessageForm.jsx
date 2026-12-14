@@ -3,6 +3,7 @@ import React from 'react';
 import { Flame, Eye, EyeOff, Upload, X, Link2, CheckCircle, XCircle, Loader, Users, FileText } from 'lucide-react';
 import PasswordStrengthMeter from '../PasswordStrengthMeter';
 import SelfDestructOptions from '../SelfDestructOptions';
+import EnvelopeOption from './EnvelopeOption';
 import { useI18n } from '../../contexts/I18nContext';
 
 function CreateMessageForm(props) {
@@ -36,7 +37,9 @@ function CreateMessageForm(props) {
         loadingMessage,
         setShowTemplates,
         selfDestructOptions,
-        setSelfDestructOptions
+        setSelfDestructOptions,
+        envelope,
+        setEnvelope
     } = props;
 
     return (
@@ -281,6 +284,8 @@ function CreateMessageForm(props) {
                         </div>
                     </div>
                 )}
+
+                {!isGroupMessage && <EnvelopeOption envelope={envelope} setEnvelope={setEnvelope} t={t} />}
 
                 {error && (
                     <div role="alert" className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg">

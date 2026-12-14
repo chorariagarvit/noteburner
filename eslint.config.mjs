@@ -18,7 +18,7 @@ export default [
   js.configs.recommended,
   {
     // The same measure SonarCloud reports (rule S3776): split a function up before it gets past 15
-    files: ['backend/src/**/*.js', 'frontend/src/**/*.{js,jsx}'],
+    files: ['backend/src/**/*.js', 'frontend/src/**/*.{js,jsx}', 'frontend/studio/**/*.{js,jsx}'],
     plugins: { sonarjs },
     rules: { 'sonarjs/cognitive-complexity': ['error', 15] },
   },
@@ -30,7 +30,7 @@ export default [
   },
   {
     // React app
-    files: ['frontend/src/**/*.{js,jsx}'],
+    files: ['frontend/src/**/*.{js,jsx}', 'frontend/studio/**/*.{js,jsx}'],
     plugins: { 'react-hooks': reactHooks },
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: globals.browser, parserOptions: { ecmaFeatures: { jsx: true } } },
     rules: {

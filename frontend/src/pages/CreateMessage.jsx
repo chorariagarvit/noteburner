@@ -3,7 +3,9 @@ import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { encryptMessage, encryptFile, generatePassword, deriveAuthTag } from '../utils/crypto';
+import { packLetter } from '../envelope/letter.js';
 import { createMessage, createGroupMessage, uploadMedia } from '../utils/api';
+import { takeDesign, onDesign } from '../envelope/handoff';
 import { updateStatsOnMessageCreate } from '../utils/achievements';
 import { incrementReferralProgress } from '../utils/referrals';
 import { useCustomSlug } from '../hooks/useCustomSlug';
@@ -47,6 +49,19 @@ async function uploadEncryptedFiles(files, password, result) {
   });
 }
 
+/** What the server is told about a single message besides its ciphertext: the limits, the protections and the envelope. */
+function securityOptionsFor(options, authTag, envelope) {
+  return {
+    maxViews: options.maxViews,
+    maxPasswordAttempts: options.maxPasswordAttempts,
+    requireGeoMatch: options.requireGeoMatch ? 1 : 0,
+    autoBurnOnSuspicious: options.autoBurnOnSuspicious ? 1 : 0,
+    require2FA: options.require2FA ? 1 : 0,
+    authTag,
+    ...(envelope ? { envelope } : {})
+  };
+}
+
 function CreateMessage() {
   const { t } = useI18n();
   const location = useLocation();
@@ -78,6 +93,8 @@ function CreateMessage() {
   const [burnOnFirstView, setBurnOnFirstView] = useState(false);
   const [groupData, setGroupData] = useState(null);
   const [filesCount, setFilesCount] = useState(0);
+  const [envelope, setEnvelope] = useState(() => takeDesign());   // the design code from Envelope Studio, or null
+  const [sentEnvelope, setSentEnvelope] = useState(null);         // the envelope the created message got (for the stamping)
 
   // UI state
   const [showTemplates, setShowTemplates] = useState(false);
@@ -90,6 +107,9 @@ function CreateMessage() {
   const { customSlug, slugStatus, slugError, handleCustomSlugChange, resetSlug } = useCustomSlug();
 
   // Handler functions (defined before keyboard shortcuts)
+  // Envelope Studio runs in another tab and sends its design here when the sender presses "Use this envelope"
+  useEffect(() => onDesign(setEnvelope), []);
+
   const handleGeneratePassword = () => {
     const newPassword = generatePassword(16);
     setPassword(newPassword);
@@ -106,6 +126,7 @@ function CreateMessage() {
     setGroupData(null);
     setError('');
     resetSlug();
+    setSentEnvelope(null);
     setIsGroupMessage(false);
     setRecipientCount(2);
     setBurnOnFirstView(false);
@@ -206,7 +227,8 @@ function CreateMessage() {
       validateMessageInput(message, password);
 
       // Encrypt message
-      const encrypted = await encryptMessage(message, password);
+      // An envelope with files carries the file names inside the encrypted letter (the pages read them there)
+      const encrypted = await encryptMessage(packLetter(message, files, !!envelope && !isGroupMessage), password);
       const authTag = await deriveAuthTag(password, encrypted.salt);
 
       // Create message on server
@@ -237,14 +259,7 @@ function CreateMessage() {
           encrypted.salt,
           expiryFromOptions, // Use minutes-based expiry from security options
           customSlug || undefined,
-          {
-            maxViews: selfDestructOptions.maxViews,
-            maxPasswordAttempts: selfDestructOptions.maxPasswordAttempts,
-            requireGeoMatch: selfDestructOptions.requireGeoMatch ? 1 : 0,
-            autoBurnOnSuspicious: selfDestructOptions.autoBurnOnSuspicious ? 1 : 0,
-            require2FA: selfDestructOptions.require2FA ? 1 : 0,
-            authTag
-          }
+          securityOptionsFor(selfDestructOptions, authTag, envelope)
         );
       }
 
@@ -268,6 +283,7 @@ function CreateMessage() {
         setCreatorToken(result.creatorToken || result.token); // Use creatorToken from API
         setTotpData(result.totp || null); // Save TOTP data if 2FA is enabled
         setFilesCount(files.length);
+        setSentEnvelope(envelope);
       }
 
       // Track achievements
@@ -318,6 +334,7 @@ function CreateMessage() {
         groupData={groupData}
         password={password}
         filesCount={filesCount}
+        envelope={sentEnvelope}
         messageId={messageId}
         creatorToken={creatorToken}
         totpData={totpData}
@@ -365,6 +382,8 @@ function CreateMessage() {
           onSelectTemplate={handleSelectTemplate}
           selfDestructOptions={selfDestructOptions}
           setSelfDestructOptions={setSelfDestructOptions}
+          envelope={envelope}
+          setEnvelope={setEnvelope}
         />
       </div>
 

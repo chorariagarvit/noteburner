@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, lazy, Suspense } from 'react';
 import { Check, Users, Copy, Flame, UserPlus } from 'lucide-react';
 import { QRCodeDisplay } from '../QRCodeDisplay';
 import { GroupMessageLinks } from '../GroupMessageLinks';
@@ -9,6 +9,10 @@ import RewardUnlocked from '../RewardUnlocked';
 import AuditLogViewer from '../AuditLogViewer';
 import TOTPSetup from '../TOTPSetup';
 import { useI18n } from '../../contexts/I18nContext';
+import { parseCode } from '../../envelope/choices';
+
+// The stamping animation and its styles load only for a message that got an envelope
+const StampedEnvelope = lazy(() => import('../../envelope/StampedEnvelope'));
 
 function CreateMessageSuccess({
     shareUrl,
@@ -16,6 +20,7 @@ function CreateMessageSuccess({
     password,
     expiresIn = '24',
     filesCount = 0,
+    envelope = null,
     messageId,
     creatorToken,
     totpData,
@@ -54,6 +59,10 @@ function CreateMessageSuccess({
                             }
                         </p>
                     </div>
+
+                    {envelope && parseCode(envelope) && (
+                        <Suspense fallback={null}><StampedEnvelope design={parseCode(envelope)} t={t} /></Suspense>
+                    )}
 
                     {groupData ? (
                         /* Group Message Links Display */

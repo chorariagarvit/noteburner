@@ -1,16 +1,16 @@
 # The envelope: design
 
-Status: **design, for approval.** Nothing in the app changes yet. A clickable prototype (pure CSS and one inline SVG, the same techniques the real build would use) lives outside the repository in `design-references/envelope-prototype/index.html`.
+Status: **design final (10 Dec 2026). Stages 1, 2 and 2b built on 14 Dec 2026** (branch `envelope-v2-stage1`; see "Build status" at the end). Stages 2c, 3 and 4 are not started. The final build of the designer, **Envelope Studio**, is a single-file prototype (pure CSS, inline SVG and one inline script, no downloads) kept outside the repository in `design-references/envelope-studio/index.html`. **Where this document and that file disagree, the file wins.** The older `envelope-prototype/` is superseded. The section "Final build (10 Dec 2026)" below is the current spec; older sections are kept for the reasoning and are corrected where they conflict.
 
 ## What it is
 
-An optional way to send a message. Instead of a plain link, the sender "seals an envelope": they pick paper, a wax colour and a seal design, and watch a stamp press the seal. The recipient receives a **sealed envelope**: they break the seal, enter the password, the flap opens and the note unfolds with the message. The simple create flow stays the default; the envelope is an extra.
+An optional way to send a message. Instead of a plain link, the sender "seals an envelope": they pick paper, a pattern, a seal design and a letter typeface, and watch a stamp press the red wax seal. The recipient receives a **sealed envelope**: they break the seal, enter the password, the flap opens and the note unfolds with the message. The simple create flow stays the default; the envelope is an extra.
 
 It is the same security model underneath. The message is still encrypted in the browser, still opens once, still burns. The envelope only changes how the screen looks around that.
 
 ## The two sides
 
-**Sender (create page).** A collapsed section "Make it an envelope" (off by default). Open, it shows the choices (paper, wax, seal design, or the sender's own seal, see below) with a live preview. Pressing the normal create button then plays the **stamping**, about 3.6 s and skippable, and shows the link as today:
+**Sender (create page).** A collapsed section "Make it an envelope" (off by default). Open, it links to Envelope Studio at `/studio/` (see the final build below), which shows the choices (paper, pattern, seal design or the sender's own seal, typeface) with a live preview and hands back a design code. Pressing the normal create button then plays the **stamping**, about 3.6 s and skippable, and shows the link as today:
 
 1. wax drips onto the envelope and pools;
 2. a gloved hand brings the stamp in from the side and hovers over the wax;
@@ -21,13 +21,7 @@ It is the same security model underneath. The message is still encrypted in the 
 
 ## Choices (stored as plain ids)
 
-| Choice | Values (first version) |
-|---|---|
-| Paper | `kraft`, `cream`, `blush`, `midnight` |
-| Wax | `red`, `gold`, `green`, `blue`, `black` |
-| Seal | `flame` (NoteBurner's own), `key`, `flower`, `star`, `initial` (one letter A to Z) |
-
-Seasonal extras (a diya seal for Diwali, a snowflake for Christmas) can be added later by adding ids; they reuse the same festive-season dates.
+Superseded by the allow-lists in "Final build (10 Dec 2026)" below. Wax is always red and is not a choice.
 
 ## Burning it by hand
 
@@ -64,8 +58,8 @@ Besides the built-in designs, a **logged-in user** can use **one custom seal** o
 
 ## Data and API
 
-- **One new nullable column**, `messages.envelope` (migration `0018`, with a rollback file): a short text such as `kraft.red.flame`, `cream.gold.initial:M` or `kraft.black.custom:<seal id>`. The custom seals live in their own small table, `user_seals`, in the same migration. No default, so every existing and every plain message is untouched.
-- **Validated on the server against the allow-lists above**, never trusted as free text: wrong ids are a `400`. Maximum 32 characters.
+- **One new nullable column**, `messages.envelope` (migration `0018`, with a rollback file): a short text, the design code described in "Final build" below (for example `kraft.linen.flame.classic` or `custom-c9a27a.holo.initial-M.slab`). The custom seals live in their own small table, `user_seals`, added with stage 2c as migration `0019` (0018 is the column only, so stage 1 ships without it). No default, so every existing and every plain message is untouched.
+- **Validated on the server against the allow-lists above**, never trusted as free text: wrong ids are a `400`. Maximum 64 characters.
 - **Not inside the encrypted message.** The recipient sees the envelope *before* typing the password, so the choices are plain ids. They say nothing about the content.
 - `POST /api/messages` (and `/api/v1/messages`) accept an optional `envelope` field. `GET /api/messages/:id/meta` returns it, together with the attachment count and, for a custom seal, its path (it already returns the other pre-password facts, so no new request). New endpoints, all for the logged-in owner: `POST /api/seals` (upload the traced path), `GET /api/seals/mine`, `DELETE /api/seals/mine`. Group messages carry the same envelope on every link (second stage).
 - No extra D1 write: it is one more column in the insert that already happens.
@@ -73,7 +67,7 @@ Besides the built-in designs, a **logged-in user** can use **one custom seal** o
 ## Cost and performance rule (we are on Cloudflare free plans)
 
 - CSS and inline SVG only, inside the existing bundle. No images, nothing in R2, no new requests, no paid add-ons.
-- The envelope code is a **lazy chunk**: someone who never opens an envelope downloads none of it. Budget: at most 6 KB gzipped for the scene, picker and stamp together; compare bundle size and request counts before and after.
+- The envelope code is a **lazy chunk**: someone who never opens an envelope downloads none of it. The 6 KB gzipped budget set before the build is **exceeded** (measured, see "Build status"): burn, ash, stamping and Studio were added to the scope. Compare bundle size and request counts before and after each later stage.
 - Animation uses `transform` and `opacity` only (no layout work), so it stays smooth on phones.
 
 ## Accessibility
@@ -114,13 +108,7 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 
 ## Decisions needed before building
 
-0. **Your own seal:** may a user replace theirs (delete and upload another, as proposed), or is it truly once only? And is login plus verified email enough, or should it also need a paid plan?
-
-1. **Version number.** The roadmap says this is v1.19 (releases stay 1.x until 25 Dec 2026, then v2.0.0). You called it 2.0: is the envelope the headline of v2.0.0?
-2. **Seal set.** Are `flame`, `key`, `flower`, `star` and `initial` the right first five, and should black wax be included?
-3. **Where the picker sits.** Collapsed on the create page (proposed), or its own step?
-4. **Homepage highlight** in the same release or after (proposed: after).
-5. **The prototype look** (kraft envelope, dark stage): keep, or change the paper and background?
+All settled by the 9 Dec decisions below and the final build (10 Dec): custom seal replace allowed with a verified login and no paid plan; the envelope is the v2.0 headline; seal set is flame, lock, key, flower, star, initial plus the user's own; the picker lives in Envelope Studio; the prototype look (kraft paper, stage following the app theme) is kept. **Still open:** whether the homepage highlight (Stage 3) ships in the same release (proposed: after).
 
 ## Decisions of 9 Dec 2026 (override anything above that disagrees)
 
@@ -132,7 +120,7 @@ About a dozen short strings (button, hints, picker labels, status messages) in a
 - **Stage theme.** The stage follows NoteBurner's own theme: system, light or dark.
 - **Designer app.** The designer is a separate front-end app ("Envelope Studio", in the style of Supabase launch-week: a hero fan of envelopes, then a step tray: Paper, Pattern, Seal, Letter, Files). It shares the scene code with the recipient view and hands the chosen ids to the create page. Deployment shape (separate Pages project or workspace package) is still open.
 - Working prototype: `design-references/envelope-studio/index.html`.
-- **Paper colours (added 9 Dec).** About 28 named colours plus a custom colour chosen on an RGB gamut wheel (hue and saturation on the wheel, brightness slider, hex box). A custom colour is stored as a validated `#rrggbb` string next to the paper id; patterns grew to 18.
+- **Paper colours (added 9 Dec).** About 28 named colours plus a custom colour chosen on an RGB gamut wheel (hue and saturation on the wheel, brightness slider, hex box). A custom colour is stored as a validated `#rrggbb` string next to the paper id; patterns grew to 17 in the final build.
 
 ## Prototype notes (9 Dec 2026)
 
@@ -154,3 +142,59 @@ Backend (checked in `backend/src/routes/media.js`): the file is only deleted fro
 On screen: pressing **Download** on an attachment page tears that page into 10 vertical strips. They separate, fall and settle as a heap across the bottom of the envelope, and stay there. The torn page leaves the stack for good: the next page comes forward, the page count drops ("Page 2 of 3" becomes the next remaining page), and Back never brings it back. If it was the last page, the one before swings back into view. Pressing **Burn it now** sets the strips alight with the letter (they glow, char and fade as ash). Reduced motion: the strips appear in the heap without the fall. Pure CSS and Web Animations in the browser; no new request.
 
 Implementation note: only the page in view takes clicks (the stacked pages and their containers ignore the pointer), because in a 3D stack the browser otherwise hands the click to the transparent container in front of a page.
+
+## Final build (10 Dec 2026)
+
+The current spec, taken from `design-references/envelope-studio/index.html`. Stage 1 (validator, migration 0018, `/meta`) is written from these lists.
+
+### Allow-lists (server validates each id; anything else is a `400`)
+
+- **Paper (28 named + custom):** kraft, cream, blush, sky, mint, lilac, sun, aqua, midnight, charcoal, white, ivory, peach, coral, rose, iris, teal, sage, forest, olive, gold, rust, wine, navy, slate, stone, denim, plum; plus `custom`, which carries a `#rrggbb` (3-digit hex is expanded to 6; the custom colour is chosen on the canvas hue/saturation wheel with a brightness slider or typed in the hex box).
+- **Pattern (17):** plain, linen, dots, stripes, sheen, holo, grid, diagonal, checks, waves, scales, stars, hearts, plaid, aurora, sunset, foil. The id `hearts` is shown to users as "Dotted rows"; keep storing `hearts`.
+- **Seal design:** flame, lock, key, flower, star, initial (one letter A to Z, rendered as SVG text), and `custom` (the user's own traced seal). Wax is always red.
+- **Letter typeface (6, system fonts only):** classic, typewriter, handwritten, modern, elegant, slab.
+- **Defaults** in the build: kraft, linen, flame, classic.
+
+### Design code (the hand-off and the stored value)
+
+One dot-separated string: `paper.pattern.seal.typeface`.
+
+- A custom paper colour is written `custom-rrggbb` (six lowercase hex digits, no `#`), for example `custom-c9a27a.holo.flame.classic`.
+- The initial seal is written `initial-M` (one letter A to Z).
+- A user's own seal is written `seal-<id>` (the random `user_seals` id).
+- At most 64 characters. Studio hands it to the create page as plain text (no new request); the same string is stored in `messages.envelope` and returned by `/meta`.
+
+### What the build shows (verified in the browser, light and dark)
+
+- Stamp comes down, presses the red wax seal and lifts away; the seal is a real "Break the wax seal" button on the recipient side, with a password dialog (native `<dialog>`).
+- Seal cracks, flap opens, the letter slides out and unfolds in thirds; the designer shows the letter beside the envelope in the chosen typeface.
+- Attachments: paper clip and count outside; inside, a stack of pages turned with Back and Next, turned pages resting on the left.
+- Download tears the page into 10 strips that fall into a heap; the page leaves the stack for good.
+- **Burn it now:** a lighter lights the letter, a char line climbs, embers rise, ash falls and builds a pile, and every page and strip burns with it.
+- Custom seal: upload, adjustable threshold preview, trace to a single path, delete and replace.
+- Spent or animated layers ignore the pointer, so they never block the Back and Next buttons.
+- The stage follows the theme (System, Light, Dark); the choice is kept in the browser's `localStorage` key `nb-studio-scheme` (falls back silently in private mode). `prefers-reduced-motion` shows the final states with no animation.
+- No external requests: everything is inline in one file; the real build uses the same techniques and no new downloads.
+
+## Build status (14 Dec 2026)
+
+Built on branch `envelope-v2-stage1`. Stage 1 (recipient, picker, backend, six languages, tests), stage 2 (stamping on create, Burn it now) and stage 2b (attachments: clip, page stack, shredding) are done. Not started: 2c your own seal (upload, trace, `user_seals`, migration 0019), 3 homepage highlight, 4 reach (groups, `/api/v1`, extension). The build differs from the plan above in these ways:
+
+- **Studio is a second page of the same Vite build**, not a separate package: `frontend/studio/` (its own `index.html`, React app and CSS) is a second Rollup input, so `vite build` writes `dist/studio/index.html` next to the app and one `wrangler pages deploy dist` publishes both at `/studio/`. It still loads only when opened, shares the scene code in `frontend/src/envelope/` and needs no CORS change, second sign-in or token in a URL.
+- **The hand-off is browser storage, not the address.** Studio opens in its own tab (`window.open` with a fixed tab name). "Use this envelope" writes the design code to `localStorage` (`nb-envelope-design`, with a time stamp) and tries to close its tab; the create page takes it once (on load and on the `storage` event) and removes it. A code older than 30 minutes, or not valid, is ignored. "Change the design" opens Studio with the code after `#`, which never reaches a server. Studio itself writes no key of its own: it follows NoteBurner's theme (System, Light, Dark, key `color-scheme`) and language.
+- **The letter shows an excerpt.** A real message can be any length, so the unfolding letter shows the first 150 characters (whitespace flattened) and the whole message is shown below it in the normal readable card once the letter has unfolded.
+- **Burn it now** calls the existing `DELETE /api/messages/:id` with the proof the page already holds. After it the readable text and the file list leave the page. Files are still removed by the server's existing cleanup. Every page of the stack burns with the letter (stage 2b).
+- **Migration 0018 is the column only.** `user_seals` ships with stage 2c as 0019.
+- **Attachments (stage 2b).** Before the password the closed envelope shows a paper clip and "N attachments"; `/meta` returns `attachments` (the count from the stored file list) **only for an envelope message** (0 otherwise), and never a name. Inside, the letter becomes a stack: page 1 is the letter, then one page per file, turned with Back and Next (a pager under the picture, a real `nav` with a live "Page 2 of 4"; the turned pages rest on the left). Pressing Download, on the page or in the file list below it, runs the existing download and then tears that page into ten strips that drop into a heap; the page leaves the stack for good and the count drops. Burn it now first swings every turned page back, then burns the whole stack and the strips.
+- **File names live inside the encrypted letter.** For an envelope with files the browser encrypts `{"nbLetter":1,"text":…,"files":[{n,t,s}]}` instead of the bare text (`frontend/src/envelope/letter.js`); only an envelope page unpacks it, so a plain message is byte for byte what it was. Names are matched to the stored files by position (uploads are sequential). If the counts differ (an upload failed half way) the names are dropped and the files show as "File N". The server still keeps its own plain copy of each name next to the file, as decided on 9 Dec; this change does not remove it.
+- **The buttons drawn on the sheets are for the mouse.** The scene stays `aria-hidden`, so those buttons are `tabindex=-1`; the file list under the picture and the Back/Next pager are the keyboard and screen reader route, and both reach the same download code. Axe flagged the first pager (the `aria-label` hid the visible text), so the buttons are labelled by their visible "Back" and "Next".
+- **Group messages and `/api/v1`** do not take an envelope yet (stage 4); the option is hidden for group messages.
+- **Not done in Studio:** the prototype's "Attachments (preview)" choice (0 to 3 sample files in the recipient preview) and the own-seal upload (2c). The Seal tab has the six built-in designs.
+
+Where the code is: `backend/src/utils/envelope.js` (validator), `frontend/src/envelope/` (choices, design code, hand-off, letter packing, scene, attachment pages, shredding, recipient, stamped envelope, CSS in `envelope.css` and `stamp.css`), `frontend/studio/` (the designer), `frontend/src/components/create/EnvelopeOption.jsx` (the create form's option), `frontend/src/pages/ViewMessage.jsx` (lazy `EnvelopeRecipient`), strings under `envelope` in all six locale files.
+
+Tests: `backend/test/envelope.test.js`, `frontend/test/envelope.test.js` (includes a check that the browser's lists equal the server's), `e2e/envelope-api.spec.js`, `e2e/envelope.spec.js` (recipient, burn, keyboard, the real timeline with motion, sender, attachments, Studio, axe in light and dark and on the page stack).
+
+Measured with `vite build` (gzipped, after stage 2b): the scene (JS 4.9 KB, CSS 4.3 KB), the recipient (1.9 KB) and the shared choices and letter code (2.6 KB) come to about 13.7 KB for a recipient (stage 2b added about 3.2 KB: pages, shredding, clip and pager); the stamping adds 0.5 KB JS and 1.1 KB CSS for a sender; Studio is its own page of about 5.5 KB JS, 0.6 KB CSS and 0.6 KB HTML. Nobody who never opens an envelope downloads any of it. A message with no envelope costs no extra request and no extra database write.
+
+Found on the way: the countdown timer failed the contrast check in light mode once it was scanned on the opened page (orange 600 on light blue); fixed to orange 700.

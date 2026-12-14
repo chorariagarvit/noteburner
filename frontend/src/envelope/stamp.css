@@ -1,0 +1,38 @@
+/* The stamping (docs/ENVELOPE_DESIGN.md): wax drips, a hand brings a stamp, it presses and lifts.
+   Loaded only by the create page and Envelope Studio: a recipient never sees it. Scoped under .nbe like envelope.css. */
+.nbe .stamper { position: absolute; left: 50%; top: 62%; width: 84px; height: 0; z-index: 9; opacity: 0; pointer-events: none; transform: translate3d(-50%, -90px, 40px); }
+.nbe .stamper .tool { position: absolute; left: 0; bottom: 0; width: 84px; height: 0; }
+.nbe .stamper .handle { position: absolute; left: 22px; bottom: 54px; width: 40px; height: 100px; border-radius: 20px 20px 8px 8px; background: linear-gradient(90deg, #5a2412, #8a4326 45%, #4a1c0e); box-shadow: inset -6px 0 8px #0005; }
+.nbe .stamper .collar { position: absolute; left: 14px; bottom: 36px; width: 56px; height: 22px; border-radius: 6px; background: linear-gradient(90deg, #8a6a1c, #f1d36b 40%, #7a5a14); }
+.nbe .stamper .base { position: absolute; left: 0; bottom: 0; width: 84px; height: 40px; border-radius: 50%/45%; background: radial-gradient(circle at 40% 35%, #f6e08a, #b88a22 70%); box-shadow: 0 10px 12px #0007; }
+.nbe .stamper .hand { position: absolute; left: -8px; bottom: 96px; width: 116px; height: 130px; overflow: visible; filter: drop-shadow(0 6px 5px #0006); }
+.nbe .shadow { position: absolute; left: 50%; top: 62%; width: 100px; height: 26px; margin: 22px 0 0 -50px; border-radius: 50%; background: #0009; filter: blur(8px); opacity: 0; z-index: 1; }
+.nbe .drip { position: absolute; left: 50%; top: 62%; width: 12px; height: 46px; margin: -150px 0 0 -6px; border-radius: 6px 6px 8px 8px / 4px 4px 10px 10px; background: linear-gradient(90deg, var(--wax-light), var(--wax) 55%, var(--wax-dark)); z-index: 7; opacity: 0; transform: translateZ(6px); }
+.nbe .molten { position: absolute; left: 50%; top: 62%; width: 96px; height: 96px; margin: -48px 0 0 -48px; z-index: 6; opacity: 0; transform: translateZ(6px) scale(.2); }
+.nbe .molten svg { width: 100%; height: 100%; filter: drop-shadow(0 3px 3px #0006) brightness(1.18); }
+.nbe .molten .emboss { opacity: 0; }
+.nbe .stamping .seal-wrap { opacity: 0; }
+.nbe .stamping .drip { animation: nbe-drip 3.6s forwards; }
+.nbe .stamping .molten { animation: nbe-molten 3.6s forwards; }
+.nbe .stamping .stamper { animation: nbe-approach 3.6s forwards; }
+.nbe .stamping .stamper .tool { animation: nbe-twist 3.6s forwards; }
+.nbe .stamping .shadow { animation: nbe-shade-stamp 3.6s forwards; }
+.nbe .stamping .molten .emboss { animation: nbe-reveal 3.6s forwards; }
+.nbe .stamping .env-body { animation: nbe-thump 3.6s forwards; }
+@keyframes nbe-drip { 0% { opacity: 0; transform: translateZ(6px) translateY(-20px); } 4% { opacity: 1; } 14% { opacity: 1; transform: translateZ(6px) translateY(112px) scaleY(1.25); } 20% { opacity: 0; transform: translateZ(6px) translateY(128px) scaleY(.4); } 100% { opacity: 0; } }
+@keyframes nbe-molten { 0%, 12% { opacity: 0; transform: translateZ(6px) scale(.15); } 18% { opacity: 1; transform: translateZ(6px) scale(.3, .24); } 30% { transform: translateZ(6px) scale(.5, .42); } 48% { transform: translateZ(6px) scale(.5, .42); } 54% { transform: translateZ(6px) scale(1.12, .9); } 60% { transform: translateZ(6px) scale(1.02, 1.02); } 100% { opacity: 1; transform: translateZ(6px) scale(1); } }
+@keyframes nbe-approach {
+    0%, 22% { opacity: 0; transform: translate3d(-50%, -270px, 40px) translateX(250px) rotate(22deg); }
+    30% { opacity: 1; transform: translate3d(-50%, -200px, 40px) translateX(150px) rotate(14deg); }
+    42% { transform: translate3d(-50%, -84px, 40px) translateX(26px) rotate(-5deg); }
+    47% { transform: translate3d(-50%, -100px, 40px) translateX(10px) rotate(-3deg); }
+    52% { transform: translate3d(-50%, 16px, 40px) translateX(0) rotate(0deg); }
+    55% { transform: translate3d(-50%, 24px, 40px) translateX(0) rotate(0deg); }
+    72% { transform: translate3d(-50%, 22px, 40px) translateX(0) rotate(0deg); }
+    84% { opacity: 1; transform: translate3d(-50%, -150px, 40px) translateX(40px) rotate(8deg); }
+    100% { opacity: 0; transform: translate3d(-50%, -300px, 40px) translateX(220px) rotate(20deg); }
+  }
+@keyframes nbe-twist { 0%, 52% { transform: rotate(0); } 58% { transform: rotate(-3.5deg); } 66% { transform: rotate(3deg); } 72% { transform: rotate(0); } 100% { transform: rotate(0); } }
+@keyframes nbe-shade-stamp { 0%, 40% { opacity: 0; transform: scale(1.7); } 48% { opacity: .55; transform: scale(1.25); } 54%, 72% { opacity: .95; transform: scale(.92); } 85% { opacity: .25; transform: scale(1.4); } 100% { opacity: 0; } }
+@keyframes nbe-reveal { 0%, 70% { opacity: 0; } 82%, 100% { opacity: 1; } }
+@keyframes nbe-thump { 0%, 50% { transform: translateY(0); } 53% { transform: translateY(3px); } 58% { transform: translateY(-1px); } 64%, 100% { transform: translateY(0); } }

@@ -71,11 +71,13 @@ noteburner/
 │   │   ├── utils/                # totp, appToken, session, kvCounter, signatures, messageHelpers, ...
 │   │   ├── config/cors.js
 │   │   └── scheduled/cleanup.js  # Hourly cleanup + housekeeping
-│   ├── migrations/               # D1 SQL migrations (0001–0017)
+│   ├── migrations/               # D1 SQL migrations (0001–0018)
 │   └── test/                     # Node unit tests
 ├── frontend/
 │   ├── public/                   # sw.js, theme-init.js, manifest, _headers (CSP etc. for Pages)
+│   ├── studio/                   # Envelope Studio: the envelope designer, a second page of the same build, served at /studio/
 │   └── src/
+│       ├── envelope/             # The envelope scene (CSS + SVG), design code, recipient view, hand-off, attachment pages and shredding (docs/ENVELOPE_DESIGN.md)
 │       ├── pages/ components/ contexts/ hooks/ locales/ (en es fr de zh hi)
 │       └── utils/
 │           ├── crypto.js         # AES-256-GCM + PBKDF2 + auth tag (Web Crypto)

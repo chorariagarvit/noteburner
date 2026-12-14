@@ -13,6 +13,7 @@ import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
 import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
+import { parseEnvelope } from '../utils/envelope.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
@@ -195,6 +196,10 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     if (invalid) {
       return c.json({ error: invalid.error }, invalid.status);
     }
+    const envelope = parseEnvelope(body.envelope);
+    if (envelope.error) {
+      return c.json({ error: envelope.error, code: 'INVALID_ENVELOPE' }, 400);
+    }
 
     // Generate unique token and creator token
     const token = nanoid(32);
@@ -241,12 +246,12 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
         `INSERT INTO messages (
           token, encrypted_data, iv, salt, created_at, expires_at, accessed, custom_slug,
           creator_token, max_views, view_count, max_password_attempts, password_attempts,
-          require_geo_match, creator_country, auto_burn_suspicious, require_2fa, totp_secret, auth_hash
-        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?)`
+          require_geo_match, creator_country, auto_burn_suspicious, require_2fa, totp_secret, auth_hash, envelope
+        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         token, encryptedData, iv, salt, createdAt, expiresAt, finalSlug,
         await hashCreatorToken(creatorToken), maxViews, maxPasswordAttempts, requireGeoMatch, 
-        creatorCountry, autoBurnOnSuspicious, require2FA, await sealSecret(c.env, totpSecret, token), authHash
+        creatorCountry, autoBurnOnSuspicious, require2FA, await sealSecret(c.env, totpSecret, token), authHash, envelope.value
       ).run();
     } catch (err) {
       if (/UNIQUE/i.test(String(err?.message))) {
@@ -400,7 +405,10 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
       authRequired: !!result.auth_hash,
       geoRestricted: result.require_geo_match === 1,
       geoAllowed: geoVerdict(c, result).allowed,
-      autoBurn: result.auto_burn_suspicious === 1
+      autoBurn: result.auto_burn_suspicious === 1,
+      envelope: result.envelope ?? null,
+      // Only an envelope shows it (a paper clip and a count on the closed envelope); names and sizes stay inside the encrypted letter
+      attachments: result.envelope ? parseFileList(result.media_files).length : 0
     });
   } catch (error) {
     console.error('Error retrieving message metadata:', error);

@@ -93,7 +93,7 @@ export function CountdownTimer({ expiresAt, onExpire }) {
     urgencyColor = 'text-red-600 dark:text-red-400';
     progressColor = 'bg-red-500';
   } else if (isUrgent) {
-    urgencyColor = 'text-orange-600 dark:text-orange-400';
+    urgencyColor = 'text-orange-700 dark:text-orange-400';
     progressColor = 'bg-orange-500';
   } else {
     urgencyColor = 'text-gray-700 dark:text-gray-300';
@@ -117,7 +117,7 @@ export function CountdownTimer({ expiresAt, onExpire }) {
 
       {/* Urgency message */}
       {isUrgent && (
-        <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+        <p className="text-sm text-orange-700 dark:text-orange-400 flex items-center gap-1">
           <AlertCircle className="h-4 w-4" />
           {isCritical ? t('countdown.urgentSoon') : t('countdown.urgentHour')}
         </p>

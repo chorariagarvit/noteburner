@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Flame, Lock, Eye, EyeOff, Download, AlertTriangle, X as XIcon, MessageSquare, Clock } from 'lucide-react';
 import { fireConfetti } from '../utils/confetti';
@@ -11,6 +11,11 @@ import TOTPInput from '../components/TOTPInput';
 import { useI18n } from '../contexts/I18nContext';
 import { API_BASE } from '../utils/apiBase';
 import { downloadBlob } from '../utils/download';
+import { parseCode } from '../envelope/choices';
+import { unpackLetter } from '../envelope/letter';
+
+// The envelope picture and its styles load only for a message that came in an envelope
+const EnvelopeRecipient = lazy(() => import('../envelope/EnvelopeRecipient'));
 
 /** What the visitor sees when the link points at nothing (invalid) or the check could not run (unavailable). */
 function LinkProblem({ invalid, onRetry, t }) {
@@ -38,23 +43,32 @@ function LinkProblem({ invalid, onRetry, t }) {
   );
 }
 
+/**
+ * The stored file ids as `{ id, number, name?, type?, size? }`. The names a sender's envelope carried are used only when
+ * they match the stored files one for one (a failed upload can leave fewer files than names); otherwise files stay "File N".
+ */
+function listFiles(ids, names) {
+  const matched = names.length === ids.length;
+  return ids.map((id, i) => ({ id, number: i + 1, ...(matched ? names[i] : {}) }));
+}
+
 /** The files attached to a message; each one is decrypted and downloaded on demand. */
-function AttachedFiles({ fileIds, downloading, onDownload, t }) {
-  if (fileIds.length === 0) return null;
+function AttachedFiles({ files, downloading, onDownload, t }) {
+  if (files.length === 0) return null;
   return (
     <div className="space-y-3 mb-6">
-      <h3 className="font-semibold text-gray-900 dark:text-white">Attached Files ({fileIds.length})</h3>
+      <h3 className="font-semibold text-gray-900 dark:text-white">Attached Files ({files.length})</h3>
       <p className="text-sm text-amber-700 dark:text-amber-400 mb-2">⚠️ Files are decrypted and downloaded on-demand to save memory. You have 24 hours to download them before they're permanently deleted.</p>
-      {fileIds.map((fileId, index) => (
-        <div key={fileId} className="flex items-center justify-between bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
-          <span className="text-gray-700 dark:text-gray-200">File {index + 1}</span>
+      {files.map((file) => (
+        <div key={file.id} className="flex items-center justify-between bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+          <span className="text-gray-700 dark:text-gray-200 break-all">{file.name || `File ${file.number}`}</span>
           <button
-            onClick={() => onDownload(fileId, index)}
-            disabled={downloading[index]}
+            onClick={() => onDownload(file.id)}
+            disabled={downloading[file.id]}
             className="btn-secondary flex items-center gap-2"
           >
             <Download className="w-4 h-4" />
-            {downloading[index] ? t('view.downloading') : t('view.fileDownload')}
+            {downloading[file.id] ? t('view.downloading') : t('view.fileDownload')}
           </button>
         </div>
       ))}
@@ -100,7 +114,7 @@ function ViewMessage() {
   const [loading, setLoading] = useState(false);
   const [decrypted, setDecrypted] = useState(false);
   const [message, setMessage] = useState('');
-  const [mediaFileIds, setMediaFileIds] = useState([]); // Store file IDs, not decrypted files
+  const [mediaFiles, setMediaFiles] = useState([]); // file ids (and, for an envelope, names), never decrypted files
   const [decryptedPassword, setDecryptedPassword] = useState(''); // Store password for on-demand decryption
   const [mediaAuthTag, setMediaAuthTag] = useState(null); // password proof, sent with file downloads
   const [error, setError] = useState('');
@@ -112,11 +126,15 @@ function ViewMessage() {
   const [totpVerified, setTotpVerified] = useState(false);
   const [totpProof, setTotpProof] = useState(null);
   const [meta, setMeta] = useState(null);
+  const [showPw, setShowPw] = useState(false);   // the password dialog of an envelope
+  const protectionRef = useRef(null);            // the proof the message was opened with, kept for "Burn it now"
   // Whether the link points at a message that exists: checking, ready, invalid (never existed, expired or already read) or unavailable (could not check)
   const [linkStatus, setLinkStatus] = useState('checking');
   const [checkAttempt, setCheckAttempt] = useState(0);
   // The server says whether THIS visitor's country may open the message (Cloudflare geolocation)
   const geoBlocked = !!(meta?.geoRestricted && !meta.geoAllowed);
+  // An unknown code (from a newer version) is shown as a plain message, never as a broken envelope
+  const envelopeDesign = meta?.envelope ? parseCode(meta.envelope) : null;
   const [totpError, setTotpError] = useState('');
   const timeLeft = useCountdown(expiresAt);
   
@@ -233,13 +251,24 @@ function ViewMessage() {
         password
       );
 
-      setMessage(decryptedText);
+      // An envelope with files carries their names inside the encrypted letter (a plain message never does)
+      const { text: readable, files: names } = envelopeDesign ? unpackLetter(decryptedText) : { text: decryptedText, files: [] };
+      setMessage(readable);
       setDecryptedPassword(password); // Store password for on-demand file decryption
       setMediaAuthTag(authTag);       // and the proof, for messages that are still stored while their files are fetched
 
-      // Store media file IDs instead of decrypting all files at once
+      // Store media file IDs instead of decrypting all files at once; an envelope's names come from inside the letter
       if (data.mediaFiles && data.mediaFiles.length > 0) {
-        setMediaFileIds(data.mediaFiles);
+        setMediaFiles(listFiles(data.mediaFiles, names));
+      }
+
+      protectionRef.current = protection;
+      if (envelopeDesign) {
+        // The envelope's own opening replaces the unlocking screen and the wait
+        await burnAfterLastView(messageIdentifier, data, protection);
+        setShowPw(false);
+        setDecrypted(true);
+        return;
       }
 
       // Show unlocking animation
@@ -261,9 +290,17 @@ function ViewMessage() {
     }
   };
 
-  const handleDownload = async (fileId, index) => {
+  const handleBurnNow = () => {
+    // The same burn as any other: with views left it destroys the message for everyone; for a one-view message the
+    // server already did it when it was opened, so a "not found" answer here is expected and fine.
+    deleteMessage(messageIdentifier, protectionRef.current || {}).catch(() => {});
+  };
+
+  const handleBurned = () => { setMessage(''); setMediaFiles([]); };
+
+  const handleDownload = async (fileId) => {
     try {
-      setDownloading(prev => ({ ...prev, [index]: true }));
+      setDownloading(prev => ({ ...prev, [fileId]: true }));
       
       // Fetch and decrypt file on-demand
       const mediaData = await getMedia(fileId, mediaAuthTag);
@@ -285,45 +322,108 @@ function ViewMessage() {
       await confirmMediaDownload(fileId);
       
       // Remove this file from the list (one-time download)
-      setMediaFileIds(prev => prev.filter((_, i) => i !== index));
+      setMediaFiles(prev => prev.filter((f) => f.id !== fileId));
       
-      setDownloading(prev => ({ ...prev, [index]: false }));
+      setDownloading(prev => ({ ...prev, [fileId]: false }));
     } catch (err) {
       console.error('Failed to download file:', err);
       setError('Failed to download file: ' + err.message + '. You can retry.');
-      setDownloading(prev => ({ ...prev, [index]: false }));
+      setDownloading(prev => ({ ...prev, [fileId]: false }));
       // File remains available for retry on error
     }
   };
 
-  if (!decrypted && linkStatus === 'checking') {
-    return (
-      <output data-page-loading="true" className="min-h-[calc(100vh-8rem)] flex items-center justify-center text-gray-600 dark:text-gray-300">
-        <span className="w-5 h-5 mr-3 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true" />
-        {t('view.checkingLink')}
-      </output>
-    );
-  }
-
-  if (!decrypted && (linkStatus === 'invalid' || linkStatus === 'unavailable')) {
-    return <LinkProblem invalid={linkStatus === 'invalid'} onRetry={() => setCheckAttempt((n) => n + 1)} t={t} />;
-  }
-
-  if (decrypted) {
-    return (
-      <div className="min-h-[calc(100vh-8rem)] bg-gradient-to-br from-orange-50 to-red-50 dark:from-gray-800 dark:to-gray-900 py-12">
-        <div className="max-w-3xl mx-auto px-4">
-          <div className="card animate-fade-in">
-            <div className="text-center mb-6">
-              <Flame className="w-16 h-16 text-primary-600 dark:text-primary-500 mx-auto mb-4 animate-pulse" />
-              <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
-                {t('view.decryptedTitle')}
-              </h2>
-              <p className="text-gray-600 dark:text-gray-300">
-                {t('view.decryptedDesc')}
-              </p>
+  const passwordForm = (
+          <form onSubmit={handleDecrypt} className="space-y-6">
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                {t('view.enterPassword')}
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('view.passwordPlaceholder')}
+                  className="input-field pr-10"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? t('a11y.hidePassword') : t('a11y.showPassword')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                </button>
+              </div>
             </div>
 
+            {/* TOTP Input - shown if 2FA is required */}
+            {totpRequired && !totpVerified && (
+              <TOTPInput onVerify={handleTOTPVerify} error={totpError} />
+            )}
+
+            {/* TOTP Verified Badge */}
+            {totpRequired && totpVerified && (
+              <div className="p-3 bg-green-100 border border-green-300 rounded-lg">
+                <p className="text-sm text-green-800 text-center">
+                  ✅ Two-factor authentication verified successfully
+                </p>
+              </div>
+            )}
+
+            {error && (
+              <div role="alert" className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-primary w-full text-lg"
+            >
+              {loading ? t('view.decrypting') : t('view.decryptButton')}
+            </button>
+          </form>
+  );
+
+  const expiryNotice = (
+    <>
+          {timeLeft && !timeLeft.expired && (
+            <div className="mt-6 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg p-4">
+              <div className="flex items-center justify-center gap-3">
+                <Clock className="w-5 h-5 text-orange-600 dark:text-orange-400 animate-pulse" />
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-orange-900 dark:text-orange-300">
+                    {t('view.expiresIn')}
+                  </p>
+                  <p className="text-2xl font-mono font-bold text-orange-700 dark:text-orange-400">
+                    {formatTimeLeft(timeLeft)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {timeLeft?.expired && (
+            <div className="mt-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
+              <div className="flex items-center justify-center gap-3">
+                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                <p className="text-sm font-semibold text-red-900 dark:text-red-300">
+                  ⏰ This message has expired
+                </p>
+              </div>
+            </div>
+          )}
+    </>
+  );
+
+  // The readable message with its countdown, files and destroyed notice (shared by the plain and the envelope page)
+  const messageBody = (
+    <>
             <div className="bg-white dark:bg-gray-700 border-2 border-primary-200 dark:border-primary-700 rounded-lg p-6 mb-6">
               <pre data-clarity-mask="true" className="whitespace-pre-wrap text-gray-800 dark:text-gray-100 font-sans">
                 {message}
@@ -337,7 +437,7 @@ function ViewMessage() {
               </div>
             )}
 
-            <AttachedFiles fileIds={mediaFileIds} downloading={downloading} onDownload={handleDownload} t={t} />
+            <AttachedFiles files={mediaFiles} downloading={downloading} onDownload={handleDownload} t={t} />
 
             <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 mb-6">
               <div className="flex items-start gap-3">
@@ -348,8 +448,10 @@ function ViewMessage() {
                 </div>
               </div>
             </div>
+    </>
+  );
 
-            {/* Social Share Section */}
+  const shareSection = (
             <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
               <div className="text-center mb-6">
                 <div className="inline-flex items-center justify-center w-16 h-16 bg-primary-100 dark:bg-primary-900/30 rounded-full mb-4">
@@ -396,6 +498,77 @@ function ViewMessage() {
                 </div>
               </div>
             </div>
+  );
+
+  if (!decrypted && linkStatus === 'checking') {
+    return (
+      <output data-page-loading="true" className="min-h-[calc(100vh-8rem)] flex items-center justify-center text-gray-600 dark:text-gray-300">
+        <span className="w-5 h-5 mr-3 border-2 border-current border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+        {t('view.checkingLink')}
+      </output>
+    );
+  }
+
+  if (!decrypted && (linkStatus === 'invalid' || linkStatus === 'unavailable')) {
+    return <LinkProblem invalid={linkStatus === 'invalid'} onRetry={() => setCheckAttempt((n) => n + 1)} t={t} />;
+  }
+
+  if (envelopeDesign) {
+    return (
+      <Suspense fallback={<output data-page-loading="true" className="block py-24 text-center text-gray-600 dark:text-gray-300">{t('view.checkingLink')}</output>}>
+        <EnvelopeRecipient
+          design={envelopeDesign}
+          message={message}
+          opened={decrypted}
+          t={t}
+          sealDisabled={geoBlocked}
+          sealedExtras={(
+            <div className="mt-4">
+              {geoBlocked && (
+                <div role="alert" className="mb-4 p-4 rounded-lg border border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200">
+                  {t('view.geoBlocked')}
+                </div>
+              )}
+              {expiryNotice}
+            </div>
+          )}
+          pwOpen={showPw}
+          onSealClick={() => { setError(''); setShowPw(true); }}
+          onPwClose={() => setShowPw(false)}
+          letterContent={<div className="card animate-fade-in">{messageBody}</div>}
+          afterContent={<div className="card">{shareSection}</div>}
+          onBurn={handleBurnNow}
+          onBurned={handleBurned}
+          onUnfolded={celebrate}
+          attachments={meta?.attachments || 0}
+          files={mediaFiles}
+          downloading={downloading}
+          onDownload={handleDownload}
+        >
+          {passwordForm}
+        </EnvelopeRecipient>
+      </Suspense>
+    );
+  }
+
+  if (decrypted) {
+    return (
+      <div className="min-h-[calc(100vh-8rem)] bg-gradient-to-br from-orange-50 to-red-50 dark:from-gray-800 dark:to-gray-900 py-12">
+        <div className="max-w-3xl mx-auto px-4">
+          <div className="card animate-fade-in">
+            <div className="text-center mb-6">
+              <Flame className="w-16 h-16 text-primary-600 dark:text-primary-500 mx-auto mb-4 animate-pulse" />
+              <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+                {t('view.decryptedTitle')}
+              </h2>
+              <p className="text-gray-600 dark:text-gray-300">
+                {t('view.decryptedDesc')}
+              </p>
+            </div>
+
+            {messageBody}
+
+            {shareSection}
           </div>
         </div>
       </div>
@@ -490,87 +663,9 @@ function ViewMessage() {
             </p>
           </div>
 
-          <form onSubmit={handleDecrypt} className="space-y-6">
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                {t('view.enterPassword')}
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t('view.passwordPlaceholder')}
-                  className="input-field pr-10"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={showPassword ? t('a11y.hidePassword') : t('a11y.showPassword')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-            </div>
+          {passwordForm}
 
-            {/* TOTP Input - shown if 2FA is required */}
-            {totpRequired && !totpVerified && (
-              <TOTPInput onVerify={handleTOTPVerify} error={totpError} />
-            )}
-
-            {/* TOTP Verified Badge */}
-            {totpRequired && totpVerified && (
-              <div className="p-3 bg-green-100 border border-green-300 rounded-lg">
-                <p className="text-sm text-green-800 text-center">
-                  ✅ Two-factor authentication verified successfully
-                </p>
-              </div>
-            )}
-
-            {error && (
-              <div role="alert" className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn-primary w-full text-lg"
-            >
-              {loading ? t('view.decrypting') : t('view.decryptButton')}
-            </button>
-          </form>
-
-          {timeLeft && !timeLeft.expired && (
-            <div className="mt-6 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded-lg p-4">
-              <div className="flex items-center justify-center gap-3">
-                <Clock className="w-5 h-5 text-orange-600 dark:text-orange-400 animate-pulse" />
-                <div className="text-center">
-                  <p className="text-sm font-semibold text-orange-900 dark:text-orange-300">
-                    {t('view.expiresIn')}
-                  </p>
-                  <p className="text-2xl font-mono font-bold text-orange-700 dark:text-orange-400">
-                    {formatTimeLeft(timeLeft)}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {timeLeft?.expired && (
-            <div className="mt-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4">
-              <div className="flex items-center justify-center gap-3">
-                <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
-                <p className="text-sm font-semibold text-red-900 dark:text-red-300">
-                  ⏰ This message has expired
-                </p>
-              </div>
-            </div>
-          )}
+          {expiryNotice}
 
           <div className="mt-6 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4">
             <div className="flex items-start gap-3">

@@ -8,7 +8,7 @@ const MESSAGE_COLUMNS = `
   token, encrypted_data, iv, salt, expires_at, created_at, accessed,
   custom_slug, creator_token, max_views, view_count, max_password_attempts,
   require_2fa, require_geo_match, creator_country, auto_burn_suspicious,
-  media_files, group_id, team_id, user_id
+  media_files, group_id, team_id, user_id, envelope
 `;
 
 /**
