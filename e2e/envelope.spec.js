@@ -6,7 +6,7 @@
  */
 import { test, expect } from './fixtures.js';
 import { AxeBuilder } from '@axe-core/playwright';
-import { API, createMessage } from './api-helpers.js';
+import { API, createMessage, newUser } from './api-helpers.js';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -143,13 +143,15 @@ test.describe('The sender', () => {
     }, HANDOFF);
     await page.goto('/create');
     await expect(page.getByText('Your envelope is ready: Sky, Dots, Lock')).toBeVisible();
-    expect(await page.evaluate((key) => localStorage.getItem(key), HANDOFF)).toBeNull();   // taken once, not left behind
+    await page.reload();   // a reload must not lose the chosen envelope
+    await expect(page.getByText('Your envelope is ready: Sky, Dots, Lock')).toBeVisible();
 
     await page.fill('textarea[placeholder="Enter your secret message..."]', 'Sealed by the sender');
     await page.fill('input[placeholder="Enter a strong password"]', 'Sender-pass-123!');
     await page.click('button:has-text("Encrypt & Create Link")');
     await expect(page.getByRole('heading', { name: 'Message Created Successfully' })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('Envelope sealed.')).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), HANDOFF)).toBeNull();   // used: not left behind for the next message
     const url = await page.locator('input[readonly]').first().inputValue();
     const token = new URL(url).pathname.split('/').pop();
     expect((await (await request.get(`${API}/messages/${token}/meta`)).json()).envelope).toBe('sky.dots.lock.typewriter');
@@ -295,6 +297,135 @@ test.describe('Accessibility, attachments', () => {
     });
 });
 
+
+// ---- Stage 2c: your own seal ----
+const STAR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><path d="M100 10l24 70h74l-60 44 23 70-61-43-61 43 23-70-60-44h74z" fill="#222"/></svg>';
+const svgFile = { name: 'star.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(STAR_SVG) };
+const OWN_HASH = '/studio/#cream.linen.flame.classic';
+
+/** A signed-in browser: the same session token the site keeps after login. */
+async function signedIn(page, request) {
+  const user = await newUser(request);
+  await page.addInitScript((token) => localStorage.setItem('sessionToken', token), user.token);
+  return user;
+}
+const waxMark = (page) => page.locator('.nbe .seal-half.r path.wax-glyph');
+async function openSealTab(page) {
+  await page.goto(OWN_HASH);
+  await page.getByRole('tab', { name: 'Seal' }).click();
+}
+async function saveStar(page) {
+  await page.locator('#own-seal-file').setInputFiles(svgFile);
+  await expect(page.getByRole('img', { name: 'How your seal will look' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save this seal' }).click();
+  await expect(page.getByText('Your seal is saved and chosen.')).toBeVisible();
+}
+
+test.describe('Your own seal', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { globalThis.close = () => {}; }); });
+
+  test('signed out: the panel asks for a sign-in and offers no seal of your own', async ({ page }) => {
+    await openSealTab(page);
+    await expect(page.getByText('Sign in with a confirmed email address to use your own seal.')).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Your seal' })).toHaveCount(0);
+    await expect(page.locator('#own-seal-file')).toHaveCount(0);
+  });
+
+  test('a picture becomes an outline: preview, save, it is chosen, and Use this envelope carries its id', async ({ page, request }) => {
+    await signedIn(page, request);
+    await openSealTab(page);
+    await saveStar(page);
+    await expect(page.getByRole('radio', { name: 'Your seal' })).toBeChecked();
+    const mark = await waxMark(page).getAttribute('d');
+    expect(mark).toMatch(/^M[\d. L]+Z/);
+    expect(mark).not.toContain('NaN');
+    await page.getByRole('button', { name: 'Use this envelope' }).click();
+    const code = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).code, HANDOFF);
+    expect(code).toMatch(/^cream\.linen\.seal-[A-Za-z0-9_-]{16}\.classic$/);
+  });
+
+  test('the cut-off and the swap change the outline; a picture with nothing to draw says so', async ({ page, request }) => {
+    await signedIn(page, request);
+    await openSealTab(page);
+    // a dark circle on white, made in the page so no fixture file is needed
+    const jpeg = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 240; c.height = 160;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 240, 160); x.fillStyle = '#333'; x.beginPath(); x.arc(120, 80, 60, 0, 7); x.fill();
+      return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+    });
+    await page.locator('#own-seal-file').setInputFiles({ name: 'dot.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') });
+    const preview = page.getByRole('img', { name: 'How your seal will look' }).locator('path');
+    await expect(preview).toHaveAttribute('d', /^M/);
+    const dark = await preview.getAttribute('d');
+
+    await page.getByLabel('Swap shape and background').check();   // now the white is the shape
+    await expect(preview).not.toHaveAttribute('d', dark);
+    await page.getByLabel('Swap shape and background').uncheck();
+
+    await page.getByLabel('Darkness cut-off').fill('12');          // nothing is that dark
+    await expect(page.getByRole('alert').filter({ hasText: 'Nothing was found to draw' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save this seal' })).toBeDisabled();
+  });
+
+  test('a picture that is too big or not a picture is refused in the browser', async ({ page, request }) => {
+    await signedIn(page, request);
+    await openSealTab(page);
+    await page.locator('#own-seal-file').setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(1_100_000, 1) });
+    await expect(page.getByRole('alert').filter({ hasText: 'over 1 MB' })).toBeVisible();
+    await page.locator('#own-seal-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+    await expect(page.getByRole('alert').filter({ hasText: 'PNG, JPG, WebP or SVG' })).toBeVisible();
+    await page.locator('#own-seal-file').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not really a png') });
+    await expect(page.getByRole('alert').filter({ hasText: 'could not be read' })).toBeVisible();
+    expect((await (await request.get(`${API}/seals/mine`, { headers: { 'X-Session-Token': await page.evaluate(() => localStorage.getItem('sessionToken')) } })).json()).seal).toBeNull();
+  });
+
+  test('delete: the choice goes, the design falls back to the flame, and a later visit finds nothing saved', async ({ page, request }) => {
+    await signedIn(page, request);
+    await openSealTab(page);
+    await saveStar(page);
+    await page.getByRole('button', { name: 'Delete my seal' }).click();
+    await expect(page.getByText('Your seal is deleted.')).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Your seal' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: 'Flame' })).toBeChecked();
+    await page.reload();
+    await page.getByRole('tab', { name: 'Seal' }).click();
+    await expect(page.getByRole('radio', { name: 'Your seal' })).toHaveCount(0);
+  });
+
+  test('sent with a message: the sender stamps it, a recipient who is not signed in sees the same mark, and a stranger cannot use it', async ({ page, request, browser }) => {
+    const user = await signedIn(page, request);
+    const saved = (await (await request.post(`${API}/seals`, { headers: user.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } })).json()).seal;
+    await page.addInitScript((code) => {
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('nb-envelope-design', JSON.stringify({ code, at: Date.now() })); }
+    }, `cream.linen.seal-${saved.id}.classic`);
+    await page.goto('/create');
+    await page.fill('textarea[placeholder="Enter your secret message..."]', 'Sealed with my own mark');
+    await page.fill('input[placeholder="Enter a strong password"]', 'Sender-pass-123!');
+    await page.click('button:has-text("Encrypt & Create Link")');
+    await expect(page.getByText('Envelope sealed.')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.nbe .seal-half.r path.wax-glyph')).toHaveAttribute('d', 'M30 30L70 30L70 70L30 70Z');   // the sender's own stamping shows it
+    const url = await page.locator('input[readonly]').first().inputValue();
+
+    const recipient = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+    await recipient.addInitScript(quiet);
+    await recipient.goto(url);
+    await expect(recipient.getByRole('button', { name: 'Break the seal to open the envelope' })).toBeVisible();
+    await expect(recipient.locator('.nbe .seal-half.r path.wax-glyph')).toHaveAttribute('d', 'M30 30L70 30L70 70L30 70Z');
+    await recipient.context().close();
+
+    // someone else cannot send a message with that seal: the page says so instead of silently dropping it
+    const stranger = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+    await stranger.addInitScript(([key, code]) => { localStorage.setItem('noteburner_onboarding_complete', 'true'); localStorage.setItem(key, JSON.stringify({ code, at: Date.now() })); }, [HANDOFF, `cream.linen.seal-${saved.id}.classic`]);
+    await stranger.goto('/create');
+    await stranger.fill('textarea[placeholder="Enter your secret message..."]', 'Not mine');
+    await stranger.fill('input[placeholder="Enter a strong password"]', 'Sender-pass-123!');
+    await stranger.click('button:has-text("Encrypt & Create Link")');
+    await expect(stranger.getByText('That seal is not yours')).toBeVisible({ timeout: 30_000 });
+    await stranger.context().close();
+  });
+});
+
 test.describe('Envelope Studio', () => {
   test.use({ reducedMotion: 'reduce' });
   // "Use this envelope" closes Studio's tab when the create page opened it (Firefox allows that for script-opened pages, which
@@ -425,6 +556,22 @@ for (const theme of ['light', 'dark']) {
       await page.getByRole('button', { name: 'Cancel' }).click();
       await page.getByRole('button', { name: 'Preview as recipient' }).click();
       await scan(page, 'studio preview');
+    });
+
+    test('Studio: your own seal, signed out, signed in, with a picture to trace, and saved', async ({ page, request }) => {
+      await openSealTab(page);
+      await scan(page, 'own seal, signed out');
+      await signedIn(page, request);
+      await page.reload();   // (the same address again would not run the new start-up script)
+      await page.getByRole('tab', { name: 'Seal' }).click();
+      await expect(page.locator('#own-seal-file')).toBeAttached();   // visually hidden: the label is the control
+      await scan(page, 'own seal, signed in');
+      await page.locator('#own-seal-file').setInputFiles(svgFile);
+      await expect(page.getByRole('img', { name: 'How your seal will look' })).toBeVisible();
+      await scan(page, 'own seal, preview');
+      await page.getByRole('button', { name: 'Save this seal' }).click();
+      await expect(page.getByText('Your seal is saved and chosen.')).toBeVisible();
+      await scan(page, 'own seal, saved');
     });
 
     test('the create page with an envelope chosen, and after sending', async ({ page }) => {

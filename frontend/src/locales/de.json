@@ -1048,7 +1048,8 @@
       "key": "Schlüssel",
       "flower": "Blume",
       "star": "Stern",
-      "initial": "Initiale"
+      "initial": "Initiale",
+      "own": "Dein Siegel"
     },
     "font": {
       "classic": "Klassisch",
@@ -1066,6 +1067,32 @@
     "pagerLabel": "Seiten des Briefs",
     "fileTorn": "Datei heruntergeladen. Die Seite wurde zerrissen.",
     "pageSmall": "Weg, sobald du den Brief verbrennst.",
-    "file": "Datei"
+    "file": "Datei",
+    "ownTitle": "Dein eigenes Siegel",
+    "ownIntro": "Presse dein eigenes Zeichen ins Wachs. Wähle ein Bild (PNG, JPG, WebP oder SVG, bis 1 MB). Dein Browser macht daraus eine einfarbige Kontur; nur die Kontur wird gespeichert, nie das Bild.",
+    "ownSignIn": "Melde dich mit einer bestätigten E-Mail-Adresse an, um dein eigenes Siegel zu nutzen.",
+    "ownSignInLink": "Anmelden",
+    "ownCheckAgain": "Ich bin angemeldet",
+    "ownLoading": "Dein Konto wird geprüft …",
+    "ownChoose": "Bild wählen",
+    "ownReplace": "Mein Siegel ersetzen",
+    "ownDelete": "Mein Siegel löschen",
+    "ownThreshold": "Dunkelheitsgrenze",
+    "ownInvert": "Form und Hintergrund tauschen",
+    "ownPreview": "So sieht dein Siegel aus",
+    "ownSave": "Dieses Siegel speichern",
+    "ownCancel": "Abbrechen",
+    "ownSaved": "Dein Siegel ist gespeichert und ausgewählt.",
+    "ownDeleted": "Dein Siegel wurde gelöscht.",
+    "ownFallbackNote": "Briefe, die schon mit einem gelöschten oder ersetzten Siegel versiegelt wurden, zeigen stattdessen die Flamme.",
+    "ownErrBig": "Das Bild ist größer als 1 MB.",
+    "ownErrType": "Nutze ein PNG-, JPG-, WebP- oder SVG-Bild.",
+    "ownErrRead": "Das Bild konnte nicht gelesen werden.",
+    "ownErrEmpty": "Es wurde nichts zum Zeichnen gefunden. Probiere eine andere Grenze oder tausche Form und Hintergrund.",
+    "ownErrFull": "Das ganze Bild wurde zur Form. Probiere eine andere Grenze oder tausche Form und Hintergrund.",
+    "ownErrComplex": "Das Bild ist zu detailliert. Probiere ein einfacheres.",
+    "ownErrSave": "Dein Siegel konnte nicht gespeichert werden: {reason}",
+    "ownErrLoad": "Dein Konto ist nicht erreichbar. Versuche es erneut.",
+    "ownMine": "Dein gespeichertes Siegel"
   }
 }

@@ -7,9 +7,14 @@ const BLOB = 'M50 4c10 0 14 6 24 8s16 12 14 22 8 14 6 24-12 12-14 22-14 14-26 12
 /** The red wax seal with a pressed ring and the chosen mark. Drawn from ids only: a letter is SVG text, never markup. */
 export default function SealSvg({ design, emboss = true }) {
   const gradient = `nbe-shine-${useId().replaceAll(':', '')}`;
-  const mark = design.seal === 'initial'
-    ? <text className="wax-glyph" x="50" y="64" textAnchor="middle" fontFamily="Georgia,serif" fontWeight="700" fontSize="42">{design.letter}</text>
-    : <path className="wax-glyph" fillRule="evenodd" d={GLYPHS[design.seal]} />;
+  let mark;
+  if (design.seal === 'initial') {
+    mark = <text className="wax-glyph" x="50" y="64" textAnchor="middle" fontFamily="Georgia,serif" fontWeight="700" fontSize="42">{design.letter}</text>;
+  } else {
+    // a user's own seal is only an outline that was checked (never markup); until it is known the flame stands in
+    const d = design.seal === 'own' ? design.sealPath || GLYPHS.flame : GLYPHS[design.seal];
+    mark = <path className="wax-glyph" fillRule="evenodd" d={d} />;
+  }
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
       <defs>

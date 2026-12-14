@@ -1048,7 +1048,8 @@
       "key": "Key",
       "flower": "Flower",
       "star": "Star",
-      "initial": "Initial"
+      "initial": "Initial",
+      "own": "Your seal"
     },
     "font": {
       "classic": "Classic",
@@ -1066,6 +1067,32 @@
     "pagerLabel": "Pages of the letter",
     "fileTorn": "File downloaded. The page has been torn up.",
     "pageSmall": "Gone when you burn the letter.",
-    "file": "File"
+    "file": "File",
+    "ownTitle": "Your own seal",
+    "ownIntro": "Press your own mark into the wax. Choose a picture (PNG, JPG, WebP or SVG, up to 1 MB). Your browser turns it into a one-colour outline; only the outline is saved, never the picture.",
+    "ownSignIn": "Sign in with a confirmed email address to use your own seal.",
+    "ownSignInLink": "Sign in",
+    "ownCheckAgain": "I have signed in",
+    "ownLoading": "Checking your account…",
+    "ownChoose": "Choose a picture",
+    "ownReplace": "Replace my seal",
+    "ownDelete": "Delete my seal",
+    "ownThreshold": "Darkness cut-off",
+    "ownInvert": "Swap shape and background",
+    "ownPreview": "How your seal will look",
+    "ownSave": "Save this seal",
+    "ownCancel": "Cancel",
+    "ownSaved": "Your seal is saved and chosen.",
+    "ownDeleted": "Your seal is deleted.",
+    "ownFallbackNote": "Letters already sealed with a deleted or replaced seal show the flame instead.",
+    "ownErrBig": "That picture is over 1 MB.",
+    "ownErrType": "Use a PNG, JPG, WebP or SVG picture.",
+    "ownErrRead": "That picture could not be read.",
+    "ownErrEmpty": "Nothing was found to draw. Try another cut-off, or swap shape and background.",
+    "ownErrFull": "The whole picture became shape. Try another cut-off, or swap shape and background.",
+    "ownErrComplex": "That picture is too detailed. Try a simpler one.",
+    "ownErrSave": "Your seal could not be saved: {reason}",
+    "ownErrLoad": "Your account could not be reached. Try again.",
+    "ownMine": "Your saved seal"
   }
 }

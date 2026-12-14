@@ -55,3 +55,22 @@ test('a number or object is never turned into a code', () => {
   assert.ok(parseEnvelope(0).error);
   assert.ok(parseEnvelope(false).error);
 });
+
+// ---- Stage 2c: a user's own seal ----
+import { ownSealId, withFlameSeal } from '../src/utils/envelope.js';
+
+test('an own-seal code has the right shape: seal- and a 16 character id', () => {
+  const id = 'AbC-_9xYz0123456';
+  assert.deepEqual(parseEnvelope(`kraft.linen.seal-${id}.classic`), { value: `kraft.linen.seal-${id}.classic` });
+  for (const bad of ['seal-short', `seal-${id}x`, 'seal-AbC.9xYz0123456', 'seal-AbC 9xYz0123456', 'seal-']) {
+    assert.ok(parseEnvelope(`kraft.linen.${bad}.classic`).error, bad);
+  }
+});
+
+test('the id is read from a code, and a deleted seal falls back to the flame', () => {
+  const id = 'AbC-_9xYz0123456';
+  assert.equal(ownSealId(`cream.dots.seal-${id}.slab`), id);
+  assert.equal(ownSealId('cream.dots.flame.slab'), null);
+  assert.equal(ownSealId(null), null);
+  assert.equal(withFlameSeal(`cream.dots.seal-${id}.slab`), 'cream.dots.flame.slab');
+});

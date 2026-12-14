@@ -1048,7 +1048,8 @@
       "key": "钥匙",
       "flower": "花",
       "star": "星星",
-      "initial": "首字母"
+      "initial": "首字母",
+      "own": "你的印章"
     },
     "font": {
       "classic": "经典",
@@ -1066,6 +1067,32 @@
     "pagerLabel": "信件页面",
     "fileTorn": "文件已下载，这一页已被撕碎。",
     "pageSmall": "焚毁信件后即消失。",
-    "file": "文件"
+    "file": "文件",
+    "ownTitle": "你自己的印章",
+    "ownIntro": "把你自己的图案压进蜡里。选择一张图片（PNG、JPG、WebP 或 SVG，最大 1 MB）。浏览器会把它变成单色轮廓；只保存轮廓，绝不保存图片。",
+    "ownSignIn": "使用已确认的邮箱登录后，才能使用自己的印章。",
+    "ownSignInLink": "登录",
+    "ownCheckAgain": "我已登录",
+    "ownLoading": "正在检查你的账号…",
+    "ownChoose": "选择图片",
+    "ownReplace": "更换我的印章",
+    "ownDelete": "删除我的印章",
+    "ownThreshold": "暗度阈值",
+    "ownInvert": "互换图形与背景",
+    "ownPreview": "你的印章效果",
+    "ownSave": "保存此印章",
+    "ownCancel": "取消",
+    "ownSaved": "你的印章已保存并选用。",
+    "ownDeleted": "你的印章已删除。",
+    "ownFallbackNote": "已用被删除或被更换的印章封好的信，会改为显示火焰。",
+    "ownErrBig": "这张图片超过 1 MB。",
+    "ownErrType": "请使用 PNG、JPG、WebP 或 SVG 图片。",
+    "ownErrRead": "无法读取这张图片。",
+    "ownErrEmpty": "没有找到可绘制的内容。请换一个阈值，或互换图形与背景。",
+    "ownErrFull": "整张图片都成了图形。请换一个阈值，或互换图形与背景。",
+    "ownErrComplex": "这张图片太复杂。请换一张更简单的。",
+    "ownErrSave": "无法保存你的印章：{reason}",
+    "ownErrLoad": "无法连接到你的账号，请重试。",
+    "ownMine": "你已保存的印章"
   }
 }

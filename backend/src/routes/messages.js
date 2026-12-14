@@ -13,7 +13,8 @@ import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
 import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
-import { parseEnvelope } from '../utils/envelope.js';
+import { parseEnvelope, ownSealId, withFlameSeal } from '../utils/envelope.js';
+import { validateSession } from '../utils/session.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
@@ -22,6 +23,27 @@ import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verif
 const app = new Hono();
 
 // ---- helpers -------------------------------------------------------------
+
+/** Is the caller signed in as the account that owns this custom seal? */
+async function senderOwnsSeal(c, sealId) {
+  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.header('X-Session-Token');
+  if (!token) return false;
+  const session = await validateSession(c.env.DB, token);
+  if (!session) return false;
+  const row = await c.env.DB.prepare('SELECT 1 AS ok FROM user_seals WHERE id = ? AND user_id = ?').bind(sealId, session.userId).first();
+  return !!row;
+}
+
+/**
+ * What the recipient is shown before the password: the design code, and for a custom seal its outline.
+ * If the owner has since deleted or replaced the seal, the message shows the flame seal instead.
+ */
+async function envelopeLook(c, code) {
+  const sealId = ownSealId(code);
+  if (!sealId) return { code: code ?? null, sealPath: null };
+  const row = await c.env.DB.prepare('SELECT path_d FROM user_seals WHERE id = ?').bind(sealId).first();
+  return row ? { code, sealPath: row.path_d } : { code: withFlameSeal(code), sealPath: null };
+}
 
 function safeEqualStr(a, b) {
   const x = Buffer.from(String(a));
@@ -199,6 +221,11 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     const envelope = parseEnvelope(body.envelope);
     if (envelope.error) {
       return c.json({ error: envelope.error, code: 'INVALID_ENVELOPE' }, 400);
+    }
+    // A user's own seal is only for the account that made it (it needs the sender's login)
+    const sealId = ownSealId(envelope.value);
+    if (sealId && !(await senderOwnsSeal(c, sealId))) {
+      return c.json({ error: 'That seal is not yours, or it no longer exists. Sign in and choose it again.', code: 'SEAL_NOT_YOURS' }, 403);
     }
 
     // Generate unique token and creator token
@@ -397,6 +424,7 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
     if (result.max_views >= 0 && result.view_count >= (result.max_views || 1)) {
       return c.json({ error: 'This message has already been viewed and is destroyed.', code: 'ALREADY_VIEWED' }, 410);
     }
+    const look = await envelopeLook(c, result.envelope);
     return c.json({
       salt: result.salt,
       expiresAt: result.expires_at,
@@ -406,7 +434,8 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
       geoRestricted: result.require_geo_match === 1,
       geoAllowed: geoVerdict(c, result).allowed,
       autoBurn: result.auto_burn_suspicious === 1,
-      envelope: result.envelope ?? null,
+      envelope: look.code,
+      sealPath: look.sealPath,
       // Only an envelope shows it (a paper clip and a count on the closed envelope); names and sizes stay inside the encrypted letter
       attachments: result.envelope ? parseFileList(result.media_files).length : 0
     });

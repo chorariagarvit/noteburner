@@ -15,24 +15,34 @@ export function sendDesign(code) {
   try { store.setItem(KEY, JSON.stringify({ code, at: Date.now() })); return true; } catch { return false; }
 }
 
-/** Create page: take the waiting design (once), or null. */
-export function takeDesign() {
+/**
+ * Create page: the waiting design, or null. It is only looked at, not taken: a page can mount more than once (a reload,
+ * React's own double start-up in development) and each time must find it. The create page clears it with clearDesign()
+ * once a message has been made with it or the sender removes it; an old, forged or unreadable one is cleared here.
+ */
+export function peekDesign() {
   const store = storage();
   if (!store) return null;
   try {
     const raw = store.getItem(KEY);
     if (raw === null) return null;
-    store.removeItem(KEY);
     const { code, at } = JSON.parse(raw);
-    return Date.now() - at < FRESH_MS && parseCode(code) ? code : null;
-  } catch { return null; }
+    if (Date.now() - at < FRESH_MS && parseCode(code)) return code;
+  } catch { /* unreadable: cleared below */ }
+  clearDesign();
+  return null;
+}
+
+/** Create page: forget the waiting design (it was used, or the sender removed it). */
+export function clearDesign() {
+  try { storage()?.removeItem(KEY); } catch { /* storage blocked: nothing to clear */ }
 }
 
 /** Create page: be told when Studio (another tab) sends a design. Returns the function that stops listening. */
 export function onDesign(callback) {
   const listener = (event) => {
     if (event.key !== KEY || event.newValue === null) return;
-    const code = takeDesign();
+    const code = peekDesign();
     if (code) callback(code);
   };
   globalThis.addEventListener('storage', listener);

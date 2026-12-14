@@ -3,7 +3,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { PAPERS, PATTERNS, GLYPHS, FONTS, DEFAULT_DESIGN, parseCode, toCode, normaliseHex, paperColour, luminance, textOn, MAX_CODE_LENGTH } from '../src/envelope/choices.js';
 import { excerpt } from '../src/envelope/excerpt.js';
-import { sendDesign, takeDesign } from '../src/envelope/handoff.js';
+import { sendDesign, peekDesign, clearDesign } from '../src/envelope/handoff.js';
 import * as server from '../../backend/src/utils/envelope.js';
 
 test('the lists are the server\'s lists, in the same order', () => {
@@ -97,28 +97,30 @@ function fakeStorage() {
 }
 beforeEach(() => { Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: fakeStorage() }); });
 
-test('a design sent from Studio is taken once by the create page', () => {
+test('a design sent from Studio waits for the create page, however many times it starts, until it is cleared', () => {
   assert.equal(sendDesign('sky.dots.lock.typewriter'), true);
-  assert.equal(takeDesign(), 'sky.dots.lock.typewriter');
-  assert.equal(takeDesign(), null);
+  for (let i = 0; i < 4; i++) assert.equal(peekDesign(), 'sky.dots.lock.typewriter');   // a reload or a second mount still finds it
+  clearDesign();
+  assert.equal(peekDesign(), null);
 });
 
 test('only valid codes are sent, and a forged or stale hand-off is ignored', () => {
   assert.equal(sendDesign('<script>'), false);
   assert.equal(localStorage.data.size, 0);
   localStorage.setItem('nb-envelope-design', JSON.stringify({ code: '<script>', at: Date.now() }));
-  assert.equal(takeDesign(), null);
+  assert.equal(peekDesign(), null);
   localStorage.setItem('nb-envelope-design', JSON.stringify({ code: 'sky.dots.lock.typewriter', at: Date.now() - 3 * 3600_000 }));
-  assert.equal(takeDesign(), null);
+  assert.equal(peekDesign(), null);
   localStorage.setItem('nb-envelope-design', 'not json');
-  assert.equal(takeDesign(), null);
+  assert.equal(peekDesign(), null);
   assert.equal(localStorage.data.size, 0);   // whatever was there is cleared
 });
 
 test('blocked storage is not a crash', () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked'); } });
   assert.equal(sendDesign('sky.dots.lock.typewriter'), false);
-  assert.equal(takeDesign(), null);
+  assert.equal(peekDesign(), null);
+  assert.doesNotThrow(() => clearDesign());
 });
 
 // ---- Stage 2b: the letter with its file names ----
@@ -148,4 +150,113 @@ test('file sizes read as people write them', () => {
   assert.equal(fileSize(12), '12 B');
   assert.equal(fileSize(310 * 1024), '310 KB');
   assert.equal(fileSize(2.4 * 1024 * 1024), '2.4 MB');
+});
+
+// ---- Stage 2c: tracing a picture into a seal outline ----
+import { maskFromPixels, traceMask, TRACE_SIZE } from '../src/envelope/trace.js';
+import { parseSealPath } from '../src/envelope/sealPath.js';
+import * as serverPath from '../../backend/src/utils/sealPath.js';
+
+const N = TRACE_SIZE;
+const maskOf = (inside) => { const m = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) m[y * N + x] = inside(x + 0.5, y + 0.5) ? 1 : 0; return m; };
+const rgbaOf = (pixel) => { const a = new Uint8ClampedArray(N * N * 4); for (let p = 0; p < N * N; p++) a.set(pixel(p % N, Math.floor(p / N)), p * 4); return a; };
+
+/** Even-odd fill of a traced path (M, L, Z only) onto a grid of the seal's 100 by 100 box. */
+function rasterise(d, cells = 200) {
+  const loops = d.split('M').filter(Boolean).map((part) => part.replace('Z', '').split('L').map((pt) => pt.trim().split(' ').map(Number)));
+  const out = new Uint8Array(cells * cells);
+  for (let gy = 0; gy < cells; gy++) {
+    for (let gx = 0; gx < cells; gx++) {
+      const px = ((gx + 0.5) * 100) / cells; const py = ((gy + 0.5) * 100) / cells;
+      let inside = false;
+      for (const loop of loops) {
+        for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+          const [xi, yi] = loop[i]; const [xj, yj] = loop[j];
+          if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+      }
+      out[gy * cells + gx] = inside ? 1 : 0;
+    }
+  }
+  return out;
+}
+/** How alike the traced path is to the original shape once both are in the seal's box (intersection over union). */
+function overlap(original, d) {
+  // the original's bounding box was scaled into the 52 unit square at the centre
+  let minX = N; let minY = N; let maxX = 0; let maxY = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (original[y * N + x]) { minX = Math.min(minX, x); maxX = Math.max(maxX, x + 1); minY = Math.min(minY, y); maxY = Math.max(maxY, y + 1); }
+  const scale = 52 / Math.max(maxX - minX, maxY - minY);
+  const cells = 200; const traced = rasterise(d, cells);
+  let both = 0; let either = 0;
+  for (let gy = 0; gy < cells; gy++) {
+    for (let gx = 0; gx < cells; gx++) {
+      const sx = (((gx + 0.5) * 100) / cells - 50) / scale + (minX + maxX) / 2;
+      const sy = (((gy + 0.5) * 100) / cells - 50) / scale + (minY + maxY) / 2;
+      const was = sx >= 0 && sy >= 0 && sx < N && sy < N && original[Math.floor(sy) * N + Math.floor(sx)] === 1;
+      const is = traced[gy * cells + gx] === 1;
+      if (was && is) both++;
+      if (was || is) either++;
+    }
+  }
+  return both / either;
+}
+
+test('the shape is the see-through part of a picture, or its dark part when nothing is see-through', () => {
+  const half = (x) => (x < N / 2);
+  const withAlpha = maskFromPixels(rgbaOf((x) => [255, 255, 255, half(x) ? 255 : 0]), N);
+  assert.equal(withAlpha[0], 1); assert.equal(withAlpha[N - 1], 0);          // white but opaque on the left: shape, because alpha decides
+  const opaque = (x) => (half(x) ? [20, 20, 20, 255] : [240, 240, 240, 255]);
+  const dark = maskFromPixels(rgbaOf(opaque), N);
+  assert.equal(dark[0], 1); assert.equal(dark[N - 1], 0);
+  const inverted = maskFromPixels(rgbaOf(opaque), N, { invert: true });
+  assert.equal(inverted[0], 0); assert.equal(inverted[N - 1], 1);
+  const strict = maskFromPixels(rgbaOf(() => [100, 100, 100, 255]), N, { threshold: 50 });
+  assert.equal(strict[0], 0);
+  assert.equal(maskFromPixels(rgbaOf(() => [100, 100, 100, 255]), N, { threshold: 200 })[0], 1);
+});
+
+test('tracing a square gives one outline in the middle of the seal that the server accepts', () => {
+  const square = maskOf((x, y) => x > 60 && x < 190 && y > 60 && y < 190);
+  const { d, commands } = traceMask(square);
+  assert.ok(d && commands <= 600);
+  assert.ok(parseSealPath(d).value && serverPath.parseSealPath(d).value);
+  assert.equal(d.split('M').length - 1, 1);
+  assert.ok(overlap(square, d) > 0.97, `overlap ${overlap(square, d)}`);
+  const coords = d.match(/-?\d+(\.\d)?/g).map(Number);
+  assert.ok(Math.min(...coords) >= 23.9 && Math.max(...coords) <= 76.1, 'inside the ring');
+});
+
+test('the outline keeps its holes, its shape and its way up', () => {
+  const ring = maskOf((x, y) => { const r = Math.hypot(x - 128, y - 128); return r < 100 && r > 55; });
+  const traced = traceMask(ring);
+  assert.equal(traced.d.split('M').length - 1, 2);   // outside and inside
+  assert.ok(overlap(ring, traced.d) > 0.95, `ring ${overlap(ring, traced.d)}`);
+
+  // an off-centre arrow that is not symmetric: a mirrored or shifted trace would fail
+  const arrow = maskOf((x, y) => (x > 30 && x < 150 && y > 100 && y < 130) || (x >= 150 && x < 220 && Math.abs(y - 115) < (220 - x) * 0.6));
+  assert.ok(overlap(arrow, traceMask(arrow).d) > 0.95);
+});
+
+test('a detailed picture is simplified to fit, never refused for its size', () => {
+  let seed = 7;
+  const random = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const blobs = Array.from({ length: 60 }, () => ({ x: random() * N, y: random() * N, r: 4 + random() * 14 }));
+  const noisy = maskOf((x, y) => blobs.some((b) => Math.hypot(x - b.x, y - b.y) < b.r));
+  const traced = traceMask(noisy);
+  assert.ok(traced.d, JSON.stringify(traced.error));
+  assert.ok(traced.commands <= 600 && traced.d.length <= 8192);
+  assert.ok(serverPath.parseSealPath(traced.d).value);
+});
+
+test('nothing to draw, or everything, is reported instead of traced', () => {
+  assert.equal(traceMask(new Uint8Array(N * N)).error, 'empty');
+  assert.equal(traceMask(new Uint8Array(N * N).fill(1)).error, 'full');
+  assert.equal(traceMask(maskOf((x, y) => x > 100 && x < 102 && y > 100 && y < 102)).error, 'empty');   // a speck
+});
+
+test('the browser and the server accept exactly the same outlines', () => {
+  const inputs = ['M10 10L90 10L90 90Z', ' M10 10 L90.5 10 L90 90.25 Z ', 'M0 0Q50 100 100 0', 'M0 0C10 20 30 40 50 60Z', 'M5,5L95,5L95,95Z',
+    '', 'L1 1', 'M10 10A5 5 0 0 1 20 20', 'M10 10L20', 'M10 10L101 10Z', 'M10 10L-5 10Z', 'M10 10L10.123 10Z', 'M10 10L20 20<script>',
+    `M1 1${'L2 2'.repeat(700)}`, 42, null];
+  for (const input of inputs) assert.deepEqual(parseSealPath(input), serverPath.parseSealPath(input), String(input).slice(0, 30));
 });

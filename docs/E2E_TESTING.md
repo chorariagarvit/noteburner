@@ -36,7 +36,7 @@ Playwright starts the backend and frontend itself (see `playwright.config.js`). 
 | Creating and viewing messages | `create-message.spec.js`, `view-message.spec.js`, `viral-mechanics.spec.js` |
 | One-time access and concurrency | `security-api.spec.js`, `security-ui.spec.js`, `concurrency.spec.js` |
 | Group messages | `group-messages.spec.js` |
-| Envelope: sealed envelope, burn, stamping, attachments (clip, pages, tearing), Studio, accessibility | `envelope.spec.js`, `envelope-api.spec.js` |
+| Envelope: sealed envelope, burn, stamping, attachments (clip, pages, tearing), your own seal (Studio upload, trace, save, delete), Studio, accessibility | `envelope.spec.js`, `envelope-api.spec.js`, `envelope-seal-api.spec.js` |
 | Custom URLs, QR codes, countdown, link previews | `custom-urls-qr-countdown.spec.js` |
 | Gamification | `gamification.spec.js` |
 | Referrals and invites | `network-effects.spec.js` |

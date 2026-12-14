@@ -1048,7 +1048,8 @@
       "key": "Clé",
       "flower": "Fleur",
       "star": "Étoile",
-      "initial": "Initiale"
+      "initial": "Initiale",
+      "own": "Votre sceau"
     },
     "font": {
       "classic": "Classique",
@@ -1066,6 +1067,32 @@
     "pagerLabel": "Pages de la lettre",
     "fileTorn": "Fichier téléchargé. La page a été déchirée.",
     "pageSmall": "Disparaît quand vous brûlez la lettre.",
-    "file": "Fichier"
+    "file": "Fichier",
+    "ownTitle": "Votre propre sceau",
+    "ownIntro": "Pressez votre propre marque dans la cire. Choisissez une image (PNG, JPG, WebP ou SVG, 1 Mo maximum). Votre navigateur la transforme en contour d’une seule couleur ; seul le contour est enregistré, jamais l’image.",
+    "ownSignIn": "Connectez-vous avec une adresse e-mail confirmée pour utiliser votre propre sceau.",
+    "ownSignInLink": "Se connecter",
+    "ownCheckAgain": "Je me suis connecté",
+    "ownLoading": "Vérification de votre compte…",
+    "ownChoose": "Choisir une image",
+    "ownReplace": "Remplacer mon sceau",
+    "ownDelete": "Supprimer mon sceau",
+    "ownThreshold": "Seuil d’obscurité",
+    "ownInvert": "Échanger forme et fond",
+    "ownPreview": "Aperçu de votre sceau",
+    "ownSave": "Enregistrer ce sceau",
+    "ownCancel": "Annuler",
+    "ownSaved": "Votre sceau est enregistré et choisi.",
+    "ownDeleted": "Votre sceau est supprimé.",
+    "ownFallbackNote": "Les lettres déjà scellées avec un sceau supprimé ou remplacé montrent la flamme.",
+    "ownErrBig": "Cette image dépasse 1 Mo.",
+    "ownErrType": "Utilisez une image PNG, JPG, WebP ou SVG.",
+    "ownErrRead": "Cette image n’a pas pu être lue.",
+    "ownErrEmpty": "Rien à dessiner. Essayez un autre seuil, ou échangez forme et fond.",
+    "ownErrFull": "Toute l’image est devenue forme. Essayez un autre seuil, ou échangez forme et fond.",
+    "ownErrComplex": "Cette image est trop détaillée. Essayez-en une plus simple.",
+    "ownErrSave": "Votre sceau n’a pas pu être enregistré : {reason}",
+    "ownErrLoad": "Votre compte n’est pas joignable. Réessayez.",
+    "ownMine": "Votre sceau enregistré"
   }
 }

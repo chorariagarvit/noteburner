@@ -9,7 +9,7 @@ NoteBurner is a secure, one-time message encryption and decryption application. 
 
 - **Frontend**: React 19 + Vite 8 + Tailwind, deployed to Cloudflare Pages
 - **Backend**: Cloudflare Workers (serverless) with Hono
-- **Database**: Cloudflare D1 (SQLite) — migrations in `backend/migrations/` (0001–0017)
+- **Database**: Cloudflare D1 (SQLite) — migrations in `backend/migrations/` (0001–0019)
 - **Storage**: Cloudflare R2 (encrypted file attachments)
 - **Cache / counters**: Cloudflare KV
 - **Tests**: Playwright end-to-end on five browsers (Chromium, Firefox, WebKit, Mobile Chrome, Mobile Safari; the API-only specs run on Chromium), backend / frontend / extension unit tests, production-build CSP and theme checks (`e2e-csp`), an axe accessibility scan of every page in light and dark mode, Google's Modern Web Guidance scan and a release/version check (`scripts/`). Details: `docs/E2E_TESTING.md`.
@@ -71,7 +71,7 @@ noteburner/
 │   │   ├── utils/                # totp, appToken, session, kvCounter, signatures, messageHelpers, ...
 │   │   ├── config/cors.js
 │   │   └── scheduled/cleanup.js  # Hourly cleanup + housekeeping
-│   ├── migrations/               # D1 SQL migrations (0001–0018)
+│   ├── migrations/               # D1 SQL migrations (0001–0019)
 │   └── test/                     # Node unit tests
 ├── frontend/
 │   ├── public/                   # sw.js, theme-init.js, manifest, _headers (CSP etc. for Pages)
@@ -143,7 +143,7 @@ The Vite dev server proxies `/api/*` → `http://localhost:8787`. `API_BASE` is 
 
 Deploy is manual. Order matters because the frontend depends on the backend's endpoints:
 1. Secrets, once: `openssl rand -hex 32 | wrangler secret put APP_TOKEN_SECRET` and the same for `TOTP_ENCRYPTION_KEY` (never change the latter).
-2. `npm run d1:migrations:apply` (from `backend/`; migrations through `0017`).
+2. `npm run d1:migrations:apply` (from `backend/`; migrations through `0019`).
 3. `npm run deploy:backend`, then `npm run deploy:frontend` / push `main`. Deploy with the top-level wrangler config (no `--env`): `backend/wrangler.toml` has a single production configuration.
 4. Smoke test: create a message, open the link, decrypt, confirm it's gone; run `npm run check:live-csp --workspace=frontend`.
 5. Publish the extension builds (`./extension/build.sh`) when the extension changed: see [docs/EXTENSION_PUBLISHING_API.md](docs/EXTENSION_PUBLISHING_API.md) (Chrome needs the signed `.crx`, Firefox the zip; both stores review before users get it).

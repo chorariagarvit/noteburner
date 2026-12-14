@@ -1,5 +1,6 @@
 import { API_BASE } from './apiBase';
 import { fetchWithRetry } from './retry';
+import { getAuthHeaders } from './session';
 const API_URL = API_BASE;
 
 // Parse a JSON error body safely: if the server returned HTML (e.g. SPA
@@ -22,10 +23,13 @@ async function readJson(response) {
 }
 
 export async function createMessage(encryptedData, iv, salt, expiresIn = null, customSlug = null, securityOptions = {}) {
+  // A user's own envelope seal is only for its owner: the server checks the sender's login for it (nothing else sends one)
+  const ownSeal = typeof securityOptions.envelope === 'string' && securityOptions.envelope.split('.')[2]?.startsWith('seal-');
   const response = await fetch(`${API_URL}/api/messages`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...(ownSeal ? getAuthHeaders() : {}),
     },
     body: JSON.stringify({
       encryptedData,

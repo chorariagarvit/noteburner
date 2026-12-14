@@ -134,7 +134,7 @@ function ViewMessage() {
   // The server says whether THIS visitor's country may open the message (Cloudflare geolocation)
   const geoBlocked = !!(meta?.geoRestricted && !meta.geoAllowed);
   // An unknown code (from a newer version) is shown as a plain message, never as a broken envelope
-  const envelopeDesign = meta?.envelope ? parseCode(meta.envelope) : null;
+  const envelopeDesign = meta?.envelope ? parseCode(meta.envelope, meta.sealPath ?? null) : null;
   const [totpError, setTotpError] = useState('');
   const timeLeft = useCountdown(expiresAt);
   

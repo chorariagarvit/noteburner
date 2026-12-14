@@ -1048,7 +1048,8 @@
       "key": "Llave",
       "flower": "Flor",
       "star": "Estrella",
-      "initial": "Inicial"
+      "initial": "Inicial",
+      "own": "Tu sello"
     },
     "font": {
       "classic": "Clásica",
@@ -1066,6 +1067,32 @@
     "pagerLabel": "Páginas de la carta",
     "fileTorn": "Archivo descargado. La página se ha rasgado.",
     "pageSmall": "Desaparece cuando quemas la carta.",
-    "file": "Archivo"
+    "file": "Archivo",
+    "ownTitle": "Tu propio sello",
+    "ownIntro": "Presiona tu propia marca en la cera. Elige una imagen (PNG, JPG, WebP o SVG, hasta 1 MB). Tu navegador la convierte en un contorno de un solo color; solo se guarda el contorno, nunca la imagen.",
+    "ownSignIn": "Inicia sesión con un correo confirmado para usar tu propio sello.",
+    "ownSignInLink": "Iniciar sesión",
+    "ownCheckAgain": "Ya inicié sesión",
+    "ownLoading": "Comprobando tu cuenta…",
+    "ownChoose": "Elegir una imagen",
+    "ownReplace": "Reemplazar mi sello",
+    "ownDelete": "Eliminar mi sello",
+    "ownThreshold": "Límite de oscuridad",
+    "ownInvert": "Intercambiar forma y fondo",
+    "ownPreview": "Así se verá tu sello",
+    "ownSave": "Guardar este sello",
+    "ownCancel": "Cancelar",
+    "ownSaved": "Tu sello está guardado y elegido.",
+    "ownDeleted": "Tu sello se ha eliminado.",
+    "ownFallbackNote": "Las cartas ya selladas con un sello eliminado o reemplazado muestran la llama.",
+    "ownErrBig": "Esa imagen supera 1 MB.",
+    "ownErrType": "Usa una imagen PNG, JPG, WebP o SVG.",
+    "ownErrRead": "No se pudo leer esa imagen.",
+    "ownErrEmpty": "No se encontró nada que dibujar. Prueba otro límite o intercambia forma y fondo.",
+    "ownErrFull": "Toda la imagen se convirtió en forma. Prueba otro límite o intercambia forma y fondo.",
+    "ownErrComplex": "Esa imagen es demasiado detallada. Prueba una más simple.",
+    "ownErrSave": "No se pudo guardar tu sello: {reason}",
+    "ownErrLoad": "No se pudo acceder a tu cuenta. Inténtalo de nuevo.",
+    "ownMine": "Tu sello guardado"
   }
 }

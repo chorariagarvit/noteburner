@@ -5,7 +5,7 @@ import { Lock } from 'lucide-react';
 import { encryptMessage, encryptFile, generatePassword, deriveAuthTag } from '../utils/crypto';
 import { packLetter } from '../envelope/letter.js';
 import { createMessage, createGroupMessage, uploadMedia } from '../utils/api';
-import { takeDesign, onDesign } from '../envelope/handoff';
+import { peekDesign, clearDesign, onDesign } from '../envelope/handoff';
 import { updateStatsOnMessageCreate } from '../utils/achievements';
 import { incrementReferralProgress } from '../utils/referrals';
 import { useCustomSlug } from '../hooks/useCustomSlug';
@@ -93,7 +93,7 @@ function CreateMessage() {
   const [burnOnFirstView, setBurnOnFirstView] = useState(false);
   const [groupData, setGroupData] = useState(null);
   const [filesCount, setFilesCount] = useState(0);
-  const [envelope, setEnvelope] = useState(() => takeDesign());   // the design code from Envelope Studio, or null
+  const [envelope, setEnvelope] = useState(() => peekDesign());   // the design code from Envelope Studio, or null (kept until it is used or removed)
   const [sentEnvelope, setSentEnvelope] = useState(null);         // the envelope the created message got (for the stamping)
 
   // UI state
@@ -284,6 +284,7 @@ function CreateMessage() {
         setTotpData(result.totp || null); // Save TOTP data if 2FA is enabled
         setFilesCount(files.length);
         setSentEnvelope(envelope);
+        clearDesign();   // used: the next message starts plain
       }
 
       // Track achievements
@@ -383,7 +384,7 @@ function CreateMessage() {
           selfDestructOptions={selfDestructOptions}
           setSelfDestructOptions={setSelfDestructOptions}
           envelope={envelope}
-          setEnvelope={setEnvelope}
+          setEnvelope={(code) => { if (!code) clearDesign(); setEnvelope(code); }}
         />
       </div>
 

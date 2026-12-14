@@ -4,6 +4,8 @@ import './studio.css';
 import '../src/envelope/stamp.css';
 import EnvelopeScene from '../src/envelope/EnvelopeScene';
 import ColourWheel from './ColourWheel';
+import OwnSeal from './OwnSeal';
+import { fetchMySeal } from '../src/envelope/sealApi';
 import { PAPERS, PATTERNS, GLYPHS, FONTS, DEFAULT_DESIGN, DEFAULT_CUSTOM_PAPER, parseCode, toCode, paperColour, textOn } from '../src/envelope/choices';
 import { sendDesign } from '../src/envelope/handoff';
 import { useI18n } from '../src/contexts/I18nContext';
@@ -26,9 +28,9 @@ function Choice({ name, value, checked, onChange, onClick, label, children, clas
   );
 }
 
-function GlyphIcon({ id, letter }) {
+function GlyphIcon({ id, letter, path }) {
   if (id === 'initial') return <b className="mr-1.5 text-xl" style={{ fontFamily: 'Georgia, serif' }}>{letter}</b>;
-  return <svg viewBox="0 0 100 100" aria-hidden="true" className="mr-1.5 h-6 w-6 fill-[#b3261e]"><path fillRule="evenodd" d={GLYPHS[id]} /></svg>;
+  return <svg viewBox="0 0 100 100" aria-hidden="true" className="mr-1.5 h-6 w-6 fill-[#b3261e]"><path fillRule="evenodd" d={id === 'own' ? path : GLYPHS[id]} /></svg>;
 }
 
 export default function Studio() {
@@ -46,7 +48,29 @@ export default function Studio() {
   const [status, setStatus] = useState('');
   const [wheel, setWheel] = useState(false);
   const wheelRef = useRef(null);
+  const [account, setAccount] = useState({ state: 'loading', seal: null });   // the signed-in user's own seal, if any
   const set = (patch) => setDesign((d) => ({ ...d, ...patch }));
+
+  const checkAccount = () => {
+    setAccount((a) => ({ ...a, state: 'loading' }));
+    fetchMySeal()
+      .then((r) => setAccount(r.signedOut ? { state: 'out', seal: null } : { state: 'in', seal: r.seal }))
+      .catch(() => setAccount({ state: 'error', seal: null }));
+  };
+  useEffect(checkAccount, []);
+  // signing in happens in another tab: look again when this one comes back into view
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible' && account.state === 'out') checkAccount(); };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
+  }, [account.state]);
+  // a design that arrived with `seal-<id>` only knows the id: take the outline from the account, or fall back to the flame
+  useEffect(() => {
+    if (design.seal !== 'own' || design.sealPath || account.state === 'loading') return;
+    if (account.state === 'in' && account.seal?.id === design.sealId) set({ sealPath: account.seal.pathD });
+    else if (account.state === 'in') set({ seal: 'flame' });
+  }, [account, design.seal, design.sealPath, design.sealId]);
+  const ownSeal = () => (account.seal ? { seal: 'own', sealId: account.seal.id, sealPath: account.seal.pathD } : {});
 
   useEffect(() => { document.title = `${t('envelope.studioTitle')} - NoteBurner`; }, [t]);
   useEffect(() => {
@@ -206,6 +230,11 @@ export default function Studio() {
                         <GlyphIcon id={id} letter={design.letter} />{t(`envelope.seal.${id}`)}
                       </Choice>
                     ))}
+                    {account.seal && (
+                      <Choice name="seal" value="own" label={t('envelope.seal.own')} checked={design.seal === 'own'} onChange={() => set(ownSeal())} className="min-h-12 px-3.5 text-sm">
+                        <GlyphIcon id="own" path={account.seal.pathD} />{t('envelope.seal.own')}
+                      </Choice>
+                    )}
                   </div>
                 </fieldset>
                 {design.seal === 'initial' && (
@@ -219,6 +248,11 @@ export default function Studio() {
                     <p id="seal-letter-hint" className="mt-1 text-xs text-gray-600 dark:text-gray-300">{t('envelope.sealLetterHint')}</p>
                   </div>
                 )}
+                <OwnSeal
+                  t={t} account={account} onRecheck={checkAccount} say={setStatus}
+                  onSaved={(seal) => { setAccount({ state: 'in', seal }); set({ seal: 'own', sealId: seal.id, sealPath: seal.pathD }); }}
+                  onDeleted={() => { setAccount({ state: 'in', seal: null }); if (design.seal === 'own') set({ seal: 'flame' }); }}
+                />
               </div>
 
               <div role="tabpanel" id="panel-letter" aria-labelledby="tab-letter" hidden={step !== 'letter'}>

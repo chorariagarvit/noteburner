@@ -23,11 +23,12 @@ export const MAX_ENVELOPE_LENGTH = 64;
 
 const CUSTOM_PAPER = /^custom-[0-9a-f]{6}$/;
 const INITIAL_SEAL = /^initial-[A-Z]$/;
+const OWN_SEAL = /^seal-[A-Za-z0-9_-]{16}$/;   // a user's own seal: `seal-` and the random id (nanoid(16)) of their user_seals row
 
 /**
  * Check an envelope design code.
  * Returns { value } with the accepted code (or null when there is no envelope), or { error } for anything else.
- * A user's own seal (`seal-<id>`) is refused until stage 2c ships it.
+ * A user's own seal (`seal-<id>`) is accepted here as a shape only: the route checks that it exists and is the sender's.
  */
 export function parseEnvelope(input) {
   if (input === undefined || input === null || input === '') return { value: null };
@@ -36,9 +37,22 @@ export function parseEnvelope(input) {
   if (parts.length !== 4) return { error: 'Invalid envelope' };
   const [paper, pattern, seal, typeface] = parts;
   const paperOk = PAPERS.includes(paper) || CUSTOM_PAPER.test(paper);
-  const sealOk = INITIAL_SEAL.test(seal) || (seal !== 'initial' && SEALS.includes(seal));
+  const sealOk = INITIAL_SEAL.test(seal) || OWN_SEAL.test(seal) || (seal !== 'initial' && SEALS.includes(seal));
   if (!paperOk || !PATTERNS.includes(pattern) || !sealOk || !TYPEFACES.includes(typeface)) {
     return { error: 'Invalid envelope' };
   }
   return { value: input };
+}
+
+/** The id of the user's own seal a code points at, or null (a built-in seal, or no envelope). */
+export function ownSealId(code) {
+  const seal = typeof code === 'string' ? code.split('.')[2] : null;
+  return seal && OWN_SEAL.test(seal) ? seal.slice('seal-'.length) : null;
+}
+
+/** The same code with its own seal swapped for the flame (the owner deleted or replaced it). */
+export function withFlameSeal(code) {
+  const parts = code.split('.');
+  parts[2] = 'flame';
+  return parts.join('.');
 }

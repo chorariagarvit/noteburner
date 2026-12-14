@@ -3,6 +3,7 @@ import pkg from '../package.json'; // single source of truth for the version (th
 import { cors } from 'hono/cors';
 import { corsConfig } from './config/cors.js';
 import messagesRouter from './routes/messages.js';
+import sealsRouter from './routes/seals.js';
 import mediaRouter from './routes/media.js';
 import statsRouter from './routes/stats.js';
 import integrationsRouter from './routes/integrations.js';
@@ -59,6 +60,7 @@ app.get('/', (c) => {
 app.route('/api/app-token', appTokenRouter);
 app.route('/api/health', healthRouter);
 app.route('/api/messages', messagesRouter);
+app.route('/api/seals', sealsRouter);
 app.route('/api/media', mediaRouter);
 app.route('/api/stats', statsRouter);
 app.route('/api/seasons', seasonsRouter);
