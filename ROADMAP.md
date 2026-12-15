@@ -108,7 +108,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Every item of the outside (BugHunter) report is closed, except two documented decisions: bcrypt stays at cost 10 (CPU on a Worker) and the analytics hosts stay in the CSP until the analytics IDs are known; and the old extension key in git history, which needs a check that the Web Store rejects it
 - [ ] Follow-up scan of the 26 places the first scan flagged but could not look at (it hit a usage limit before following them up)
 - [ ] Run the whole end-to-end suite on all five browsers before the release (only the changed areas were run while building)
-- [ ] Turnstile: set the `TURNSTILE_SECRET_KEY` secret **after** this version is deployed (the site key and hostname list are in `backend/wrangler.toml`); see [SETUP.md](SETUP.md)
+- [x] Turnstile: the `TURNSTILE_SECRET_KEY` secret is set and the human check is on in production (checked on 15 Dec 2026: `POST /api/app-token` answers `403 CHALLENGE_REQUIRED` with the site key); the site key and hostname list are in `backend/wrangler.toml`; see [SETUP.md](SETUP.md). Not checked: the widget solving in a real browser
 
 ### To finish the v1.15 rollout
 - [ ] Ignore the remaining Snyk false positive in the Snyk app (Turnstile script without an integrity hash, which cannot be pinned)
