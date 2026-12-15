@@ -1,10 +1,11 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Flame } from 'lucide-react';
 import './studio.css';
 import StampLayer from '../src/envelope/StampLayer';
 import EnvelopeScene from '../src/envelope/EnvelopeScene';
 import ColourWheel from './ColourWheel';
 import OwnSeal from './OwnSeal';
+import useSampleFiles from './useSampleFiles';
 import { fetchMySeal } from '../src/envelope/sealApi';
 import { PAPERS, PATTERNS, GLYPHS, FONTS, DEFAULT_DESIGN, DEFAULT_CUSTOM_PAPER, parseCode, toCode, paperColour, textOn } from '../src/envelope/choices';
 import { sendDesign } from '../src/envelope/handoff';
@@ -12,7 +13,8 @@ import { useI18n } from '../src/contexts/I18nContext';
 import { ThemeContext } from '../src/contexts/ThemeContext';
 import LanguageSwitcher from '../src/components/LanguageSwitcher';
 
-const STEPS = ['paper', 'pattern', 'seal', 'letter'];
+const STEPS = ['paper', 'pattern', 'seal', 'letter', 'files'];
+const PagePager = lazy(() => import('../src/envelope/PagePager'));
 const HERO_PAPERS = ['kraft', 'cream', 'blush', 'sky', 'mint', 'lilac', 'sun', 'aqua', 'coral', 'forest', 'midnight', 'charcoal'];
 const SCHEMES = ['system', 'light', 'dark'];
 
@@ -48,6 +50,7 @@ export default function Studio() {
   const [burn, setBurn] = useState(false);
   const [status, setStatus] = useState('');
   const [wheel, setWheel] = useState(false);
+  const sample = useSampleFiles(t);   // the preview's sample attachments (0 to 3)
   const wheelRef = useRef(null);
   const [account, setAccount] = useState({ state: 'loading', seal: null });   // the signed-in user's own seal, if any
   const set = (patch) => setDesign((d) => ({ ...d, ...patch }));
@@ -86,9 +89,11 @@ export default function Studio() {
   const letterStyle = { fontFamily: font.stack, fontStyle: font.style ?? 'normal', fontWeight: font.weight ?? 400, fontSize: font.size };
 
   const begin = (paper) => { if (paper) set({ paper }); setStarted(true); setStatus(t('envelope.statusIntro')); };
-  const sealIt = () => { setView('sealed'); setStamping(true); setStampRun((n) => n + 1); setStatus(t('envelope.sealing')); };
-  const startPreview = () => { setPreview(true); setStatus(t('envelope.statusPreview')); };
-  const stopPreview = () => { setPreview(false); setOpen(false); setBurn(false); setUnfolded(false); setStatus(t('envelope.statusIntro')); };
+  // Sealed always shows page 1 again (a letter with its pages turned would stay open on the left)
+  const showView = (v) => { setView(v); if (v === 'sealed') sample.setPage(0); };
+  const sealIt = () => { showView('sealed'); setStamping(true); setStampRun((n) => n + 1); setStatus(t('envelope.sealing')); };
+  const startPreview = () => { sample.reset(); setPreview(true); setStatus(t('envelope.statusPreview')); };
+  const stopPreview = () => { setPreview(false); setOpen(false); setBurn(false); setUnfolded(false); sample.reset(); setStatus(t('envelope.statusIntro')); };
   const useIt = () => {
     if (!sendDesign(toCode(design))) { setStatus(t('envelope.statusSaveFailed')); return; }
     setStatus(t('envelope.statusSaved'));
@@ -135,23 +140,28 @@ export default function Studio() {
               sealLabel={t('envelope.breakSealLabel')} hint={t('envelope.breakSeal')}
               interactive={preview && !open} onSealClick={() => { setOpen(true); setStatus(t('envelope.opened')); }}
               open={preview ? open : view === 'open'} instant={!preview && view === 'open'} onUnfolded={() => setUnfolded(true)} burn={burn} onBurned={() => setStatus(t('envelope.burned'))}
+              attachments={sample.count} files={sample.files} page={sample.page} labels={sample.labels}
+              onDownload={(id) => { sample.tear(id); setStatus(t('envelope.fileTorn')); }}
               stampRun={stampRun} onStamped={() => { setStamping(false); setStatus(t('envelope.statusSealed')); }}
             />
           </div>
           {!preview && (
             <div role="radiogroup" aria-label={t('envelope.viewLabel')} className="mt-3 flex justify-center gap-2">
               {['open', 'sealed'].map((v) => (
-                <Choice key={v} name="view" value={v} label={t(`envelope.view${v === 'open' ? 'Opened' : 'Sealed'}`)} checked={view === v} onChange={() => setView(v)} className="min-h-10 px-4 text-sm">
+                <Choice key={v} name="view" value={v} label={t(`envelope.view${v === 'open' ? 'Opened' : 'Sealed'}`)} checked={view === v} onChange={() => showView(v)} className="min-h-10 px-4 text-sm">
                   {t(`envelope.view${v === 'open' ? 'Opened' : 'Sealed'}`)}
                 </Choice>
               ))}
             </div>
           )}
           <p role="status" className="mt-3 min-h-6 text-center text-gray-700 dark:text-gray-300">{status}</p>
+          {sample.files.length > 0 && (preview ? unfolded && !burn : view === 'open') && (
+            <Suspense fallback={null}><PagePager t={t} page={sample.page} total={sample.files.length + 1} setPage={sample.setPage} /></Suspense>
+          )}
           {preview && unfolded && !burn && (
             <div className="text-center">
               <button
-                type="button" autoFocus onClick={() => { setBurn(true); setStatus(t('envelope.burning')); }}
+                type="button" autoFocus onClick={() => { sample.setPage(0); setBurn(true); setStatus(t('envelope.burning')); }}
                 className="inline-flex items-center gap-2 rounded-lg border border-orange-300 bg-orange-50 px-5 py-3 font-bold text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-300"
               >
                 <Flame className="h-5 w-5" aria-hidden="true" />{t('envelope.burnNow')}
@@ -182,7 +192,7 @@ export default function Studio() {
                 {STEPS.map((s) => (
                   <button
                     key={s} type="button" role="tab" id={`tab-${s}`} aria-selected={step === s} aria-controls={`panel-${s}`}
-                    onClick={() => { setStep(s); setView(s === 'seal' ? 'sealed' : 'open'); }}
+                    onClick={() => { setStep(s); showView(s === 'seal' ? 'sealed' : 'open'); }}
                     className="rounded-full border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 aria-selected:border-primary-700 aria-selected:bg-primary-700 aria-selected:text-white dark:border-gray-600 dark:text-gray-200"
                   >
                     {t(`envelope.step${s[0].toUpperCase()}${s.slice(1)}`)}
@@ -279,6 +289,23 @@ export default function Studio() {
                   </div>
                 </fieldset>
                 <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{t('envelope.fontNote')}</p>
+              </div>
+
+              <div role="tabpanel" id="panel-files" aria-labelledby="tab-files" hidden={step !== 'files'}>
+                <fieldset className="m-0 border-0 p-0">
+                  <legend className="mb-2 font-semibold text-gray-900 dark:text-white">{t('envelope.legendFiles')}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {[0, 1, 2, 3].map((n) => {
+                      const label = n === 0 ? t('envelope.filesNone') : t(n === 1 ? 'envelope.filesOne' : 'envelope.filesMany', { count: n });
+                      return (
+                        <Choice key={n} name="sample-files" value={String(n)} label={label} checked={sample.count === n} onChange={() => { sample.setCount(n); setView('open'); }} className="min-h-12 px-3.5 text-sm">
+                          {label}
+                        </Choice>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+                <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{t('envelope.filesNote')}</p>
               </div>
 
               <div className="mt-5 flex flex-col gap-2 border-t border-gray-200 pt-4 dark:border-gray-700">

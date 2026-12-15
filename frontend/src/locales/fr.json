@@ -1100,6 +1100,12 @@
     "homeCta": "Créer une enveloppe",
     "viewLabel": "Afficher l’enveloppe",
     "viewOpened": "Ouverte",
-    "viewSealed": "Scellée"
+    "viewSealed": "Scellée",
+    "stepFiles": "Fichiers",
+    "legendFiles": "Pièces jointes (aperçu)",
+    "filesNone": "Aucune",
+    "filesOne": "1 fichier",
+    "filesMany": "{count} fichiers",
+    "filesNote": "Simple aperçu : vous choisissez les vrais fichiers en écrivant votre message, et chaque fichier devient une page de l’enveloppe. Essayez Télécharger sur une page."
   }
 }

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Your own seal.** A signed-in user with a confirmed email can press their own mark into the wax: choose a picture (PNG, JPG, WebP or SVG, up to 1 MB), your browser turns it into a one-colour outline with a live preview, and only the outline is saved, never the picture. One seal per account, 3 saves a day; deleting or replacing it shows the flame on letters already sealed with it.
 - **Group messages and the API can use envelopes too.** Every link of a group arrives in the same envelope, and the API's `envelope` field is in the OpenAPI document.
 - **A "New" section on the home page** with a small stamping envelope (it loads only when you scroll near it, and stands still with reduced motion) and a button that opens the create page with an envelope already chosen.
+- **A Files tab in Envelope Studio** previews attachments (0 to 3 sample files): the paper clip when sealed, a page per file when opened, and tearing a page on Download.
 - **Envelope Studio shows the envelope opened, with the letter on top,** as your recipient will see it (with a switch to see it sealed), and the stamping hand is now a realistic drawing.
 - **Six languages** for all of it (English, Spanish, French, German, Hindi, Chinese).
 

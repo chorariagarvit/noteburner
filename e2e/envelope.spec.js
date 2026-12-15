@@ -621,6 +621,60 @@ test.describe('Envelope Studio', () => {
     expect(await stored(page)).toBe('plum.grid.flower.elegant');
   });
 
+  test('Files tab: sample files show as a clip when sealed and as pages when opened, with a pager and a tear-up on Download', async ({ page }) => {
+    await page.goto('/studio/#cream.linen.flame.classic');
+    await page.getByRole('tab', { name: 'Files' }).click();
+    await expect(page.locator('.nbe .clip-tag')).toHaveCount(0);   // none yet
+    await pick(page, '2 files');
+    await expect(page.locator('.nbe [data-page] h3')).toHaveText(['Contract-signed.pdf', 'Door-photo.jpg']);
+    const pager = page.getByRole('navigation', { name: 'Pages of the letter' });
+    await expect(pager).toContainText('Page 1 of 3');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(pager).toContainText('Page 2 of 3');
+
+    // a download on the page in view tears it up, drops it from the stack and the count; the clip keeps its count until the letter burns
+    await page.locator('.nbe [data-page] .dl').first().click({ force: true });
+    await expect(page.getByRole('status').filter({ hasText: 'The page has been torn up' })).toBeVisible();
+    await expect(page.locator('.nbe .shreds .strip')).toHaveCount(10);
+    await expect(page.locator('.nbe [data-page] h3')).toHaveText(['Door-photo.jpg']);
+    await expect(pager).toContainText('Page 2 of 2');
+
+    // sealed: the clip with the original count, page one again, and the torn strips are not repeated by switching views
+    await page.getByRole('radio', { name: 'Sealed' }).check({ force: true });
+    await expect(page.locator('.nbe .clip-tag')).toContainText('2 attachments');
+    await page.getByRole('radio', { name: 'Opened' }).check({ force: true });
+    await expect(pager).toContainText('Page 1 of 2');
+    await expect(page.locator('.nbe .shreds .strip')).toHaveCount(10);
+  });
+
+  test('Files tab: choosing none removes the clip and the pager; nothing is handed back to the create page', async ({ page }) => {
+    await page.goto('/studio/#cream.linen.flame.classic');
+    await page.getByRole('tab', { name: 'Files' }).click();
+    await pick(page, '3 files');
+    await expect(page.locator('.nbe .clip-tag')).toContainText('3 attachments');
+    await pick(page, 'None');
+    await expect(page.locator('.nbe .clip-tag')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: 'Pages of the letter' })).toHaveCount(0);
+    await pick(page, '1 file');
+    await page.getByRole('button', { name: 'Use this envelope' }).click();
+    expect(await stored(page)).toBe('cream.linen.flame.classic');   // only the design code: the sample files are a preview
+  });
+
+  test('Files tab: Preview as recipient opens the pages, pages turn, and Burn it now takes every page', async ({ page }) => {
+    await page.goto('/studio/#cream.linen.flame.classic');
+    await page.getByRole('tab', { name: 'Files' }).click();
+    await pick(page, '3 files');
+    await page.getByRole('button', { name: 'Preview as recipient' }).click();
+    await page.getByRole('button', { name: 'Break the seal to open the envelope' }).click({ force: true });
+    const pager = page.getByRole('navigation', { name: 'Pages of the letter' });
+    await expect(pager).toContainText('Page 1 of 4');
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(pager).toContainText('Page 2 of 4');
+    await page.getByRole('button', { name: 'Burn it now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Burned' })).toBeVisible();
+    await expect(pager).toHaveCount(0);
+  });
+
   test('the hero offers a start from any colour', async ({ page }) => {
     await page.goto('/studio/');
     await page.getByRole('button', { name: 'Start with a Mint envelope' }).click();
@@ -675,6 +729,9 @@ for (const theme of ['light', 'dark']) {
         await page.getByRole('tab', { name: tab }).click();
         await scan(page, `studio ${tab}`);
       }
+      await page.getByRole('tab', { name: 'Files' }).click();
+      await page.locator('label').filter({ has: page.getByRole('radio', { name: '2 files', exact: true }) }).click();
+      await scan(page, 'studio files with sample pages');
       await page.getByRole('tab', { name: 'Paper' }).click();
       await page.locator('label').filter({ has: page.getByRole('radio', { name: 'Custom', exact: true }) }).click();
       await scan(page, 'colour wheel');

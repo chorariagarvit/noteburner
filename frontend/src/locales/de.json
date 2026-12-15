@@ -1100,6 +1100,12 @@
     "homeCta": "Umschlag erstellen",
     "viewLabel": "Umschlag anzeigen",
     "viewOpened": "Geöffnet",
-    "viewSealed": "Versiegelt"
+    "viewSealed": "Versiegelt",
+    "stepFiles": "Dateien",
+    "legendFiles": "Anhänge (Vorschau)",
+    "filesNone": "Keine",
+    "filesOne": "1 Datei",
+    "filesMany": "{count} Dateien",
+    "filesNote": "Nur eine Vorschau: Die echten Dateien wählst du beim Schreiben deiner Nachricht, und jede Datei wird eine Seite im Umschlag. Probiere Herunterladen auf einer Seite."
   }
 }

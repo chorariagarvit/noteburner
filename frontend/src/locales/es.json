@@ -1100,6 +1100,12 @@
     "homeCta": "Crear un sobre",
     "viewLabel": "Mostrar el sobre",
     "viewOpened": "Abierto",
-    "viewSealed": "Sellado"
+    "viewSealed": "Sellado",
+    "stepFiles": "Archivos",
+    "legendFiles": "Archivos adjuntos (vista previa)",
+    "filesNone": "Ninguno",
+    "filesOne": "1 archivo",
+    "filesMany": "{count} archivos",
+    "filesNote": "Solo una vista previa: eliges los archivos reales al escribir tu mensaje, y cada archivo se convierte en una página del sobre. Prueba Descargar en una página."
   }
 }

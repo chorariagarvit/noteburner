@@ -1100,6 +1100,12 @@
     "homeCta": "Make an envelope",
     "viewLabel": "Show the envelope",
     "viewOpened": "Opened",
-    "viewSealed": "Sealed"
+    "viewSealed": "Sealed",
+    "stepFiles": "Files",
+    "legendFiles": "Attachments (preview)",
+    "filesNone": "None",
+    "filesOne": "1 file",
+    "filesMany": "{count} files",
+    "filesNote": "Only a preview: you choose the real files when you write your message, and each file becomes a page in the envelope. Try Download on a page."
   }
 }
