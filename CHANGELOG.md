@@ -16,13 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Attachments as pages.** The closed envelope shows a paper clip and how many files there are (never their names). Inside, each file is a page behind the letter, turned with Back and Next. Downloading a file tears its page into strips; burning the letter takes every page. File names travel inside the encrypted letter.
 - **Your own seal.** A signed-in user with a confirmed email can press their own mark into the wax: choose a picture (PNG, JPG, WebP or SVG, up to 1 MB), your browser turns it into a one-colour outline with a live preview, and only the outline is saved, never the picture. One seal per account, 3 saves a day; deleting or replacing it shows the flame on letters already sealed with it.
 - **Group messages and the API can use envelopes too.** Every link of a group arrives in the same envelope, and the API's `envelope` field is in the OpenAPI document.
+- **Report a seal.** A recipient can report someone's own seal; when three different people have, it is switched off (letters show the flame, it cannot be used again, and the owner is told in Studio).
 - **A "New" section on the home page** with a small stamping envelope (it loads only when you scroll near it, and stands still with reduced motion) and a button that opens the create page with an envelope already chosen.
 - **A Files tab in Envelope Studio** previews attachments (0 to 3 sample files): the paper clip when sealed, a page per file when opened, and tearing a page on Download.
 - **Envelope Studio shows the envelope opened, with the letter on top,** as your recipient will see it (with a switch to see it sealed), and the stamping hand is now a realistic drawing.
 - **Six languages** for all of it (English, Spanish, French, German, Hindi, Chinese).
 
 ### Technical
-- **Two new migrations, apply both to production before deploying the Worker:** `0018_envelope.sql` (a nullable `messages.envelope` column) and `0019_user_seals.sql` (`user_seals`, one row per account). Both have rollback files.
+- **Three new migrations, apply all three to production before deploying the Worker:** `0018_envelope.sql` (a nullable `messages.envelope` column), `0019_user_seals.sql` (`user_seals`, one row per account) and `0020_seal_reports.sql` (`seal_reports` and `user_seals.hidden`). All have rollback files.
 - **API:** `POST /api/messages` accepts an optional `envelope` design code (checked against allow-lists, at most 64 characters); `GET /api/messages/:id/meta` returns `envelope`, `attachments` (envelope messages only) and `sealPath` (own seals only); new `GET/POST/DELETE /api/seals`. `POST /api/messages/group` and `POST /api/v1/messages` take the same optional `envelope` (a group puts it on every link; `GET /api/v1/messages/:id` returns it), with the same checks, and a seal of your own only for its owner (`403 SEAL_NOT_YOURS`).
 - **Envelope Studio is a second page of the same build**, loaded only when opened. The envelope code is a lazy chunk: a message with no envelope costs no extra request, no extra database write and no extra download. A recipient's first view of a sealed envelope is about 9 KB gzipped (the 6 KB planned is out of reach because the burn is part of the feature): the burning loads once the envelope is opened, and the page stack and pager only for a message with files.
 - A seal outline is only drawing commands inside a 100 by 100 box (at most 600 commands and 8 KB), checked by the server and the browser with the same rules; it is drawn by our own SVG template, so it can never carry a script, a link or an image.
@@ -31,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The countdown on a message uses a darker orange so it passes the colour contrast check.
 
 ### Fixed
+- The envelope's password dialog sat in the top-left corner of the screen instead of the middle (a global dialog rule also hit modal dialogs); modal dialogs are centred again.
 - The hand-off from Envelope Studio to the create page no longer loses the chosen envelope when the page reloads or mounts twice.
 
 ---

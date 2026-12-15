@@ -40,8 +40,9 @@ async function senderUserId(c) {
 async function envelopeLook(c, code) {
   const sealId = ownSealId(code);
   if (!sealId) return { code: code ?? null, sealPath: null };
-  const row = await c.env.DB.prepare('SELECT path_d FROM user_seals WHERE id = ?').bind(sealId).first();
-  return row ? { code, sealPath: row.path_d } : { code: withFlameSeal(code), sealPath: null };
+  const row = await c.env.DB.prepare('SELECT path_d, hidden FROM user_seals WHERE id = ?').bind(sealId).first();
+  // gone, replaced, or switched off after reports: the flame
+  return row && row.hidden !== 1 ? { code, sealPath: row.path_d } : { code: withFlameSeal(code), sealPath: null };
 }
 
 function safeEqualStr(a, b) {

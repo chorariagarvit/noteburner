@@ -1106,6 +1106,14 @@
     "filesNone": "Aucune",
     "filesOne": "1 fichier",
     "filesMany": "{count} fichiers",
-    "filesNote": "Simple aperçu : vous choisissez les vrais fichiers en écrivant votre message, et chaque fichier devient une page de l’enveloppe. Essayez Télécharger sur une page."
+    "filesNote": "Simple aperçu : vous choisissez les vrais fichiers en écrivant votre message, et chaque fichier devient une page de l’enveloppe. Essayez Télécharger sur une page.",
+    "reportLink": "Signaler ce sceau",
+    "reportTitle": "Signaler ce sceau",
+    "reportBody": "Ce sceau est-il choquant ou trompeur ? Dites-le-nous. Si plusieurs personnes différentes le signalent, il est désactivé.",
+    "reportReason": "Quel est le problème ? (facultatif)",
+    "reportSend": "Envoyer le signalement",
+    "reportDone": "Merci. Le signalement a été envoyé.",
+    "reportFailed": "Le signalement n’a pas pu être envoyé. Réessayez.",
+    "ownHidden": "Votre sceau a été signalé par plusieurs personnes et il est désactivé. Supprimez-le et envoyez-en un autre."
   }
 }

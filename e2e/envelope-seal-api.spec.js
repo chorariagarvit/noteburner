@@ -146,3 +146,74 @@ test.describe('A seal of your own on a group message and in the API', () => {
     expect((await refused.json()).code).toBe('SEAL_NOT_YOURS');
   });
 });
+
+// ---- Reporting a seal ----
+const report = (request, sealId, body = {}, ip = randomIp()) =>
+  request.post(`${API}/seals/report`, { headers: { 'CF-Connecting-IP': ip }, data: { sealId, ...body } });
+
+test.describe('Reporting a seal of your own', () => {
+  test('is open to anyone, asks for a real seal and a sensible reason, and says nothing about how many reports there are', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, STAR)).json()).seal;
+    const ok = await report(request, id, { reason: 'Offensive' });
+    expect(ok.status(), await ok.text()).toBe(200);
+    expect(await ok.json()).toEqual({ success: true });
+
+    for (const sealId of ['', 'short', 'x'.repeat(17), 42, null]) expect((await report(request, sealId)).status(), String(sealId)).toBe(400);
+    expect((await report(request, id, { reason: 'x'.repeat(201) })).status()).toBe(400);
+    expect((await report(request, id, { reason: 42 })).status()).toBe(400);
+    expect((await report(request, 'NoSuchSeal012345')).status()).toBe(404);
+  });
+
+  test('one person counts once; three different people switch the seal off everywhere', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, STAR)).json()).seal;
+    const code = `cream.dots.seal-${id}.classic`;
+    const m = await sealed(request, owner, id);
+    const mine = async () => (await (await request.get(`${API}/seals/mine`, { headers: owner.headers })).json()).seal;
+
+    const same = '10.20.30.40';
+    for (let i = 0; i < 4; i++) expect((await report(request, id, {}, same)).status()).toBe(200);   // the same person, again and again
+    expect((await mine()).hidden).toBe(false);
+    expect(await meta(request, m)).toMatchObject({ envelope: code, sealPath: STAR });
+
+    expect((await report(request, id, {}, '10.20.30.41')).status()).toBe(200);
+    expect((await mine()).hidden).toBe(false);                                                     // two people: not yet
+    expect((await report(request, id, { reason: 'Misleading' })).status()).toBe(200);              // the third
+    expect((await mine()).hidden).toBe(true);
+
+    expect(await meta(request, m)).toMatchObject({ envelope: 'cream.dots.flame.classic', sealPath: null });   // letters already sealed show the flame
+    const again = await createMessageWith(request, owner, code);
+    expect(again.status()).toBe(403);
+    expect((await again.json()).code).toBe('SEAL_HIDDEN');
+  });
+
+  test('uploading another seal starts clean, and deleting removes the reports', async ({ request }) => {
+    const owner = await newUser(request);
+    const first = (await (await save(request, owner, STAR)).json()).seal;
+    for (const ip of ['10.20.31.1', '10.20.31.2', '10.20.31.3']) await report(request, first.id, {}, ip);
+    expect((await (await request.get(`${API}/seals/mine`, { headers: owner.headers })).json()).seal.hidden).toBe(true);
+
+    const second = (await (await save(request, owner, SQUARE)).json()).seal;
+    expect(second.id).not.toBe(first.id);
+    expect((await (await request.get(`${API}/seals/mine`, { headers: owner.headers })).json()).seal.hidden).toBe(false);
+    expect((await report(request, first.id)).status()).toBe(404);   // the old one is gone, and so are its reports
+    expect((await createMessageWith(request, owner, `cream.dots.seal-${second.id}.classic`)).status()).toBe(201);
+    await request.delete(`${API}/seals/mine`, { headers: owner.headers });
+  });
+
+  test('is limited to a few reports a minute per address', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, STAR)).json()).seal;
+    const ip = '10.20.32.9';
+    const codes = [];
+    for (let i = 0; i < 7; i++) codes.push((await report(request, id, {}, ip)).status());
+    expect(codes.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
+    expect(codes.slice(5)).toEqual([429, 429]);
+  });
+});
+
+async function createMessageWith(request, user, envelope) {
+  const { enc } = await createMessage(request, { text: 'probe' });
+  return request.post(`${API}/messages`, { headers: user.headers, data: { ...enc, expiresIn: 3600, envelope } });
+}

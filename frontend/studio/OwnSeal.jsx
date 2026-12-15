@@ -99,6 +99,7 @@ export default function OwnSeal({ t, account, onRecheck, onSaved, onDeleted, say
           {account.seal && !pixels && (
             <div className="flex flex-wrap items-center gap-4">
               <Disc d={account.seal.pathD} label={t('envelope.ownMine')} />
+              {account.seal.hidden && <p role="alert" className="min-w-48 flex-1 text-sm text-red-800 dark:text-red-300">{t('envelope.ownHidden')}</p>}
               <button type="button" className={buttonClass} disabled={busy} onClick={remove}>{t('envelope.ownDelete')}</button>
             </div>
           )}

@@ -162,7 +162,7 @@ Local dev (`npm run dev`) uses `dev-app-token-secret`; Playwright signs test tok
 ### Order
 
 1. Set the secrets (see *API authentication* above), once per environment.
-2. Apply the database migrations: `cd backend && npm run d1:migrations:apply` (all of `backend/migrations`, through `0019`).
+2. Apply the database migrations: `cd backend && npm run d1:migrations:apply` (all of `backend/migrations`, through `0020`).
 3. Deploy the backend, then the frontend (below).
 4. Smoke test (create, open, decrypt, confirm the message is gone), then `npm run check:live-csp --workspace=frontend`.
 
@@ -276,7 +276,7 @@ Verify R2 bucket is created and bound correctly in `wrangler.toml`.
 
 ## Production Checklist
 
-- [ ] D1 database created and every migration applied (through `0019`)
+- [ ] D1 database created and every migration applied (through `0020`)
 - [ ] R2 bucket, KV namespace (`CACHE`) and the `RateLimiter` Durable Object created (the first `wrangler deploy` creates the Durable Object)
 - [ ] Secrets set: `APP_TOKEN_SECRET`, `TOTP_ENCRYPTION_KEY` (never change it), and as needed `STRIPE_WEBHOOK_SECRET`, `SLACK_SIGNING_SECRET`, `TURNSTILE_SECRET_KEY`
 - [ ] Cloudflare Email Routing enabled and `EMAIL_FROM` configured

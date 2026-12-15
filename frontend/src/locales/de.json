@@ -1106,6 +1106,14 @@
     "filesNone": "Keine",
     "filesOne": "1 Datei",
     "filesMany": "{count} Dateien",
-    "filesNote": "Nur eine Vorschau: Die echten Dateien wählst du beim Schreiben deiner Nachricht, und jede Datei wird eine Seite im Umschlag. Probiere Herunterladen auf einer Seite."
+    "filesNote": "Nur eine Vorschau: Die echten Dateien wählst du beim Schreiben deiner Nachricht, und jede Datei wird eine Seite im Umschlag. Probiere Herunterladen auf einer Seite.",
+    "reportLink": "Dieses Siegel melden",
+    "reportTitle": "Dieses Siegel melden",
+    "reportBody": "Ist dieses Siegel anstößig oder irreführend? Sag es uns. Wenn mehrere verschiedene Personen es melden, wird es abgeschaltet.",
+    "reportReason": "Was ist das Problem? (optional)",
+    "reportSend": "Meldung senden",
+    "reportDone": "Danke. Die Meldung wurde gesendet.",
+    "reportFailed": "Die Meldung konnte nicht gesendet werden. Versuche es erneut.",
+    "ownHidden": "Dein Siegel wurde von mehreren Personen gemeldet und ist abgeschaltet. Lösche es und lade ein anderes hoch."
   }
 }

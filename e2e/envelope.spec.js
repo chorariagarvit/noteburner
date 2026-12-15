@@ -6,7 +6,7 @@
  */
 import { test, expect } from './fixtures.js';
 import { AxeBuilder } from '@axe-core/playwright';
-import { API, createMessage, newUser } from './api-helpers.js';
+import { API, createMessage, newUser, randomIp } from './api-helpers.js';
 import { PAPERS } from '../frontend/src/envelope/choices.js';
 
 test.describe.configure({ timeout: 120_000 });
@@ -30,6 +30,13 @@ async function breakSeal(page) {
   await page.getByRole('button', { name: 'Break the seal to open the envelope' }).click({ force: true });
   await expect(page.getByRole('dialog')).toBeVisible();
 }
+/** A modal dialog is in the middle of the screen, not in a corner (its centre is near the viewport's centre). */
+async function expectCentred(page) {
+  const box = await page.getByRole('dialog').boundingBox();
+  const view = page.viewportSize();
+  expect(Math.abs(box.x + box.width / 2 - view.width / 2), 'horizontally centred').toBeLessThan(24);
+  expect(Math.abs(box.y + box.height / 2 - view.height / 2), 'vertically centred').toBeLessThan(view.height * 0.25);
+}
 async function enterPassword(page, password) {
   await page.getByRole('dialog').locator('#password').fill(password);
   await page.getByRole('button', { name: 'Decrypt Message' }).click();
@@ -45,6 +52,7 @@ test.describe('The recipient opens an envelope', () => {
     await expect(page.getByText('Unlock Secret Message')).toHaveCount(0);
 
     await breakSeal(page);
+    await expectCentred(page);   // the password dialog sits in the middle of the screen
     await enterPassword(page, 'Wrong-password-1!');
     await expect(page.getByRole('alert').filter({ hasText: 'Incorrect password' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'A sealed envelope for you' })).toBeVisible();   // still sealed
@@ -452,6 +460,66 @@ test.describe('Your own seal', () => {
     await expect(page.getByRole('radio', { name: 'Your seal' })).toHaveCount(0);
   });
 
+  test('a recipient can report a seal of someone else; enough different people switch it off and the flame shows instead', async ({ page, request }) => {
+    const owner = await newUser(request);
+    const SEAL = 'M30 30L70 30L70 70L30 70Z';
+    const saved = (await (await request.post(`${API}/seals`, { headers: owner.headers, data: { pathD: SEAL } })).json()).seal;
+    const m = await createMessage(request, { body: { envelope: `cream.dots.seal-${saved.id}.classic` }, headers: owner.headers });
+    const reportFrom = (ip) => request.post(`${API}/seals/report`, { headers: { 'CF-Connecting-IP': ip }, data: { sealId: saved.id } });
+
+    await page.goto(`/m/${m.token}`);
+    await expect(page.locator('.nbe .seal-half.r path.wax-glyph')).toHaveAttribute('d', SEAL);
+    await page.getByRole('button', { name: 'Report this seal' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Report this seal' });
+    await expect(dialog).toBeVisible();
+    await expectCentred(page);
+    await dialog.getByLabel('What is wrong?').fill('It is misleading');
+    await dialog.getByRole('button', { name: 'Send report' }).click();
+    await expect(page.getByText('Thank you. The report was sent.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Report this seal' })).toHaveCount(0);   // it was reported once from here
+
+    expect((await reportFrom(randomIp())).status()).toBe(200);
+    expect((await reportFrom(randomIp())).status()).toBe(200);   // the third different person
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Break the seal to open the envelope' })).toBeVisible();
+    await expect(page.locator('.nbe .seal-half.r path.wax-glyph')).not.toHaveAttribute('d', SEAL);   // the flame
+    await expect(page.getByRole('button', { name: 'Report this seal' })).toHaveCount(0);
+  });
+
+  test('a built-in seal has no report link; the dialog closes with Escape and Cancel without sending anything', async ({ page, request }) => {
+    const plain = await envelopeMessage(request);
+    await page.goto(`/m/${plain.token}`);
+    await expect(page.getByRole('button', { name: 'Break the seal to open the envelope' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Report this seal' })).toHaveCount(0);
+
+    const owner = await newUser(request);
+    const saved = (await (await request.post(`${API}/seals`, { headers: owner.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } })).json()).seal;
+    const m = await createMessage(request, { body: { envelope: `cream.dots.seal-${saved.id}.classic` }, headers: owner.headers });
+    const sent = [];
+    page.on('request', (r) => { if (r.url().includes('/seals/report')) sent.push(r.url()); });
+    await page.goto(`/m/${m.token}`);
+    await page.getByRole('button', { name: 'Report this seal' }).click();
+    await expect(page.getByRole('dialog', { name: 'Report this seal' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Report this seal' }).click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('the owner of a switched-off seal is told in Studio, and it is not offered any more', async ({ page, request }) => {
+    const owner = await signedIn(page, request);
+    await request.post(`${API}/seals`, { headers: owner.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } }).then((r) => r.json()).then(async ({ seal }) => {
+      for (let i = 0; i < 3; i++) await request.post(`${API}/seals/report`, { headers: { 'CF-Connecting-IP': randomIp() }, data: { sealId: seal.id } });
+    });
+    await openSealTab(page);
+    await expect(page.getByRole('alert').filter({ hasText: 'switched off' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Your seal' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Delete my seal' }).click();
+    await expect(page.getByText('Your seal is deleted.')).toBeVisible();
+  });
+
   test('sent with a message: the sender stamps it, a recipient who is not signed in sees the same mark, and a stranger cannot use it', async ({ page, request, browser }) => {
     const user = await signedIn(page, request);
     const saved = (await (await request.post(`${API}/seals`, { headers: user.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } })).json()).seal;
@@ -761,6 +829,18 @@ for (const theme of ['light', 'dark']) {
       await homeSection(page).scrollIntoViewIfNeeded();
       await expect(page.locator('.nbe')).toHaveCount(1);
       await scan(page, 'home page');
+    });
+
+    test('a seal of someone else with its report dialog', async ({ page, request }) => {
+      const owner = await newUser(request);
+      const saved = (await (await request.post(`${API}/seals`, { headers: owner.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } })).json()).seal;
+      const m = await createMessage(request, { body: { envelope: `cream.dots.seal-${saved.id}.classic` }, headers: owner.headers });
+      await page.goto(`/m/${m.token}`);
+      await expect(page.getByRole('button', { name: 'Report this seal' })).toBeVisible();
+      await scan(page, 'sealed with a seal of your own');
+      await page.getByRole('button', { name: 'Report this seal' }).click();
+      await expect(page.getByRole('dialog', { name: 'Report this seal' })).toBeVisible();
+      await scan(page, 'report dialog');
     });
 
     test('the create page with an envelope chosen, and after sending', async ({ page }) => {

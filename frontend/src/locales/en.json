@@ -1106,6 +1106,14 @@
     "filesNone": "None",
     "filesOne": "1 file",
     "filesMany": "{count} files",
-    "filesNote": "Only a preview: you choose the real files when you write your message, and each file becomes a page in the envelope. Try Download on a page."
+    "filesNote": "Only a preview: you choose the real files when you write your message, and each file becomes a page in the envelope. Try Download on a page.",
+    "reportLink": "Report this seal",
+    "reportTitle": "Report this seal",
+    "reportBody": "Is this seal offensive or misleading? Tell us. If several different people report it, it is switched off.",
+    "reportReason": "What is wrong? (optional)",
+    "reportSend": "Send report",
+    "reportDone": "Thank you. The report was sent.",
+    "reportFailed": "The report could not be sent. Try again.",
+    "ownHidden": "Your seal was reported by several people and is switched off. Delete it and upload a different one."
   }
 }

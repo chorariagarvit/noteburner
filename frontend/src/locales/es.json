@@ -1106,6 +1106,14 @@
     "filesNone": "Ninguno",
     "filesOne": "1 archivo",
     "filesMany": "{count} archivos",
-    "filesNote": "Solo una vista previa: eliges los archivos reales al escribir tu mensaje, y cada archivo se convierte en una página del sobre. Prueba Descargar en una página."
+    "filesNote": "Solo una vista previa: eliges los archivos reales al escribir tu mensaje, y cada archivo se convierte en una página del sobre. Prueba Descargar en una página.",
+    "reportLink": "Denunciar este sello",
+    "reportTitle": "Denunciar este sello",
+    "reportBody": "¿Es este sello ofensivo o engañoso? Cuéntanoslo. Si lo denuncian varias personas distintas, se desactiva.",
+    "reportReason": "¿Qué ocurre? (opcional)",
+    "reportSend": "Enviar denuncia",
+    "reportDone": "Gracias. La denuncia se ha enviado.",
+    "reportFailed": "No se pudo enviar la denuncia. Inténtalo de nuevo.",
+    "ownHidden": "Varias personas denunciaron tu sello y está desactivado. Elimínalo y sube otro."
   }
 }

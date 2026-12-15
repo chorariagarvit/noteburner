@@ -13,6 +13,8 @@ import { excerpt } from './excerpt';
  */
 // The pager is only needed for a letter with files
 const PagePager = lazy(() => import('./PagePager'));
+// Only an envelope with someone's own seal can be reported
+const ReportSeal = lazy(() => import('./ReportSeal'));
 
 export default function EnvelopeRecipient({
   design, message, opened, t, sealedExtras, sealDisabled, pwOpen, onSealClick, onPwClose, children,
@@ -92,6 +94,9 @@ export default function EnvelopeRecipient({
 
         <p role="status" className="text-center text-gray-700 dark:text-gray-300 mt-4 min-h-6">{tornNote && !burning && !burned && unfolded ? `${tornNote} ${pageLabel}` : status}</p>
         {attachments > 0 && !opened && <p className="sr-only">{clipText}</p>}
+        {design.seal === 'own' && !burned && (
+          <div className="text-center mt-1"><Suspense fallback={null}><ReportSeal t={t} sealId={design.sealId} /></Suspense></div>
+        )}
 
         {unfolded && !burning && !burned && total > 1 && (
           <Suspense fallback={null}><PagePager t={t} page={page} total={total} setPage={setPage} /></Suspense>

@@ -11,9 +11,12 @@ export async function checkEnvelope(db, input, userId) {
   if (parsed.error) return { status: 400, body: { error: parsed.error, code: 'INVALID_ENVELOPE' } };
   const sealId = ownSealId(parsed.value);
   if (sealId) {
-    const mine = userId ? await db.prepare('SELECT 1 AS ok FROM user_seals WHERE id = ? AND user_id = ?').bind(sealId, userId).first() : null;
+    const mine = userId ? await db.prepare('SELECT hidden FROM user_seals WHERE id = ? AND user_id = ?').bind(sealId, userId).first() : null;
     if (!mine) {
       return { status: 403, body: { error: 'That seal is not yours, or it no longer exists. Sign in and choose it again.', code: 'SEAL_NOT_YOURS' } };
+    }
+    if (mine.hidden === 1) {
+      return { status: 403, body: { error: 'That seal was reported by several people and is switched off. Delete it and upload a different one.', code: 'SEAL_HIDDEN' } };
     }
   }
   return { value: parsed.value };

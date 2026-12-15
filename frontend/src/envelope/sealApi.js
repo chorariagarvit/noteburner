@@ -26,3 +26,13 @@ export async function deleteMySeal() {
   const res = await fetch(`${API_BASE}/api/seals/mine`, { method: 'DELETE', headers: headers() });
   return res.ok;
 }
+
+/** A recipient reports a seal of someone else's (`true` when it was sent). Anyone can; a few different people switch it off. */
+export async function reportSeal(sealId, reason) {
+  const res = await fetch(`${API_BASE}/api/seals/report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sealId, ...(reason ? { reason } : {}) }),
+  });
+  return res.ok;
+}

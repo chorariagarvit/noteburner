@@ -597,7 +597,9 @@ router.delete('/account', requireAuth, async (c) => {
 
     // api_keys has no FK to users, so remove them explicitly (keys must not outlive the account)
     await c.env.DB.prepare(`DELETE FROM api_keys WHERE user_id = ?`).bind(userId).run();
-    await c.env.DB.prepare(`DELETE FROM user_seals WHERE user_id = ?`).bind(userId).run();   // their own envelope seal goes with them
+    // their own envelope seal goes with them, and the reports about it
+    await c.env.DB.prepare(`DELETE FROM seal_reports WHERE seal_id IN (SELECT id FROM user_seals WHERE user_id = ?)`).bind(userId).run();
+    await c.env.DB.prepare(`DELETE FROM user_seals WHERE user_id = ?`).bind(userId).run();
     // Messages made through the API belong to the account: they go with it, and their files are queued for removal
     // (these tables have no foreign key to users, so nothing else would ever clean them up)
     const owned = await c.env.DB.prepare('SELECT token, media_files FROM messages WHERE user_id = ? LIMIT 5000').bind(userId).all();

@@ -89,8 +89,10 @@
   }
 
   /* The app's dialogs are native <dialog open> elements styled with utility classes. Undo the browser's own
-     dialog look (shrink-to-fit size, absolute position, canvas colours) so those classes decide. */
-  dialog[open] {
+     dialog look (shrink-to-fit size, absolute position, canvas colours) so those classes decide. A dialog opened with
+     showModal() (the envelope's password and report dialogs) is left alone: it is already fixed and centred by the
+     browser, and this reset used to push it into the top-left corner. */
+  dialog[open]:not(:modal) {
     position: relative;
     inset: auto;
     width: auto;
@@ -99,6 +101,12 @@
     max-height: none;
     color: inherit;
     background-color: transparent;
+  }
+
+  /* Tailwind zeroes every margin, which pins a modal dialog to the top-left corner; the browser's own default (auto) centres it.
+     A dialog's utility classes (such as m-auto) still win over this. */
+  dialog:modal {
+    margin: auto;
   }
 }
 

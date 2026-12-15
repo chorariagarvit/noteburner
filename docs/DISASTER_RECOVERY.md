@@ -44,7 +44,7 @@ npx wrangler d1 execute noteburner-db --remote --file backup.sql
 
 1. Roll back the Worker release first (`git revert`, push to `main`), so the code no longer needs the new columns.
 2. Note the Time Travel bookmark (`wrangler d1 time-travel info noteburner-db`) so you can restore to it if needed.
-3. `scripts/migrate-down.sh 0019 --remote` (use the number of the newest migration, and type it again to confirm). Only the newest migration should be rolled back. Rolling back 0019 deletes everyone's saved envelope seal (messages that used one show the flame instead, and people simply upload their seal again). Rolling back 0018 (after 0019) drops the envelope column: messages stay readable but lose their envelope look.
+3. `scripts/migrate-down.sh 0020 --remote` (use the number of the newest migration, and type it again to confirm). Only the newest migration should be rolled back. Rolling back 0020 forgets every report of a seal and switches all seals on again. Rolling back 0019 (after 0020) deletes everyone's saved envelope seal (messages that used one show the flame instead, and people simply upload their seal again). Rolling back 0018 (after 0019) drops the envelope column: messages stay readable but lose their envelope look.
 4. Every migration has a rollback file in `backend/migrations-rollback/`, and a test fails if one is missing.
 
 ## If the whole site is down

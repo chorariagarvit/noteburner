@@ -71,7 +71,7 @@ export default function Studio() {
   // a design that arrived with `seal-<id>` only knows the id: take the outline from the account, or fall back to the flame
   useEffect(() => {
     if (design.seal !== 'own' || design.sealPath || account.state === 'loading') return;
-    if (account.state === 'in' && account.seal?.id === design.sealId) set({ sealPath: account.seal.pathD });
+    if (account.state === 'in' && account.seal?.id === design.sealId && !account.seal.hidden) set({ sealPath: account.seal.pathD });
     else if (account.state === 'in') set({ seal: 'flame' });
   }, [account, design.seal, design.sealPath, design.sealId]);
   const ownSeal = () => (account.seal ? { seal: 'own', sealId: account.seal.id, sealPath: account.seal.pathD } : {});
@@ -252,7 +252,7 @@ export default function Studio() {
                         <GlyphIcon id={id} letter={design.letter} />{t(`envelope.seal.${id}`)}
                       </Choice>
                     ))}
-                    {account.seal && (
+                    {account.seal && !account.seal.hidden && (
                       <Choice name="seal" value="own" label={t('envelope.seal.own')} checked={design.seal === 'own'} onChange={() => set(ownSeal())} className="min-h-12 px-3.5 text-sm">
                         <GlyphIcon id="own" path={account.seal.pathD} />{t('envelope.seal.own')}
                       </Choice>
