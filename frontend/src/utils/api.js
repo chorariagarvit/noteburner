@@ -94,11 +94,14 @@ export async function deleteMessage(token, protection = {}) {
   return readJson(response);
 }
 
-export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false, authTag = undefined) {
+export async function createGroupMessage(encryptedData, iv, salt, expiresIn = null, recipientCount = 1, maxViews = null, burnOnFirstView = false, authTag = undefined, envelope = null) {
+  // A user's own seal needs the sender's login (see createMessage)
+  const ownSeal = typeof envelope === 'string' && envelope.split('.')[2]?.startsWith('seal-');
   const response = await fetch(`${API_URL}/api/messages/group`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...(ownSeal ? getAuthHeaders() : {}),
     },
     body: JSON.stringify({
       encryptedData,
@@ -109,6 +112,7 @@ export async function createGroupMessage(encryptedData, iv, salt, expiresIn = nu
       maxViews,
       burnOnFirstView,
       authTag,
+      ...(envelope ? { envelope } : {}),
     }),
   });
 

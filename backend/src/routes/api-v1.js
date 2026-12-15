@@ -11,6 +11,7 @@ import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
+import { checkEnvelope } from '../utils/envelopeCheck.js';
 
 const router = new Hono();
 
@@ -243,6 +244,10 @@ router.post('/messages', async (c) => {
   if (slug.response) return slug.response;
   const finalSlug = slug.value;
 
+  // An optional envelope (docs/ENVELOPE_DESIGN.md): checked like the public endpoint; a seal of your own must be the API key owner's
+  const envelope = await checkEnvelope(c.env.DB, body.envelope, userId);
+  if (envelope.body) return c.json(envelope.body, envelope.status);
+
   const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
   if (teamDenied) return teamDenied;
 
@@ -269,8 +274,8 @@ router.post('/messages', async (c) => {
         token, encrypted_data, iv, salt, expires_at, created_at, 
         custom_slug, user_id, team_id, created_via, creator_token,
         max_views, view_count, max_password_attempts, 
-        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?)
+        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash, envelope
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?, ?)
     `).bind(
       token,
       encryptedData,
@@ -287,7 +292,8 @@ router.post('/messages', async (c) => {
       requireGeoMatch,
       creatorCountry,
       autoBurnOnSuspicious,
-      authHash
+      authHash,
+      envelope.value
     ).run();
   } catch (err) {
     // A concurrent request claimed the same slug between our availability check and the insert
@@ -331,7 +337,7 @@ router.get('/messages/:id', async (c) => {
 
   const message = await c.env.DB.prepare(`
     SELECT token, created_at, expires_at, view_count, max_views,
-           custom_slug, team_id, accessed
+           custom_slug, team_id, accessed, envelope
     FROM messages 
     WHERE token = ? AND user_id = ?
   `).bind(messageId, userId).first();

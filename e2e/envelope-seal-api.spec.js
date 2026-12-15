@@ -3,7 +3,7 @@
  * one per account, how a message points at it and what a recipient gets back. API only, so Chromium only.
  */
 import { test, expect } from './fixtures.js';
-import { API, createMessage, newUser } from './api-helpers.js';
+import { API, IV, createMessage, newUser, newApiKey, randomIp } from './api-helpers.js';
 
 test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'chromium', 'API tests are browser independent');
@@ -106,5 +106,43 @@ test.describe('A message with a seal of its own', () => {
     const m = await createMessage(request, { body: { envelope: 'cream.dots.lock.classic' } });
     expect(await meta(request, m)).toMatchObject({ envelope: 'cream.dots.lock.classic', sealPath: null });
     expect(await meta(request, await createMessage(request))).toMatchObject({ envelope: null, sealPath: null });
+  });
+});
+
+// ---- Stage 4: your own seal on a group message and through the API ----
+test.describe('A seal of your own on a group message and in the API', () => {
+  const group = (request, headers, envelope) =>
+    request.post(`${API}/messages/group`, { headers: { 'CF-Connecting-IP': randomIp(), ...headers }, data: { encryptedData: 'group-cipher-text', iv: IV, salt: IV, recipientCount: 2, envelope } });
+
+  test('its owner can seal a whole group with it; anyone else is refused', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, STAR)).json()).seal;
+    const code = `cream.dots.seal-${id}.classic`;
+
+    const ok = await group(request, owner.headers, code);
+    expect(ok.status(), await ok.text()).toBe(201);
+    for (const link of (await ok.json()).links) expect(await meta(request, link)).toMatchObject({ envelope: code, sealPath: STAR });
+
+    expect((await group(request, {}, code)).status()).toBe(403);                              // signed out
+    const stranger = await group(request, (await newUser(request)).headers, code);          // someone else
+    expect(stranger.status()).toBe(403);
+    expect((await stranger.json()).code).toBe('SEAL_NOT_YOURS');
+  });
+
+  test('through the API it works for the key owner only', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, SQUARE)).json()).seal;
+    const code = `cream.dots.seal-${id}.classic`;
+    const mine = await newApiKey(request, owner);
+    const other = await newApiKey(request, await newUser(request));
+    const body = { encryptedData: 'api-cipher-text', iv: IV, salt: IV, envelope: code };
+
+    const ok = await request.post(`${API}/v1/messages`, { headers: mine.headers, data: body });
+    expect(ok.status(), await ok.text()).toBe(201);
+    expect(await meta(request, await ok.json())).toMatchObject({ envelope: code, sealPath: SQUARE });
+
+    const refused = await request.post(`${API}/v1/messages`, { headers: other.headers, data: body });
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).code).toBe('SEAL_NOT_YOURS');
   });
 });

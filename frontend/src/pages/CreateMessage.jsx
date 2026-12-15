@@ -245,9 +245,12 @@ function CreateMessage() {
           recipientCount,
           null, // maxViews - can be added later
           burnOnFirstView,
-          authTag // password proof: the server then checks it (and counts wrong guesses) like for a single message
+          authTag, // password proof: the server then checks it (and counts wrong guesses) like for a single message
+          envelope // every link of the group carries the same envelope
         );
         setGroupData(result);
+        setSentEnvelope(envelope);
+        clearDesign();   // used: the next message starts plain
       } else {
         // Create regular single message
         // Convert expiresInMinutes to seconds for the API

@@ -5287,6 +5287,12 @@
           "teamId": {
             "type": "string",
             "description": "You must be a member or admin of the team"
+          },
+          "envelope": {
+            "type": "string",
+            "maxLength": 64,
+            "example": "kraft.linen.flame.classic",
+            "description": "Optional. Send the message in an envelope: a design code paper.pattern.seal.typeface, for example kraft.linen.flame.classic or custom-c9a27a.holo.initial-M.slab. Anything not on the allow-lists is a 400 INVALID_ENVELOPE. A seal of your own (seal-<id>) works only if it belongs to the API key's owner, otherwise 403 SEAL_NOT_YOURS."
           }
         }
       },

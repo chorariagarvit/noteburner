@@ -7,6 +7,7 @@
 import { test, expect } from './fixtures.js';
 import { AxeBuilder } from '@axe-core/playwright';
 import { API, createMessage, newUser } from './api-helpers.js';
+import { PAPERS } from '../frontend/src/envelope/choices.js';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -169,6 +170,32 @@ test.describe('The sender', () => {
     await expect(page.getByText('Envelope sealed.')).toHaveCount(0);
     const token = new URL(await page.locator('input[readonly]').first().inputValue()).pathname.split('/').pop();
     expect((await (await request.get(`${API}/messages/${token}/meta`)).json()).envelope).toBeNull();
+  });
+
+  test('a group message: every link arrives in the same envelope, and the sender sees it stamped', async ({ page, browser }) => {
+    await page.addInitScript((key) => {
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem(key, JSON.stringify({ code: 'peach.waves.key.modern', at: Date.now() })); }
+    }, HANDOFF);
+    await page.goto('/create');
+    await page.check('#group-message');
+    await expect(page.getByText('Your envelope is ready: Peach, Waves, Key')).toBeVisible();   // the option stays for a group
+    await page.fill('#recipient-count', '2');
+    await page.fill('textarea[placeholder="Enter your secret message..."]', 'For the whole team');
+    await page.fill('input[placeholder="Enter a strong password"]', 'Sender-pass-123!');
+    await page.click('button:has-text("Encrypt & Create Link")');
+    await expect(page.getByText('Envelope sealed.')).toBeVisible({ timeout: 30_000 });
+    expect(await page.evaluate((key) => localStorage.getItem(key), HANDOFF)).toBeNull();   // used
+    const links = (await page.locator('div.font-mono').allTextContents()).map((t) => t.trim()).filter((t) => /\/m\/[A-Za-z0-9_-]{32}$/.test(t));
+    expect(links).toHaveLength(2);
+
+    for (const url of links) {
+      const recipient = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+      await recipient.addInitScript(quiet);
+      await recipient.goto(new URL(url).pathname);
+      await expect(recipient.getByRole('heading', { level: 1, name: 'A sealed envelope for you' })).toBeVisible();
+      expect(await recipient.locator('.nbe').evaluate((el) => el.style.getPropertyValue('--paper'))).toBe(PAPERS.peach);
+      await recipient.context().close();
+    }
   });
 
   test('an old or forged hand-off is ignored', async ({ page }) => {

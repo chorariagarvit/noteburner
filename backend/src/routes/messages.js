@@ -13,7 +13,8 @@ import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
 import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
-import { parseEnvelope, ownSealId, withFlameSeal } from '../utils/envelope.js';
+import { ownSealId, withFlameSeal } from '../utils/envelope.js';
+import { checkEnvelope } from '../utils/envelopeCheck.js';
 import { validateSession } from '../utils/session.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
@@ -24,14 +25,12 @@ const app = new Hono();
 
 // ---- helpers -------------------------------------------------------------
 
-/** Is the caller signed in as the account that owns this custom seal? */
-async function senderOwnsSeal(c, sealId) {
+/** The account the caller is signed in as, or null (anonymous creation stays anonymous: this is only read for a seal of their own). */
+async function senderUserId(c) {
   const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.header('X-Session-Token');
-  if (!token) return false;
+  if (!token) return null;
   const session = await validateSession(c.env.DB, token);
-  if (!session) return false;
-  const row = await c.env.DB.prepare('SELECT 1 AS ok FROM user_seals WHERE id = ? AND user_id = ?').bind(sealId, session.userId).first();
-  return !!row;
+  return session?.userId ?? null;
 }
 
 /**
@@ -218,15 +217,9 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     if (invalid) {
       return c.json({ error: invalid.error }, invalid.status);
     }
-    const envelope = parseEnvelope(body.envelope);
-    if (envelope.error) {
-      return c.json({ error: envelope.error, code: 'INVALID_ENVELOPE' }, 400);
-    }
-    // A user's own seal is only for the account that made it (it needs the sender's login)
-    const sealId = ownSealId(envelope.value);
-    if (sealId && !(await senderOwnsSeal(c, sealId))) {
-      return c.json({ error: 'That seal is not yours, or it no longer exists. Sign in and choose it again.', code: 'SEAL_NOT_YOURS' }, 403);
-    }
+    // The design must be on the allow-lists; a user's own seal is only for the account that made it (it needs the sender's login)
+    const envelope = await checkEnvelope(c.env.DB, body.envelope, body.envelope ? await senderUserId(c) : null);
+    if (envelope.body) return c.json(envelope.body, envelope.status);
 
     // Generate unique token and creator token
     const token = nanoid(32);
@@ -369,11 +362,14 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
 
     const invalid = validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews });
     if (invalid) return c.json(invalid.body, invalid.status);
+    // every link of the group carries the same envelope
+    const envelope = await checkEnvelope(c.env.DB, body.envelope, body.envelope ? await senderUserId(c) : null);
+    if (envelope.body) return c.json(envelope.body, envelope.status);
 
     // Create group message with multiple links
     const groupData = await createGroupMessage(
       c.env.DB,
-      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null },
+      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null, envelope: envelope.value },
       { recipientCount, maxViews, burnOnFirstView }
     );
 

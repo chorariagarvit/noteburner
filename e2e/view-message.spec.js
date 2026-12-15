@@ -110,7 +110,7 @@ test.describe('Message Viewing and Decryption', () => {
 
     // Should show error message (message was deleted after first access)
     const errorShown = await Promise.race([
-      newPage.locator('text=/Message not found|already|deleted|expired/i').isVisible().then(() => true),
+      newPage.locator('text=/Message not found|already|deleted|expired/i').first().isVisible().then(() => true),   // (first: the not-found page has a heading and a paragraph that both match)
       newPage.waitForTimeout(3000).then(() => false)
     ]);
 

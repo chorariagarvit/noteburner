@@ -96,7 +96,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Burn it now, with the lighter and the ash
 - [x] Your own seal: traced in the browser, only the outline stored (migration `0019_user_seals.sql`: apply 0018 and 0019 to production **before** deploying the Worker)
 - [x] Stage 3: a homepage highlight for the feature (a lazy, looping stamping animation and a button that opens the create page with an envelope chosen)
-- [ ] Stage 4: group messages and the `/api/v1` field, then (optionally) the extension
+- [x] Stage 4: group messages and the `/api/v1` field (the extension, optional, is not done)
 - [ ] A report link on a custom seal
 - [ ] Run the whole end-to-end suite on all five browsers before the release (the envelope, view and create specs were run on all five; the rest of the suite only on Chromium)
 
