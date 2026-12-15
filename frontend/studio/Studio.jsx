@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Flame } from 'lucide-react';
 import './studio.css';
-import '../src/envelope/stamp.css';
+import StampLayer from '../src/envelope/StampLayer';
 import EnvelopeScene from '../src/envelope/EnvelopeScene';
 import ColourWheel from './ColourWheel';
 import OwnSeal from './OwnSeal';
@@ -131,7 +131,7 @@ export default function Studio() {
         <section aria-label={t('envelope.studioTitle')} className="min-w-0">
           <div className="rounded-2xl border border-gray-200 bg-white shadow dark:border-gray-700 dark:bg-gray-800">
             <EnvelopeScene
-              design={design} letter={sampleLetter} withStamp withBurn
+              design={design} letter={sampleLetter} stamp={<StampLayer design={design} />} withBurn
               sealLabel={t('envelope.breakSealLabel')} hint={t('envelope.breakSeal')}
               interactive={preview && !open} onSealClick={() => { setOpen(true); setStatus(t('envelope.opened')); }}
               open={preview ? open : view === 'open'} instant={!preview && view === 'open'} onUnfolded={() => setUnfolded(true)} burn={burn} onBurned={() => setStatus(t('envelope.burned'))}

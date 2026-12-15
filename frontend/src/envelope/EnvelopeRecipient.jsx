@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Flame } from 'lucide-react';
 import EnvelopeScene from './EnvelopeScene';
 import { excerpt } from './excerpt';
-import useReducedMotion from './useReducedMotion';
 
 /**
  * What a recipient sees for a message that came in an envelope (docs/ENVELOPE_DESIGN.md): the sealed envelope, then
@@ -12,8 +11,8 @@ import useReducedMotion from './useReducedMotion';
  * `opened` turns true once the message is decrypted. `children` is the password form shown in the dialog.
  * `letterContent` is the readable message (and files), shown once the letter has unfolded; `afterContent` follows it.
  */
-const BACK_GLYPH = <span aria-hidden="true">‹</span>;
-const NEXT_GLYPH = <span aria-hidden="true">›</span>;
+// The pager is only needed for a letter with files
+const PagePager = lazy(() => import('./PagePager'));
 
 export default function EnvelopeRecipient({
   design, message, opened, t, sealedExtras, sealDisabled, pwOpen, onSealClick, onPwClose, children,
@@ -21,13 +20,11 @@ export default function EnvelopeRecipient({
   attachments = 0, files = [], downloading = {}, onDownload,
 }) {
   const [page, setPage] = useState(0);
-  const [turning, setTurning] = useState(false);
   const [tornNote, setTornNote] = useState('');
   const lastCount = useRef(files.length);
   const [unfolded, setUnfolded] = useState(false);
   const [burning, setBurning] = useState(false);
   const [burned, setBurned] = useState(false);
-  const reduced = useReducedMotion();
   const dialogRef = useRef(null);
   const burnRef = useRef(null);
 
@@ -53,12 +50,6 @@ export default function EnvelopeRecipient({
   }, [files.length, burning, burned, t]);
 
   const total = files.length + 1;
-  const turn = (dir) => {
-    if (turning) return;
-    setPage((p) => Math.max(0, Math.min(total - 1, p + dir)));
-    setTurning(true);
-    setTimeout(() => setTurning(false), reduced ? 0 : 950);
-  };
   const clipText = attachments === 1 ? t('envelope.attachmentOne') : t('envelope.attachmentMany', { count: attachments });
   const labels = {
     clip: clipText, file: t('envelope.file'), download: t('view.fileDownload'), downloading: t('view.downloading'), small: t('envelope.pageSmall'),
@@ -103,11 +94,7 @@ export default function EnvelopeRecipient({
         {attachments > 0 && !opened && <p className="sr-only">{clipText}</p>}
 
         {unfolded && !burning && !burned && total > 1 && (
-          <nav aria-label={t('envelope.pagerLabel')} className="flex items-center justify-center gap-3 mt-3">
-            <button type="button" onClick={() => turn(-1)} disabled={page === 0 || turning} className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-900 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">{BACK_GLYPH} {t('envelope.back')}</button>
-            <span aria-live="polite" className="text-gray-700 dark:text-gray-300">{pageLabel}</span>
-            <button type="button" onClick={() => turn(1)} disabled={page === total - 1 || turning} className="rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-900 disabled:opacity-40 dark:border-gray-600 dark:bg-gray-800 dark:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">{t('envelope.next')} {NEXT_GLYPH}</button>
-          </nav>
+          <Suspense fallback={null}><PagePager t={t} page={page} total={total} setPage={setPage} /></Suspense>
         )}
 
         {!opened && sealedExtras}

@@ -1,0 +1,48 @@
+/* Attachments: the sheets, the page turns, the paper clip and the torn-up strips. Loaded only for a message with files. */
+.nbe .page-back { position: absolute; inset: 0; background: linear-gradient(#e9dfc8, #d8ccb0); transform: rotateY(180deg); box-shadow: 0 1px 6px #0003; }
+.nbe .page-back { visibility: hidden; }
+.nbe .page-wrap.turn-fwd > .letter,
+.nbe .page-wrap.turn-fwd > .letter-shadow,
+.nbe .page-wrap.turn-fwd > .sheet { animation: nbe-front-off .95s step-end forwards; }
+.nbe .page-wrap.turn-fwd > .page-back { animation: nbe-back-on .95s step-end forwards; }
+.nbe .page-wrap.turn-back > .letter,
+.nbe .page-wrap.turn-back > .letter-shadow,
+.nbe .page-wrap.turn-back > .sheet { animation: nbe-back-front .95s step-end forwards; }
+.nbe .page-wrap.turn-back > .page-back { animation: nbe-back-off .95s step-end forwards; }
+@keyframes nbe-front-off { 0% { visibility: visible; } 50% { visibility: hidden; } 100% { visibility: hidden; } }
+@keyframes nbe-back-on { 0% { visibility: hidden; } 50% { visibility: visible; } 100% { visibility: visible; } }
+@keyframes nbe-back-front { 0% { visibility: hidden; } 50% { visibility: visible; } 100% { visibility: visible; } }
+@keyframes nbe-back-off { 0% { visibility: visible; } 50% { visibility: hidden; } 100% { visibility: hidden; } }
+.nbe .page-wrap.turn-fwd { animation: nbe-turn-fwd .95s cubic-bezier(.45,.05,.3,1) forwards; }
+.nbe .page-wrap.turn-back { animation: nbe-turn-back .95s cubic-bezier(.45,.05,.3,1) forwards; }
+@keyframes nbe-turn-fwd { 0% { transform: rotateY(0) translateZ(0); opacity: 1; } 50% { transform: rotateY(-95deg) translateZ(40px); opacity: 1; } 82% { opacity: 1; } 100% { transform: rotateY(-178deg) translateZ(0); opacity: 1; } }
+@keyframes nbe-turn-back { 0% { transform: rotateY(-178deg) translateZ(0); opacity: 1; } 18% { opacity: 1; } 50% { transform: rotateY(-85deg) translateZ(40px); } 100% { transform: rotateY(0) translateZ(0); opacity: 1; } }
+.nbe .page-wrap.turn-fwd::after,
+.nbe .page-wrap.turn-back::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #0006, #0000 70%); opacity: 0; animation: nbe-curl-shade .95s ease-in-out; }
+@keyframes nbe-curl-shade { 0%, 100% { opacity: 0; } 45% { opacity: 1; } }
+.nbe .sheet { position: absolute; inset: 0; backface-visibility: hidden; background: #f9f3e3; box-shadow: 0 1px 6px #0004; color: #3a2e22; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 14px 24px; font: 15px/1.5 Georgia, serif; }
+.nbe .sheet .doc { width: 56px; height: 70px; border-radius: 6px; background: #fff; border: 2px solid #b9ad99; position: relative; box-shadow: 0 3px 6px #0002; margin-bottom: 8px; }
+.nbe .sheet .doc::before { content: ''; position: absolute; right: -2px; top: -2px; width: 16px; height: 16px; background: linear-gradient(225deg, #f3ead6 50%, #d8ccb0 50%); border-left: 2px solid #b9ad99; border-bottom: 2px solid #b9ad99; border-top-right-radius: 4px; }
+.nbe .sheet .doc .ext { position: absolute; left: 6px; right: 6px; bottom: 8px; background: var(--wax); color: #fff; font: 700 11px system-ui; border-radius: 4px; padding: 2px 0; letter-spacing: .5px; }
+.nbe .sheet h3 { margin: 0; font-size: 16px; word-break: break-all; }
+.nbe .sheet .fmeta { margin: 2px 0 8px; font-size: 13px; color: #7a6a56; }
+.nbe .sheet .dl { background: #3a2e22; color: #fff; border: 0; border-radius: 10px; padding: 8px 18px; font: 600 14px system-ui; cursor: pointer; }
+.nbe .sheet .dl:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.nbe .sheet .small { margin: 8px 0 0; font: 12px system-ui; color: #8a7a66; }
+.nbe .page-wrap:not(.p1) { opacity: 0; }
+.nbe .unfolded .page-wrap:not(.p1) { opacity: 1; transition: opacity .6s, transform .9s cubic-bezier(.5,.05,.2,1); }
+.nbe .clip-tag[hidden] { display: none; }
+.nbe .clip-tag { position: absolute; left: -14px; top: 96px; display: flex; align-items: flex-start; gap: 0; transform: translateZ(10px); pointer-events: none; z-index: 7; }
+.nbe .clip-tag .clip-svg { width: 30px; height: 70px; filter: drop-shadow(0 3px 3px #0006); }
+.nbe .clip-tag .tag { margin: 38px 0 0 -6px; background: linear-gradient(#f6efe0, #e5d8bc); color: #4a3a26; font: 600 12px system-ui; padding: 5px 10px 5px 12px; border-radius: 3px 8px 8px 3px; box-shadow: 0 3px 6px #0005; transform: rotate(-4deg); white-space: nowrap; position: relative; }
+.nbe .clip-tag .tag::before { content: ''; position: absolute; left: 3px; top: 50%; width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: #3a2e22; }
+.nbe .page-wrap { transition: translate .6s cubic-bezier(.5,.05,.2,1), rotate .6s cubic-bezier(.5,.05,.2,1); }
+.nbe .burning .page-wrap.p2 { translate: -14px 6px !important; rotate: -5deg; }
+.nbe .burning .page-wrap.p3 { translate: 14px 4px !important; rotate: 4deg; }
+.nbe .burning .page-wrap.p4 { translate: 0 -10px !important; rotate: -2deg; }
+.nbe .shreds { position: absolute; inset: 0; pointer-events: none; transform: translateZ(44px); }
+.nbe .shreds .strip { position: absolute; overflow: hidden; background: #f9f3e3; box-shadow: 0 1px 3px #0005; will-change: transform; }
+.nbe .shreds .strip .sheet { position: absolute; top: 0; box-shadow: none; backface-visibility: visible; }
+.nbe .page-wrap.shredded .sheet { visibility: hidden; }
+.nbe .burned .clip-tag { display: none; }
+.nbe .burned .shreds { display: none; }

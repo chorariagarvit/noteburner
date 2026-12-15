@@ -260,3 +260,12 @@ test('the browser and the server accept exactly the same outlines', () => {
     `M1 1${'L2 2'.repeat(700)}`, 42, null];
   for (const input of inputs) assert.deepEqual(parseSealPath(input), serverPath.parseSealPath(input), String(input).slice(0, 30));
 });
+
+test('only an outline made of drawing characters is used for a seal of your own; anything else shows the flame', () => {
+  const code = 'cream.dots.seal-AbC-_9xYz0123456.classic';
+  assert.equal(parseCode(code, 'M10 10L90 10L90 90Z').sealPath, 'M10 10L90 10L90 90Z');
+  assert.equal(parseCode(code).seal, 'own');             // the outline is still to come
+  for (const bad of ['', 'L1 1', 'M1 1<script>', 'M1 1"onload="x', `M1 1${' 2'.repeat(5000)}`, 5, {}]) {
+    assert.equal(parseCode(code, bad).seal, 'flame', JSON.stringify(bad).slice(0, 30));
+  }
+});

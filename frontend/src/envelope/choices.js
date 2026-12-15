@@ -1,5 +1,3 @@
-import { parseSealPath } from './sealPath.js';
-
 // What a sender can pick for an envelope, and the short "design code" that carries the pick
 // (docs/ENVELOPE_DESIGN.md). The lists must stay equal to backend/src/utils/envelope.js: a test checks it.
 // Names shown to people are translated (locales: envelope.paper.*, envelope.pattern.*, envelope.seal.*, envelope.font.*).
@@ -57,6 +55,7 @@ export const FONTS = {
 export const DEFAULT_DESIGN = Object.freeze({ paper: 'kraft', custom: DEFAULT_CUSTOM_PAPER, pattern: 'linen', seal: 'flame', letter: 'A', font: 'classic' });
 export const MAX_CODE_LENGTH = 64;
 
+const DRAWING_ONLY = /^M[MLQCZ0-9\s.,-]*$/;     // an outline is nothing but drawing commands and numbers
 const OWN_SEAL = /^seal-[A-Za-z0-9_-]{16}$/;   // a user's own seal: `seal-` and its random id (see backend/src/utils/envelope.js)
 
 const HEX6 = /^#[0-9a-f]{6}$/i;
@@ -102,8 +101,11 @@ export function parseCode(code, sealPath = null) {
 /** The seal part of a design for a user's own seal: with a valid outline it is drawn, otherwise the flame is. */
 function ownSeal(sealId, sealPath) {
   if (sealPath === null || sealPath === undefined) return { seal: 'own', sealId, sealPath: null };   // the outline is still to come
-  const checked = parseSealPath(sealPath);
-  return checked.value ? { seal: 'own', sealId, sealPath: checked.value } : { seal: 'flame' };
+  // The server already checked the outline strictly (sealPath.js); here only drawing characters are let through, and it is
+  // only ever used as an SVG attribute, which React escapes. (The full grammar lives with the uploader, not in every recipient.)
+  return typeof sealPath === 'string' && sealPath.length <= 8192 && DRAWING_ONLY.test(sealPath)
+    ? { seal: 'own', sealId, sealPath }
+    : { seal: 'flame' };
 }
 
 export const paperColour = (d) => (d.paper === 'custom' ? normaliseHex(d.custom) ?? DEFAULT_CUSTOM_PAPER : PAPERS[d.paper]);

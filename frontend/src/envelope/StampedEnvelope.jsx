@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import EnvelopeScene from './EnvelopeScene';
-import './stamp.css';
+import StampLayer from './StampLayer';
 import { fetchMySeal } from './sealApi';
 
 /**
@@ -23,7 +23,7 @@ export default function StampedEnvelope({ design: chosen, t }) {
       <div className="rounded-2xl border border-gray-200 bg-white shadow dark:border-gray-700 dark:bg-gray-800">
         <EnvelopeScene
           key={skipped ? 'done' : 'play'}
-          design={design} withStamp className="nbe-compact"
+          design={design} stamp={<StampLayer design={design} />} className="nbe-compact"
           stampRun={skipped ? 0 : 1} onStamped={() => setPlaying(false)}
         />
       </div>

@@ -287,6 +287,38 @@ test.describe('Attachments on an envelope', () => {
     await recipient.context().close();
   });
 
+  test('each part is downloaded only when it is needed: pages and pager for files, burning once open, stamping never', async ({ page, browser, request }) => {
+    const seen = (pg) => { const urls = []; pg.on('request', (r) => { const m = /\/src\/envelope\/(AttachmentPages|PagePager|BurnLayer|StampLayer)\./.exec(r.url()); if (m) urls.push(m[1]); }); return urls; };
+
+    // a letter with no files: nothing of the pages, the pager or the stamping, and the burning only after it is opened
+    const plain = await envelopeMessage(request);
+    const plainSeen = seen(page);
+    await page.goto(`/m/${plain.token}`);
+    await expect(page.getByRole('button', { name: 'Break the seal to open the envelope' })).toBeVisible();
+    expect(plainSeen, 'sealed').toEqual([]);
+    await breakSeal(page);
+    await enterPassword(page, plain.password);
+    await expect(readable(page, 'The door code is 4471')).toBeVisible();
+    await expect.poll(() => plainSeen).toEqual(['BurnLayer']);
+
+    // a letter with files: the pages and the clip as soon as the envelope shows, the pager and the burning once it is open
+    const { url, password } = await sendWithFiles(page);
+    const recipient = await (await browser.newContext({ reducedMotion: 'reduce' })).newPage();
+    await recipient.addInitScript(quiet);
+    const fileSeen = seen(recipient);
+    await recipient.goto(url);
+    await expect(recipient.locator('.nbe .clip-tag')).toContainText('2 attachments');
+    expect(fileSeen).toContain('AttachmentPages');
+    expect(fileSeen).not.toContain('BurnLayer');
+    expect(fileSeen).not.toContain('PagePager');
+    await breakSeal(recipient);
+    await enterPassword(recipient, password);
+    await expect(recipient.getByRole('navigation', { name: 'Pages of the letter' })).toBeVisible();
+    expect(fileSeen).toEqual(expect.arrayContaining(['AttachmentPages', 'PagePager', 'BurnLayer']));
+    expect(fileSeen).not.toContain('StampLayer');
+    await recipient.context().close();
+  });
+
   test('an envelope without files has no clip and no pager', async ({ page, request }) => {
     const m = await envelopeMessage(request);
     await page.goto(`/m/${m.token}`);
