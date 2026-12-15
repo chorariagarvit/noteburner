@@ -87,6 +87,9 @@
 /* a smaller stage for the create page's success screen, so the link and password stay near the top */
 .nbe.nbe-compact { --env-w: 300px; --env-h: 198px; min-height: 460px; }
 .nbe.nbe-compact .envelope { margin-top: 160px; }
+/* a still preview in the create form: no room for a letter to rise above the envelope, and space below for its shadow */
+.nbe.nbe-compact.nbe-preview { min-height: 0; padding: 14px 36px 64px; }
+.nbe.nbe-compact.nbe-preview .envelope { margin-top: 0; margin-bottom: 0; }
 
 /* ---- stage 2b: pages for attachments, the paper clip, and torn-up downloads ---- */
 .nbe .page-wrap { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 50%; transition: translate .6s cubic-bezier(.5,.05,.2,1); }

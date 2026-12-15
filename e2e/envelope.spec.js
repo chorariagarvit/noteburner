@@ -7,7 +7,7 @@
 import { test, expect } from './fixtures.js';
 import { AxeBuilder } from '@axe-core/playwright';
 import { API, createMessage, newUser, randomIp } from './api-helpers.js';
-import { PAPERS } from '../frontend/src/envelope/choices.js';
+import { PAPERS, GLYPHS } from '../frontend/src/envelope/choices.js';
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -164,6 +164,46 @@ test.describe('The sender', () => {
     const url = await page.locator('input[readonly]').first().inputValue();
     const token = new URL(url).pathname.split('/').pop();
     expect((await (await request.get(`${API}/messages/${token}/meta`)).json()).envelope).toBe('sky.dots.lock.typewriter');
+  });
+
+  test('the create form shows the chosen envelope itself: its paper and seal, still, and hidden from assistive technology', async ({ page }) => {
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ code: 'sky.dots.lock.typewriter', at: Date.now() })), HANDOFF);
+    await page.goto('/create');
+    const preview = page.getByTestId('envelope-preview');
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveAttribute('aria-hidden', 'true');
+    expect(await preview.locator('.nbe').evaluate((el) => el.style.getPropertyValue('--paper'))).toBe(PAPERS.sky);
+    await expect(preview.locator('.nbe .seal-half.r path.wax-glyph')).toHaveAttribute('d', GLYPHS.lock);
+    await expect(preview.locator('.nbe button.seal-button')).toBeDisabled();        // a picture, not a control
+    await expect(preview.locator('.nbe .envelope.stamping, .nbe .envelope.open')).toHaveCount(0);
+
+    // on a wide screen it fills the right of the box; on a phone it sits under the text
+    const text = await page.getByRole('heading', { name: 'Make it an envelope' }).boundingBox();
+    const wide = await preview.boundingBox();
+    expect(wide.x).toBeGreaterThan(text.x + 250);
+    await page.setViewportSize({ width: 390, height: 900 });
+    const buttons = await page.getByRole('button', { name: 'Remove the envelope' }).boundingBox();
+    const narrow = await preview.boundingBox();
+    expect(narrow.y).toBeGreaterThan(buttons.y);
+    expect(narrow.x + narrow.width).toBeLessThanOrEqual(390);                        // nothing sticks out sideways
+
+    await page.getByRole('button', { name: 'Remove the envelope' }).click();
+    await expect(preview).toHaveCount(0);
+    await expect(page.locator('.nbe')).toHaveCount(0);
+  });
+
+  test('the picture is downloaded only once an envelope is chosen', async ({ page }) => {
+    const chunks = [];
+    page.on('request', (r) => { const m = /\/src\/envelope\/(EnvelopePreview|EnvelopeScene)\./.exec(r.url()); if (m) chunks.push(m[1]); });
+    await page.goto('/create');
+    await expect(page.getByRole('button', { name: 'Design your envelope' })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(chunks, 'no envelope chosen: nothing of the picture is fetched').toEqual([]);
+
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ code: 'rose.plain.star.modern', at: Date.now() })), HANDOFF);
+    await page.reload();
+    await expect(page.getByTestId('envelope-preview').locator('.nbe')).toBeVisible();
+    expect(chunks).toEqual(expect.arrayContaining(['EnvelopePreview', 'EnvelopeScene']));
   });
 
   test('without a design nothing is sent and the option can remove a chosen one', async ({ page, request }) => {

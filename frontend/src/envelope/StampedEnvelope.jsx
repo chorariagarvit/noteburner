@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import EnvelopeScene from './EnvelopeScene';
 import StampLayer from './StampLayer';
-import { fetchMySeal } from './sealApi';
+import useOwnSealPath from './useOwnSealPath';
 
 /**
  * The stamping that plays on the create page once the message is made: wax drips, a stamp presses the seal and lifts.
@@ -9,13 +9,7 @@ import { fetchMySeal } from './sealApi';
  * "Skip" jumps to the finished seal. With reduced motion there is no animation at all.
  */
 export default function StampedEnvelope({ design: chosen, t }) {
-  const [ownPath, setOwnPath] = useState(null);
-  // the sender's own seal: its outline comes from their account (the design code only carries the id)
-  useEffect(() => {
-    if (chosen.seal !== 'own' || chosen.sealPath) return;
-    fetchMySeal().then((r) => { if (r.seal?.id === chosen.sealId) setOwnPath(r.seal.pathD); }).catch(() => { /* the flame stands in */ });
-  }, [chosen.seal, chosen.sealId, chosen.sealPath]);
-  const design = ownPath ? { ...chosen, sealPath: ownPath } : chosen;
+  const design = useOwnSealPath(chosen);   // the sender's own seal: its outline comes from their account
   const [playing, setPlaying] = useState(true);
   const [skipped, setSkipped] = useState(false);
   return (
