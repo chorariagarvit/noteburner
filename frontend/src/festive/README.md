@@ -42,6 +42,13 @@ If the server's answer contains only unusable rows the browser ignores it; an em
 2. Add its look in this folder (its CSS under a `.festive-<name>` selector; `FestiveLayer.jsx` adds that class to `<html>`).
 3. Add its rows to `festival_seasons`, a test for the look in `e2e/festive.spec.js`, and keep the rules: CSS only, ignores clicks, hidden from assistive technology, still with reduced motion, few elements.
 
+## The browser extension
+
+The extension has the same look (a hat on the popup's logo and on the toolbar icon, and snow in the popup): `extension/festive.js` and `extension/festive.css`.
+It keeps the same default dates and rules as `season.js` here, and a test (`extension/test/festive.test.js`) fails if the two drift apart:
+when you add a season here, add it to `FESTIVE_KNOWN_SEASONS` there too. It reads the dates from the same `GET /api/seasons` (at most every 12 hours, remembered in `chrome.storage.local`),
+and draws the hat onto the toolbar icon at run time. A change reaches users with the next extension release only if the season list or the look changes; a change of dates needs no release.
+
 ## Remove all of it
 
 Delete this folder, the two lines for it in `frontend/src/App.jsx`, `e2e/festive.spec.js` and `frontend/test/season.test.js`,

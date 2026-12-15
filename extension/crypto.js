@@ -220,7 +220,7 @@ function isNoteBurnerUrl(value) {
 /**
  * Create a secure message via API
  */
-async function createSecureMessage(message, password, expiresIn = '24') {
+async function createSecureMessage(message, password, expiresIn = '24', envelope = null) {
   try {
     console.log('[NoteBurner Extension] Starting message encryption...');
     console.log('[NoteBurner Extension] Message length:', message.length);
@@ -247,7 +247,8 @@ async function createSecureMessage(message, password, expiresIn = '24') {
       iv: encrypted.iv,
       salt: encrypted.salt,
       expiresIn: expirySeconds,
-      authTag: await deriveAuthTag(password, encrypted.salt)
+      authTag: await deriveAuthTag(password, encrypted.salt),
+      ...(envelope ? { envelope } : {})   // an optional design code (envelope.js); the server checks it against its own lists
     };
     
     // Create message via API

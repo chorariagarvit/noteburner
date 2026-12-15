@@ -64,6 +64,23 @@
           </select>
         </div>
 
+        <div class="form-group envelope-box">
+          <label class="envelope-toggle" for="envelopeOn">
+            <input type="checkbox" id="envelopeOn" aria-controls="envelopeOptions" />
+            <span><span aria-hidden="true">✉️</span> Send in an envelope</span>
+          </label>
+          <div id="envelopeOptions" class="envelope-options hidden">
+            <div class="envelope-preview" id="envelopePreview" aria-hidden="true"><span class="envelope-wax"></span></div>
+            <div class="envelope-selects">
+              <select id="envelopePaper" aria-label="Paper"></select>
+              <select id="envelopePattern" aria-label="Pattern"></select>
+              <select id="envelopeSeal" aria-label="Seal"></select>
+              <select id="envelopeFont" aria-label="Letter typeface"></select>
+            </div>
+            <a class="link envelope-more" href="https://noteburner.work/studio/" target="_blank" rel="noopener">More choices in Envelope Studio</a>
+          </div>
+        </div>
+
         <button id="createBtn" class="btn-primary">
           <span class="btn-icon">🔥</span>
           Create Secure Link
@@ -82,6 +99,7 @@
       <!-- Result Section -->
       <div id="resultSection" class="section hidden">
         <h2>✅ Link Created!</h2>
+        <p class="result-hint" id="resultEnvelope" hidden>✉️ Sent in an envelope.</p>
         <div class="result-url" id="resultUrl"></div>
         <button id="copyBtn" class="btn-primary">
           <span class="btn-icon">📋</span>
@@ -125,6 +143,8 @@
   </div>
 
   <script src="crypto.js"></script>
+  <script src="envelope.js"></script>
+  <script src="festive.js"></script>
   <script src="theme.js"></script>
   <script src="popup.js"></script>
 </body>

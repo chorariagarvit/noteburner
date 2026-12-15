@@ -1,7 +1,20 @@
 // Background service worker for NoteBurner extension
 
+// The festive toolbar icon (festive.js). Chrome's service worker loads the script here; Firefox lists festive.js before this
+// file in its manifest, so the same functions are already defined.
+if (typeof importScripts === 'function') importScripts('festive.js');
+
+// Put the festive icon on (or the usual one back) according to today's date. The popup does the same when it opens; this covers
+// a browser restart, which brings back the icon from the manifest.
+async function updateFestiveIcon() {
+  if (typeof applyFestiveIcon !== 'function') return;
+  await applyFestiveIcon(festiveActiveSeason(new Date(), await readFestiveSeasons()));
+}
+chrome.runtime.onStartup.addListener(() => { void updateFestiveIcon(); });
+
 // Context menu setup
 chrome.runtime.onInstalled.addListener((details) => {
+  void updateFestiveIcon();
   chrome.contextMenus.create({
     id: 'noteburner-encrypt',
     title: 'Send via NoteBurner',

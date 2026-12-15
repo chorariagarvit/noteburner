@@ -19,6 +19,16 @@ const openBtn = document.getElementById('openBtn');
 const loadingSection = document.getElementById('loadingSection');
 const errorSection = document.getElementById('errorSection');
 const errorMessage = document.getElementById('errorMessage');
+const envelopeOn = document.getElementById('envelopeOn');
+const envelopeOptions = document.getElementById('envelopeOptions');
+const envelopePreview = document.getElementById('envelopePreview');
+const envelopeSelects = {
+  paper: document.getElementById('envelopePaper'),
+  pattern: document.getElementById('envelopePattern'),
+  seal: document.getElementById('envelopeSeal'),
+  font: document.getElementById('envelopeFont')
+};
+const resultEnvelope = document.getElementById('resultEnvelope');
 
 let currentShareUrl = '';
 
@@ -54,6 +64,51 @@ schemeToggle.addEventListener('click', () => {
   applyColorScheme();
   chrome.storage.sync.set({ colorScheme });
 });
+
+// Send in an envelope (envelope.js): fill the four lists, restore the last choice, and keep it
+const ENVELOPE_LISTS = {
+  paper: Object.keys(ENVELOPE_PAPERS),
+  pattern: ENVELOPE_PATTERNS,
+  seal: ENVELOPE_SEALS,
+  font: ENVELOPE_FONTS
+};
+for (const [part, ids] of Object.entries(ENVELOPE_LISTS)) {
+  for (const id of ids) envelopeSelects[part].append(new Option(envelopeLabel(id), id));
+}
+
+function currentEnvelopeChoice() {
+  return {
+    on: envelopeOn.checked,
+    paper: envelopeSelects.paper.value,
+    pattern: envelopeSelects.pattern.value,
+    seal: envelopeSelects.seal.value,
+    font: envelopeSelects.font.value
+  };
+}
+
+function showEnvelopeChoice(choice) {
+  envelopeOn.checked = choice.on;
+  for (const part of Object.keys(envelopeSelects)) envelopeSelects[part].value = choice[part];
+  envelopeOptions.classList.toggle('hidden', !choice.on);
+  envelopePreview.style.setProperty('--paper', ENVELOPE_PAPERS[choice.paper]);
+}
+
+showEnvelopeChoice(readEnvelopeChoice());
+chrome.storage.sync.get(['envelope'], (result) => showEnvelopeChoice(readEnvelopeChoice(result)));
+
+function onEnvelopeChange() {
+  const choice = currentEnvelopeChoice();
+  showEnvelopeChoice(choice);
+  chrome.storage.sync.set({ envelope: choice });
+}
+envelopeOn.addEventListener('change', onEnvelopeChange);
+for (const select of Object.values(envelopeSelects)) select.addEventListener('change', onEnvelopeChange);
+
+// Festive season (festive.js): a hat on the logo and on the toolbar icon, and snow, while a season is on
+void currentFestiveSeason().then((season) => {
+  if (season) startFestivePopup(season);
+  void applyFestiveIcon(season);
+}).catch(() => { /* decoration only: the popup works the same without it */ });
 
 // Initialize
 document.addEventListener('DOMContentLoaded', async () => {
@@ -154,7 +209,8 @@ async function handleCreateMessage() {
   
   try {
     // Create secure message
-    const result = await createSecureMessage(message, password, expiresIn);
+    const envelope = envelopeOn.checked ? envelopeCode(currentEnvelopeChoice()) : null;
+    const result = await createSecureMessage(message, password, expiresIn, envelope);
     
     // Show result
     currentShareUrl = result.url;
@@ -162,6 +218,7 @@ async function handleCreateMessage() {
     
     hideAllSections();
     resultPassword.textContent = password; // shown next to the link: closing the popup would lose it for good
+    resultEnvelope.hidden = !envelope;
     resultSection.classList.remove('hidden');
     
   } catch (error) {

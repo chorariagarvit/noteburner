@@ -488,3 +488,76 @@ body.dark-mode .footer .version {
     transition: none !important;
   }
 }
+
+/* Send in an envelope (envelope.js): a switch, and four lists for the paper, pattern, seal and typeface */
+.envelope-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.envelope-options {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 10px;
+  align-items: start;
+  margin-top: 10px;
+}
+
+.envelope-options.hidden {
+  display: none;
+}
+
+.envelope-preview {
+  position: relative;
+  width: 72px;
+  height: 50px;
+  border-radius: 4px;
+  background: var(--paper, #d9b98a);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+}
+
+/* the flap: a darker triangle pointing down to the wax */
+.envelope-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom right, transparent 49%, rgba(0, 0, 0, 0.14) 50%) top left / 50% 60% no-repeat,
+              linear-gradient(to bottom left, transparent 49%, rgba(0, 0, 0, 0.14) 50%) top right / 50% 60% no-repeat;
+}
+
+.envelope-wax {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #e0574c, #b3261e 60%, #7d1510);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.envelope-selects {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.envelope-selects select {
+  width: 100%;
+  min-width: 0;
+}
+
+.envelope-more {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: #b91c1c;   /* 6.5:1 on white */
+}
+
+body.dark-mode .envelope-more {
+  color: #fca5a5;
+}

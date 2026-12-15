@@ -45,6 +45,25 @@ test('every chrome.* API the code uses has its permission declared', () => {
   }
 });
 
+test('every script and stylesheet the popup and the background load is in the build\'s list of files, and the Firefox background loads festive.js first', () => {
+  const build = read('build.sh');
+  const listed = /FILES=\(([^)]*)\)/.exec(build)[1].split(/\s+/).filter(Boolean);
+  const html = read('popup.html');
+  const loaded = [...html.matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g)].map((m) => m[1]);
+  loaded.push('festive.css');   // added by the popup when a season is on
+  for (const file of [...loaded, 'background.js', 'festive.js']) assert.ok(listed.includes(file), `${file} is missing from FILES in build.sh`);
+  const scripts = firefox.background.scripts;
+  assert.ok(scripts.indexOf('festive.js') >= 0 && scripts.indexOf('festive.js') < scripts.indexOf('background.js'), 'festive.js before background.js');
+  assert.match(read('background.js'), /importScripts\('festive\.js'\)/);   // Chrome's service worker loads it this way
+});
+
+test('the festive and envelope code ask for no new permission and call only the NoteBurner API', () => {
+  const code = [read('festive.js'), read('envelope.js')].join('\n');
+  const hosts = [...code.matchAll(/https:\/\/[a-z.]+\.[a-z]+/g)].map((m) => new URL(m[0]).host);
+  for (const host of new Set(hosts)) assert.ok(chrome.host_permissions.some((h) => h.includes(host)), `${host} must be a declared host`);
+  assert.ok(!/chrome\.(alarms|notifications|tabs|webRequest)\./.test(code), 'only permissions already declared');
+});
+
 test('Firefox manifest has an add-on id and a background script entry', () => {
   assert.ok(firefox.browser_specific_settings?.gecko?.id);
   assert.ok(Array.isArray(firefox.background?.scripts) && firefox.background.scripts.length > 0);

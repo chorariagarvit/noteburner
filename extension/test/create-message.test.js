@@ -30,6 +30,18 @@ test('gets an app token first, then creates the message with it, against the pro
   assert.deepEqual(out, { url: 'https://noteburner.work/m/tok123', id: 'tok123', expiresAt: undefined });
 });
 
+test('an envelope design code is sent when one is chosen, and the field is absent when not', async () => {
+  const withEnvelope = fakeServer(happy);
+  await loadCrypto(withEnvelope.fetchImpl).createSecureMessage('secret', 'pw-12345678', '24', 'cream.dots.lock.typewriter');
+  assert.equal(JSON.parse(withEnvelope.calls[1].body).envelope, 'cream.dots.lock.typewriter');
+
+  for (const none of [undefined, null, '']) {
+    const plain = fakeServer(happy);
+    await loadCrypto(plain.fetchImpl).createSecureMessage('secret', 'pw-12345678', '24', none);
+    assert.ok(!('envelope' in JSON.parse(plain.calls[1].body)), `no envelope field for ${JSON.stringify(none)}`);
+  }
+});
+
 test('the request matches what the server accepts, and never contains the password or plaintext', async () => {
   const { calls, fetchImpl } = fakeServer(happy);
   await loadCrypto(fetchImpl).createSecureMessage('top secret plaintext', 'my-password-123', '6');

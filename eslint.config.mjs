@@ -50,12 +50,17 @@ export default [
   },
   {
     // Shared by popup.js through script tags, so nothing here looks "used" inside the file itself
-    files: ['extension/crypto.js', 'extension/theme.js'],
+    files: ['extension/crypto.js', 'extension/theme.js', 'extension/envelope.js', 'extension/festive.js'],
     rules: { 'no-unused-vars': 'off' },
   },
   {
     // popup.html loads theme.js first; its top-level names are shared between the two scripts
     files: ['extension/popup.js'],
-    languageOptions: { globals: Object.fromEntries(['generatePassword', 'createSecureMessage', 'isNoteBurnerUrl', 'isDarkScheme', 'COLOR_SCHEME_ICONS', 'COLOR_SCHEME_LABELS', 'readColorScheme', 'nextColorScheme'].map((n) => [n, 'readonly'])) },
+    languageOptions: { globals: Object.fromEntries(['generatePassword', 'createSecureMessage', 'isNoteBurnerUrl', 'isDarkScheme', 'COLOR_SCHEME_ICONS', 'COLOR_SCHEME_LABELS', 'readColorScheme', 'nextColorScheme', 'ENVELOPE_PAPERS', 'ENVELOPE_PATTERNS', 'ENVELOPE_SEALS', 'ENVELOPE_FONTS', 'envelopeLabel', 'envelopeCode', 'readEnvelopeChoice', 'currentFestiveSeason', 'startFestivePopup', 'applyFestiveIcon'].map((n) => [n, 'readonly'])) },
+  },
+  {
+    // background.js: festive.js is loaded before it (importScripts in Chrome, the scripts list in Firefox)
+    files: ['extension/background.js'],
+    languageOptions: { globals: { importScripts: 'readonly', ...Object.fromEntries(['applyFestiveIcon', 'festiveActiveSeason', 'readFestiveSeasons'].map((n) => [n, 'readonly'])) } },
   },
 ];

@@ -1,11 +1,13 @@
 # NoteBurner Browser Extension
 
-🔥 Send self-destructing, end-to-end encrypted messages from any webpage. Version v1.18.0 (Manifest V3) for Chrome, Edge, Brave and Firefox.
+🔥 Send self-destructing, end-to-end encrypted messages from any webpage. Version v2.0.0 (Manifest V3) for Chrome, Edge, Brave and Firefox.
 
 ## Features
 
 - **Right-click menu**: select text, right-click, **Send via NoteBurner**; the website opens with your text prefilled
 - **Quick popup**: click the toolbar icon, type or paste a message (selected text is prefilled), set a password, choose an expiry and get a one-time link
+- **Send in an envelope**: tick it, pick the paper, pattern, seal and typeface, and your recipient opens a sealed envelope (more choices, such as your own seal, in [Envelope Studio](https://noteburner.work/studio/))
+- **Festive look**: a Santa hat on the logo and the toolbar icon, and snow in the popup, during the festive season (the dates come from the website and stay in step with it)
 - **Password generator**, and a popup that follows your system light or dark setting (or pin it with the theme button)
 - **Private by design**: encryption happens in your browser (AES-256-GCM); only ciphertext and a password-derived proof are sent; no tracking, analytics or data collection
 - **Only runs when you use it**: there is no content script and nothing is injected into pages
@@ -13,7 +15,7 @@
 ## Install
 
 - **Firefox (142 or newer)**: [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/noteburner/)
-- **Chrome / Edge / Brave**: Chrome Web Store (version 1.18.0)
+- **Chrome / Edge / Brave**: Chrome Web Store (version 2.0.0)
 - **From source**: [README-chrome.md](./README-chrome.md) (Chromium browsers, load the folder unpacked) or [README-firefox.md](./README-firefox.md) (build first: Firefox needs its own manifest)
 
 ## Using it
@@ -36,7 +38,7 @@ Privacy policy: [PRIVACY.md](./PRIVACY.md).
 ## Files
 
 - `manifest.json` (Chrome) and `manifest.firefox.json` (Firefox; shipped as `manifest.json` in its package)
-- `background.js` (context menu), `popup.html`, `popup.js`, `popup.css`, `crypto.js` (the same crypto as the web app, with a parity test), `icons/`
+- `background.js` (context menu, festive toolbar icon), `popup.html`, `popup.js`, `popup.css`, `crypto.js` (the same crypto as the web app, with a parity test), `envelope.js` (the envelope lists, kept equal to the website's by a test), `festive.js` and `festive.css` (the festive look), `theme.js`, `icons/`
 - `build.sh` builds `noteburner-extension.zip` (Chrome) and `noteburner-firefox.zip` from an allowlist of runtime files, runs the tests first and checks the result; an optional signed `.crx` is built when `NOTEBURNER_KEY` points to your signing key
 - [PUBLISHING.md](./PUBLISHING.md): store listing text, permission justifications and the submission checklist
 

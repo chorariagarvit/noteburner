@@ -96,7 +96,8 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Burn it now, with the lighter and the ash
 - [x] Your own seal: traced in the browser, only the outline stored (migration `0019_user_seals.sql`: apply 0018, 0019 and 0020 to production **before** deploying the Worker)
 - [x] Stage 3: a homepage highlight for the feature (a lazy, looping stamping animation and a button that opens the create page with an envelope chosen)
-- [x] Stage 4: group messages and the `/api/v1` field (the extension, optional, is not done)
+- [x] Stage 4: group messages and the `/api/v1` field, and the extension (envelope picker and festive look, extension 2.0.0: built and tested; the store uploads are still to do)
+- [ ] Upload extension 2.0.0 to the Chrome Web Store and Firefox Add-ons (`./extension/build.sh`)
 - [x] A report link on a custom seal (migration `0020_seal_reports.sql`; three reporters switch it off)
 - [ ] Run the whole end-to-end suite on all five browsers before the release (the envelope, view and create specs were run on all five; the rest of the suite only on Chromium)
 

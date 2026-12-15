@@ -1,7 +1,7 @@
 # NoteBurner Extension - Privacy Policy
 
 **Last Updated:** November 26, 2026  
-**Version:** 1.18.0
+**Version:** 2.0.0
 
 ## Overview
 
@@ -20,8 +20,10 @@ The NoteBurner extension does NOT collect:
 
 ### Data Stored Locally (Your Device Only)
 - **Theme choice:** System, Light or Dark, saved in the browser's sync storage for your convenience
+- **Envelope choice:** whether you send in an envelope, and the paper, pattern, seal and typeface you last picked, saved in the browser's sync storage
+- **Festive dates:** the dates of the festive look (Santa hat and snow), saved in the browser's local storage with the time they were fetched
 
-This setting is never sent to NoteBurner. Nothing else is stored.
+These settings are never sent to NoteBurner. Nothing else is stored.
 
 ### Data Sent to NoteBurner Servers
 
@@ -30,6 +32,9 @@ When you create an encrypted message, the extension reads the text you selected 
 - **Expiration time** and the options you choose (for example a view limit)
 - **A proof derived from your password** (not the password itself), so the server can release the message only to someone who knows the password
 - **A random access token** - a unique ID for the message (not linked to you)
+- **The envelope design, if you chose one** - a short code such as `kraft.linen.flame.classic` (paper, pattern, seal, typeface). It is shown to the recipient before they type the password, so it says nothing about the message
+
+Once or twice a day, when the popup or the browser starts, the extension also asks `api.noteburner.work` for the dates of the festive look (`GET /api/seasons`). That request carries nothing about you or your messages.
 
 Like any web request, each request also reaches our servers with your IP address. We use it only for rate limiting and abuse protection.
 
