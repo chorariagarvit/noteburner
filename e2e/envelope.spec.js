@@ -708,9 +708,9 @@ test.describe('Envelope Studio', () => {
     await expect(pager).toContainText('Page 2 of 2');
 
     // sealed: the clip with the original count, page one again, and the torn strips are not repeated by switching views
-    await page.getByRole('radio', { name: 'Sealed' }).check({ force: true });
+    await pick(page, 'Sealed');   // the radios are visually hidden: a person clicks the label, so the test does too
     await expect(page.locator('.nbe .clip-tag')).toContainText('2 attachments');
-    await page.getByRole('radio', { name: 'Opened' }).check({ force: true });
+    await pick(page, 'Opened');
     await expect(pager).toContainText('Page 1 of 2');
     await expect(page.locator('.nbe .shreds .strip')).toHaveCount(10);
   });
