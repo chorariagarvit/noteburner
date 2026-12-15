@@ -88,7 +88,11 @@ export default function Studio() {
   const font = FONTS[design.font];
   const letterStyle = { fontFamily: font.stack, fontStyle: font.style ?? 'normal', fontWeight: font.weight ?? 400, fontSize: font.size };
 
-  const begin = (paper) => { if (paper) set({ paper }); setStarted(true); setStatus(t('envelope.statusIntro')); };
+  const begin = (paper) => {
+    if (paper) set({ paper });
+    setStarted(true);
+    setStatus(t('envelope.statusIntro'));
+  };
   // Sealed always shows page 1 again (a letter with its pages turned would stay open on the left)
   const showView = (v) => { setView(v); if (v === 'sealed') sample.setPage(0); };
   const sealIt = () => { showView('sealed'); setStamping(true); setStampRun((n) => n + 1); setStatus(t('envelope.sealing')); };
@@ -154,7 +158,7 @@ export default function Studio() {
               ))}
             </div>
           )}
-          <p role="status" className="mt-3 min-h-6 text-center text-gray-700 dark:text-gray-300">{status}</p>
+          <output className="mt-3 block min-h-6 text-center text-gray-700 dark:text-gray-300">{status}</output>
           {sample.files.length > 0 && (preview ? unfolded && !burn : view === 'open') && (
             <Suspense fallback={null}><PagePager t={t} page={sample.page} total={sample.files.length + 1} setPage={sample.setPage} /></Suspense>
           )}
@@ -296,7 +300,9 @@ export default function Studio() {
                   <legend className="mb-2 font-semibold text-gray-900 dark:text-white">{t('envelope.legendFiles')}</legend>
                   <div className="flex flex-wrap gap-2">
                     {[0, 1, 2, 3].map((n) => {
-                      const label = n === 0 ? t('envelope.filesNone') : t(n === 1 ? 'envelope.filesOne' : 'envelope.filesMany', { count: n });
+                      let label = t('envelope.filesNone');
+                      if (n === 1) label = t('envelope.filesOne');
+                      else if (n > 1) label = t('envelope.filesMany', { count: n });
                       return (
                         <Choice key={n} name="sample-files" value={String(n)} label={label} checked={sample.count === n} onChange={() => { sample.setCount(n); setView('open'); }} className="min-h-12 px-3.5 text-sm">
                           {label}

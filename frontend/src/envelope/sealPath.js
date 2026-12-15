@@ -10,8 +10,8 @@ export const MAX_SEAL_COMMANDS = 600;
 export const SEAL_BOX = 100;
 
 // absolute move, line, quadratic, cubic and close only; numbers with at most two decimals
-const NUMBER = '-?\\d{1,3}(?:\\.\\d{1,2})?';
-const COMMAND = new RegExp(`^([MLQCZ])((?:\\s?${NUMBER}(?:[\\s,]${NUMBER})*)?)$`);
+const NUMBER = String.raw`-?\d{1,3}(?:\.\d{1,2})?`;
+const COMMAND = new RegExp(String.raw`^([MLQCZ])((?:\s?${NUMBER}(?:[\s,]${NUMBER})*)?)$`);
 const ARGUMENTS = { M: 2, L: 2, Q: 4, C: 6, Z: 0 };
 
 /** Returns `{ value }` (the path, tidied) or `{ error }`. */
@@ -21,7 +21,7 @@ export function parseSealPath(input) {
   // split in front of each command letter
   const commands = input.trim().split(/(?=[MLQCZ])/);
   if (commands.length === 0 || commands.length > MAX_SEAL_COMMANDS) return { error: 'Seal outline has too many commands' };
-  if (commands[0][0] !== 'M') return { error: 'Seal outline must start with a move' };
+  if (!commands[0].startsWith('M')) return { error: 'Seal outline must start with a move' };
   for (const raw of commands) {
     const part = raw.trim();
     const match = COMMAND.exec(part);

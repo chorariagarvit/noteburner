@@ -92,7 +92,7 @@ export default function EnvelopeRecipient({
           />
         </div>
 
-        <p role="status" className="text-center text-gray-700 dark:text-gray-300 mt-4 min-h-6">{tornNote && !burning && !burned && unfolded ? `${tornNote} ${pageLabel}` : status}</p>
+        <output className="block text-center text-gray-700 dark:text-gray-300 mt-4 min-h-6">{tornNote && !burning && !burned && unfolded ? `${tornNote} ${pageLabel}` : status}</output>
         {attachments > 0 && !opened && <p className="sr-only">{clipText}</p>}
         {design.seal === 'own' && !burned && (
           <div className="text-center mt-1"><Suspense fallback={null}><ReportSeal t={t} sealId={design.sealId} /></Suspense></div>

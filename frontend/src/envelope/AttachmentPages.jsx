@@ -42,11 +42,12 @@ export function AttachmentPages({ files, page, turns, labels, downloading, onDow
   return pages.map((file, i) => {
     const name = file.name || `${labels.file} ${file.number}`;
     const turn = turns[file.id];
+    const turnClass = turn ? ` turn-${turn}` : '';
     return (
       <div
         key={file.id}
         data-page={file.id}
-        className={`page-wrap p${i + 2}${turn ? ` turn-${turn}` : ''}`}
+        className={`page-wrap p${i + 2}${turnClass}`}
         style={{ transform: `translateZ(${-(i + 1) * 2}px)`, ...stackStyle(i + 1, page, live) }}
       >
         <div className="sheet">

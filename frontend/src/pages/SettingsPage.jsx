@@ -76,7 +76,7 @@ export default function SettingsPage() {
               <button type="button" className="btn-secondary" onClick={resendConfirmation} disabled={resend === 'sending' || resend === 'sent'}>
                 {t('settings.verifyBtn')}
               </button>
-              {resend === 'sent' && <p role="status" className="mt-3 text-sm text-green-700 dark:text-green-400">{t('settings.verifySent')}</p>}
+              {resend === 'sent' && <output className="mt-3 block text-sm text-green-700 dark:text-green-400">{t('settings.verifySent')}</output>}
               {resend === 'failed' && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{t('settings.verifyFailed')}</p>}
             </section>
           )}

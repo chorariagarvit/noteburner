@@ -9,10 +9,9 @@
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   perspective: 900px; overflow: hidden; padding: 24px 12px 12px; min-height: 560px;
 }
-.nbe .envelope { margin-top: 190px; margin-bottom: 44px; flex: none; }
 .nbe .letter-text p { margin: 0 0 10px; }
 @media (max-width: 480px) { .nbe { --env-w: 300px; --env-h: 198px; } .nbe .envelope { margin-top: 150px; } }
-.nbe .envelope { margin-top: 170px; position: relative; width: var(--env-w); height: var(--env-h); transform-style: preserve-3d; transform: rotateX(8deg); transition: transform .6s; }
+.nbe .envelope { margin-top: 170px; margin-bottom: 44px; flex: none; position: relative; width: var(--env-w); height: var(--env-h); transform-style: preserve-3d; transform: rotateX(8deg); transition: transform .6s; }
 .nbe .env-back { transform: translateZ(0); position: absolute; inset: 0; background: linear-gradient(160deg, var(--paper), var(--paper-dark)); border-radius: 6px; box-shadow: 0 30px 40px -10px #000a, inset 0 0 0 1px #0002; }
 .nbe .env-back::after { content: ""; position: absolute; inset: 0; border-radius: 6px; background: repeating-linear-gradient(45deg, #0000 0 3px, #0000000a 3px 4px); }
 .nbe .letter { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 100%; backface-visibility: hidden; }
@@ -28,7 +27,7 @@
 .nbe .unfolded .letter-shadow { opacity: 1; }
 .nbe .envelope.unfolded { transform: rotateX(0deg); }
 .nbe .fold .face.back { transform: rotateX(180deg); background: #e6dcc4; }
-.nbe .fold .inner { position: absolute; left: 0; right: 0; height: 300%; padding: 18px 22px; color: #3a2e22; font: 16px/1.6 Georgia, serif; }
+.nbe .fold .inner { position: absolute; left: 0; right: 0; height: 300%; padding: 18px 22px; color: #3a2e22; font: 16px/1.6 Georgia, serif; font-family: var(--letter-font); font-style: var(--letter-style, normal); font-weight: var(--letter-weight, 400); font-size: var(--letter-size); line-height: 1.55; }
 .nbe .fold.mid .inner { top: -100%; }
 .nbe .fold.bot .inner { top: -200%; }
 .nbe .fold .inner p { margin: 0 0 10px; position: relative; }
@@ -81,7 +80,6 @@
 .nbe .env-back::after,
 .nbe .flap::after { background: var(--pat); mix-blend-mode: var(--pat-blend); }
 .nbe .pocket i::after { content: ''; position: absolute; inset: 0; background: var(--pat); mix-blend-mode: var(--pat-blend); }
-.nbe .fold .inner { font-family: var(--letter-font); font-style: var(--letter-style, normal); font-weight: var(--letter-weight, 400); font-size: var(--letter-size); line-height: 1.55; }
 /* people who ask their system for less motion get the same story with no movement */
 @media (prefers-reduced-motion: reduce) {
   .nbe *, .nbe *::before, .nbe *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }

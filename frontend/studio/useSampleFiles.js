@@ -10,7 +10,7 @@ const SAMPLES = [
 
 /** How many sample files the preview has (0 to 3), which are still in the stack, and the page being shown. */
 export default function useSampleFiles(t) {
-  const [count, setCountState] = useState(0);
+  const [count, setCount] = useState(0);
   const [torn, setTorn] = useState([]);
   const [page, setPage] = useState(0);
   const files = SAMPLES.slice(0, count).filter((f) => !torn.includes(f.id));
@@ -19,9 +19,9 @@ export default function useSampleFiles(t) {
   useEffect(() => { setPage((p) => Math.min(p, files.length)); }, [files.length]);
 
   const reset = () => { setTorn([]); setPage(0); };
-  const setCount = (n) => { setCountState(n); reset(); };
+  const changeCount = (n) => { setCount(n); reset(); };
   const tear = (id) => setTorn((list) => (list.includes(id) ? list : [...list, id]));
   const clip = count === 1 ? t('envelope.attachmentOne') : t('envelope.attachmentMany', { count });
   const labels = { clip, file: t('envelope.file'), download: t('view.fileDownload'), downloading: t('view.downloading'), small: t('envelope.pageSmall') };
-  return { count, setCount, files, page, setPage, tear, reset, labels };
+  return { count, setCount: changeCount, files, page, setPage, tear, reset, labels };
 }

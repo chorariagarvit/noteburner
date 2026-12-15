@@ -63,8 +63,8 @@ const HEX6 = /^#[0-9a-f]{6}$/i;
 /** Expand and normalise a typed colour ("#abc", "ABC", "#C9A27A") to "#c9a27a", or null when it is not a colour. */
 export function normaliseHex(text) {
   let t = String(text ?? '').trim();
-  if (t && t[0] !== '#') t = `#${t}`;
-  if (/^#[0-9a-f]{3}$/i.test(t)) t = `#${[...t.slice(1)].map((c) => c + c).join('')}`;
+  if (t && !t.startsWith('#')) t = `#${t}`;
+  if (/^#[0-9a-f]{3}$/i.test(t)) t = `#${t.slice(1).split('').map((c) => c + c).join('')}`;
   return HEX6.test(t) ? t.toLowerCase() : null;
 }
 

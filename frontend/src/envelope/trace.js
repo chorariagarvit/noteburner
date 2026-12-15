@@ -149,7 +149,8 @@ function pathFor(loops, tolerance, { scale, offX, offY }) {
   for (const loop of loops) {
     const points = simplifyLoop(loop, tolerance);
     if (points.length < 3) continue;
-    parts.push(`M${points.map(([x, y]) => `${round(x * scale + offX)} ${round(y * scale + offY)}`).join('L')}Z`);
+    const outline = points.map(([x, y]) => [round(x * scale + offX), round(y * scale + offY)].join(' ')).join('L');
+    parts.push(`M${outline}Z`);
     commands += points.length + 1;
   }
   return { d: parts.join(''), commands };

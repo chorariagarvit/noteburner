@@ -104,6 +104,7 @@ export default function EnvelopeScene({
 
   const envelopeClass = ['envelope', opened && 'open', unfolded && 'unfolded', burning && 'burning', burned && 'burned', stamping && 'stamping'].filter(Boolean).join(' ');
   const text = <p>{letter}</p>;
+  const letterTurn = turns.letter ? ` turn-${turns.letter}` : '';
 
   return (
     <div className={`nbe${instant ? ' nbe-instant' : ''} ${className}`} style={paperStyle} aria-hidden={interactive ? undefined : 'true'}>
@@ -116,7 +117,7 @@ export default function EnvelopeScene({
         <div className="pages" aria-hidden="true">
           <div className="char-wrap"><div className="char" /></div>
           <div className="pages-clip" ref={clipRef} style={{ translate: page > 0 ? '50% 0' : '0 0' }}>
-            <div className={`page-wrap p1${turns.letter ? ` turn-${turns.letter}` : ''}`} style={stackStyle(0, page, unfolded && !burning && !burned)}>
+            <div className={`page-wrap p1${letterTurn}`} style={stackStyle(0, page, unfolded && !burning && !burned)}>
               <div className="letter-shadow" />
               <div className="letter">
                 <div className="fold top"><div className="face front"><div className="inner">{text}</div></div><div className="face back" /></div>

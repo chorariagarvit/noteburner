@@ -28,7 +28,7 @@ export default function StampedEnvelope({ design: chosen, t }) {
         />
       </div>
       <div className="mt-3 flex items-center justify-center gap-4">
-        <p role="status" className="text-gray-700 dark:text-gray-300">{playing ? t('envelope.sealing') : t('envelope.sealedDone')}</p>
+        <output className="block text-gray-700 dark:text-gray-300">{playing ? t('envelope.sealing') : t('envelope.sealedDone')}</output>
         {playing && (
           <button type="button" className="btn-secondary px-4 py-1.5 text-sm" onClick={() => { setSkipped(true); setPlaying(false); }}>{t('envelope.skip')}</button>
         )}

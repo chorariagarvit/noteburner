@@ -30,7 +30,7 @@ export default function ReportSeal({ t, sealId }) {
     if (ok) { setSent(true); setAsking(false); } else setFailed(true);
   };
 
-  if (sent) return <p role="status" className="text-sm text-gray-700 dark:text-gray-300">{t('envelope.reportDone')}</p>;
+  if (sent) return <output className="block text-sm text-gray-700 dark:text-gray-300">{t('envelope.reportDone')}</output>;
   return (
     <>
       <button type="button" onClick={() => setAsking(true)} className="text-sm font-semibold text-gray-700 underline hover:text-gray-900 dark:text-gray-300 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600">

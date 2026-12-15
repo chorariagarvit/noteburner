@@ -1,6 +1,5 @@
 /* Attachments: the sheets, the page turns, the paper clip and the torn-up strips. Loaded only for a message with files. */
-.nbe .page-back { position: absolute; inset: 0; background: linear-gradient(#e9dfc8, #d8ccb0); transform: rotateY(180deg); box-shadow: 0 1px 6px #0003; }
-.nbe .page-back { visibility: hidden; }
+.nbe .page-back { position: absolute; inset: 0; background: linear-gradient(#e9dfc8, #d8ccb0); transform: rotateY(180deg); box-shadow: 0 1px 6px #0003; visibility: hidden; }
 .nbe .page-wrap.turn-fwd > .letter,
 .nbe .page-wrap.turn-fwd > .letter-shadow,
 .nbe .page-wrap.turn-fwd > .sheet { animation: nbe-front-off .95s step-end forwards; }

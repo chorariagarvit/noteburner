@@ -17,8 +17,10 @@ export default function EnvelopeOption({ envelope, setEnvelope, t }) {
     setAnnounce(envelope ? t('envelope.optionAdded') : '');
   }, [envelope, t]);
 
-  const openStudio = () => globalThis.open(`/studio/${envelope ? `#${encodeURIComponent(envelope)}` : ''}`, 'nb-envelope-studio');
+  const studioHash = envelope ? `#${encodeURIComponent(envelope)}` : '';
+  const openStudio = () => globalThis.open(`/studio/${studioHash}`, 'nb-envelope-studio');
   const paperLabel = design?.paper === 'custom' ? t('envelope.customName') : design && t(`envelope.paper.${design.paper}`);
+  const designName = design ? [paperLabel, t(`envelope.pattern.${design.pattern}`), t(`envelope.seal.${design.seal}`)].join(', ') : '';
 
   return (
     <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/40">
@@ -29,7 +31,7 @@ export default function EnvelopeOption({ envelope, setEnvelope, t }) {
         <div className="flex-1">
           <h3 className="font-semibold text-gray-900 dark:text-white">{t('envelope.optionTitle')}</h3>
           <p className="text-sm text-gray-600 dark:text-gray-300">
-            {design ? t('envelope.optionReady', { design: `${paperLabel}, ${t(`envelope.pattern.${design.pattern}`)}, ${t(`envelope.seal.${design.seal}`)}` }) : t('envelope.optionDesc')}
+            {design ? t('envelope.optionReady', { design: designName }) : t('envelope.optionDesc')}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="btn-secondary px-4 py-2 text-sm" onClick={openStudio}>
@@ -43,7 +45,7 @@ export default function EnvelopeOption({ envelope, setEnvelope, t }) {
           </div>
         </div>
       </div>
-      <p role="status" className="sr-only">{announce}</p>
+      <output className="sr-only">{announce}</output>
     </div>
   );
 }

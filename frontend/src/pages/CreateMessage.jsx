@@ -387,7 +387,10 @@ function CreateMessage() {
           selfDestructOptions={selfDestructOptions}
           setSelfDestructOptions={setSelfDestructOptions}
           envelope={envelope}
-          setEnvelope={(code) => { if (!code) clearDesign(); setEnvelope(code); }}
+          setEnvelope={(code) => {
+            if (!code) clearDesign();
+            setEnvelope(code);
+          }}
         />
       </div>
 

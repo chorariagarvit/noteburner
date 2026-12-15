@@ -10,7 +10,7 @@
  */
 
 // The seasons this build has a look for (the website's list; a test keeps the two equal).
-const FESTIVE_KNOWN_SEASONS = ['christmas'];
+const FESTIVE_KNOWN_SEASONS = new Set(['christmas']);
 
 // Used until the server has answered, and whenever it cannot be reached.
 const FESTIVE_DEFAULT_SEASONS = [
@@ -42,7 +42,7 @@ function cleanFestiveSeasons(list) {
   if (!Array.isArray(list)) return [];
   return list
     .filter((row) => row && typeof row === 'object'
-      && FESTIVE_KNOWN_SEASONS.includes(row.season)
+      && FESTIVE_KNOWN_SEASONS.has(row.season)
       && festiveRealDay(row.starts_on) && festiveRealDay(row.ends_on) && row.ends_on >= row.starts_on)
     .slice(0, FESTIVE_MAX_SEASONS)
     .map(({ season, starts_on, ends_on }) => ({ season, starts_on, ends_on }));
@@ -96,7 +96,9 @@ const FESTIVE_ICON_SIZES = [16, 32, 48, 128];
 
 /** The icon at `size` px with the hat drawn on its top left corner. */
 async function festiveIconData(size) {
-  const source = size > 48 ? 128 : size > 16 ? 48 : 16;
+  let source = 16;
+  if (size > 48) source = 128;
+  else if (size > 16) source = 48;
   const blob = await (await fetch(chrome.runtime.getURL(`icons/icon${source}.png`))).blob();
   const bitmap = await createImageBitmap(blob);
   const canvas = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: size, height: size }) : new OffscreenCanvas(size, size);
