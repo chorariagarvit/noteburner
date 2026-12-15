@@ -188,84 +188,78 @@ export default function EnvelopeScene({
               <svg className="hand" viewBox="0 0 116 130" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="nbe-h-skin" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stopColor="#c98d66"/><stop offset=".14" stopColor="#e8b28c"/><stop offset=".32" stopColor="#f6d3b8"/><stop offset=".62" stopColor="#e3a67f"/><stop offset="1" stopColor="#b47550"/>
+      <stop offset="0" stopColor="#d9a07a"/><stop offset=".18" stopColor="#f0bd9a"/><stop offset=".4" stopColor="#f7cfb2"/><stop offset=".7" stopColor="#e5a781"/><stop offset="1" stopColor="#bf7f58"/>
     </linearGradient>
     <linearGradient id="nbe-h-back" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stopColor="#f1c6a6"/><stop offset=".5" stopColor="#dfa47d"/><stop offset="1" stopColor="#b9774f"/>
+      <stop offset="0" stopColor="#f3c7a8"/><stop offset=".5" stopColor="#e2a982"/><stop offset="1" stopColor="#bb7a53"/>
     </linearGradient>
-    <radialGradient id="nbe-h-knuckle" cx=".4" cy=".3" r=".8">
-      <stop offset="0" stopColor="#f8dcc4"/><stop offset=".55" stopColor="#e6ae88"/><stop offset="1" stopColor="#c68560" stopOpacity="0"/>
+    <radialGradient id="nbe-h-knuckle" cx=".42" cy=".32" r=".75">
+      <stop offset="0" stopColor="#fbdcc4"/><stop offset=".5" stopColor="#eeb48f"/><stop offset="1" stopColor="#d28e68" stopOpacity="0"/>
     </radialGradient>
-    <linearGradient id="nbe-h-nail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fdf0e8"/><stop offset=".6" stopColor="#f1cdbd"/><stop offset="1" stopColor="#dfa795"/></linearGradient>
+    <linearGradient id="nbe-h-thumb" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stopColor="#f8d3b6"/><stop offset=".55" stopColor="#e9ae88"/><stop offset="1" stopColor="#c0805a"/>
+    </linearGradient>
+    <linearGradient id="nbe-h-nail" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff3ec"/><stop offset=".6" stopColor="#f3cfc0"/><stop offset="1" stopColor="#e2a999"/></linearGradient>
     <linearGradient id="nbe-h-sleeve" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#4c423b"/><stop offset=".55" stopColor="#352d28"/><stop offset="1" stopColor="#211b16"/></linearGradient>
     <linearGradient id="nbe-h-cuff" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fdfaf4"/><stop offset=".6" stopColor="#e9e3d7"/><stop offset="1" stopColor="#bdb5a6"/></linearGradient>
-    <filter id="nbe-h-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".8"/></filter>
+    <linearGradient id="nbe-h-fadeGrad" gradientUnits="userSpaceOnUse" x1="80" y1="0" x2="98" y2="0"><stop offset="0" stopColor="#000"/><stop offset="1" stopColor="#fff"/></linearGradient>
+    <mask id="nbe-h-fade" maskUnits="userSpaceOnUse" x="40" y="30" width="90" height="110"><rect x="40" y="30" width="90" height="110" fill="url(#nbe-h-fadeGrad)"/></mask>
+    <filter id="nbe-h-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="1.1"/></filter>
   </defs>
 
-  {/* sleeve with a few folds, and a shirt cuff */}
-  <polygon points="78,20 110,32 234,-118 194,-160" fill="url(#nbe-h-sleeve)"/>
-  <g stroke="#14100c" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".45" filter="url(#nbe-h-soft)">
-    <path d="M92 8 C110 -8 128 -22 146 -44"/><path d="M104 14 C124 -6 144 -28 164 -56"/><path d="M116 22 C140 -4 162 -34 184 -70"/>
+  {/* sleeve and cuff */}
+  <polygon points="80,16 114,30 236,-118 196,-160" fill="url(#nbe-h-sleeve)"/>
+  <g stroke="#14100c" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity=".45" filter="url(#nbe-h-soft)">
+    <path d="M94 4 C112 -10 130 -24 148 -46"/><path d="M106 12 C126 -8 146 -30 166 -58"/><path d="M118 20 C142 -6 164 -36 186 -72"/>
   </g>
-  <path d="M96 6 C112 -8 130 -24 146 -42" stroke="#6a5e55" strokeWidth="1.2" strokeLinecap="round" fill="none" opacity=".5"/>
-  <polygon points="72,27 114,40 130,22 88,8" fill="url(#nbe-h-cuff)"/>
-  <path d="M72 27 L114 40" stroke="#a79e90" strokeWidth="1" opacity=".7"/>
-  <path d="M88 8 L130 22" stroke="#fff" strokeWidth="1" opacity=".7"/>
+  <polygon points="74,24 118,40 134,20 90,4" fill="url(#nbe-h-cuff)"/>
+  <path d="M74 24 L118 40" stroke="#a79e90" strokeWidth="1" opacity=".7"/>
 
-  {/* wrist and the back of the hand */}
-  <path d="M74 32 C80 28 94 30 104 38 L108 56 C98 62 82 60 70 54 Z" fill="url(#nbe-h-back)"/>
-  <path d="M60 58 C58 44 72 34 88 36 C102 38 110 52 110 68 L110 98 C110 108 102 114 94 112 L66 108 C60 106 58 98 60 90 Z" fill="url(#nbe-h-back)"/>
-  <g stroke="#a96a47" strokeWidth="1.1" strokeLinecap="round" fill="none" opacity=".5" filter="url(#nbe-h-soft)">
-    <path d="M72 42 C78 50 86 56 94 58"/><path d="M82 40 C88 48 96 54 104 56"/><path d="M92 40 C98 46 104 52 108 54"/>
+  {/* wrist and a full, fleshy back of the hand */}
+  <path d="M76 30 C84 24 100 28 110 38 L114 58 C102 66 84 64 72 56 Z" fill="url(#nbe-h-back)"/>
+  <path d="M52 62 C48 44 66 32 88 34 C106 36 116 54 116 74 L116 104 C116 118 106 126 94 124 L64 118 C54 114 50 104 50 94 Z" fill="url(#nbe-h-back)"/>
+  <g stroke="#a96a47" strokeWidth="1.4" strokeLinecap="round" fill="none" opacity=".35" filter="url(#nbe-h-soft)">
+    <path d="M70 44 C78 52 88 58 98 60"/><path d="M82 40 C90 48 100 54 108 58"/>
   </g>
-  <path d="M70 44 C82 38 98 42 104 52" stroke="#fff" strokeWidth="2" strokeLinecap="round" fill="none" opacity=".25" filter="url(#nbe-h-soft)"/>
+  <path d="M66 44 C82 36 102 40 110 54" stroke="#fff" strokeWidth="3" strokeLinecap="round" fill="none" opacity=".3" filter="url(#nbe-h-soft)"/>
 
-  {/* the thumb, behind the fingers on the near side */}
-  <path d="M44 100 C22 100 4 90 4.5 74 C5 62 11 53 19 53 C29 53.4 40 58 40 69 C40 77 42 84 44 88 Z" fill="url(#nbe-h-skin)"/>
-  <path d="M10 62 C8 74 12 88 26 97" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity=".35" filter="url(#nbe-h-soft)"/>
-  <g stroke="#9c5f3f" strokeWidth=".9" strokeLinecap="round" fill="none" opacity=".6"><path d="M10 80 Q17 83 25 81"/><path d="M11 83.4 Q17 86 24 84.4"/></g>
-  <path d="M11.5 60.5 C11.5 55.4 16.6 53.4 21.4 54.6 C24.4 57 24.6 63.4 22 66.4 C17 68 11.5 66 11.5 60.5 Z" fill="url(#nbe-h-nail)" stroke="#c28f80" strokeWidth=".6" transform="rotate(-8 18 60)"/>
-  
-  {/* four fingers wrapped round the handle */}
+  {/* four thick fingers, curled round the handle: index at the top, little finger at the bottom */}
   <g>
-    <path d="M100 56 C84 54.5 60 54.5 40 55.5 C30 56 23.5 60 23.5 63.5 C23.5 68 30 71 40 71.2 C60 72 84 72 100 71 Z" fill="url(#nbe-h-skin)"/>
-    <path d="M100 70.5 C84 69.5 60 70 42 70.5 C32 71 25.5 75 25.5 78.5 C25.5 83 32 86 42 86.2 C60 87 84 87 100 86 Z" fill="url(#nbe-h-skin)"/>
-    <path d="M100 85.5 C84 84.5 62 85 46 85.5 C36 86 28.5 89.5 28.5 92 C28.5 96 36 99 46 99 C62 99.8 84 99.8 100 99 Z" fill="url(#nbe-h-skin)"/>
-    <path d="M99 98.8 C84 98 66 98.5 50 99 C40 99.4 34 102 34 104.5 C34 108 41 110.5 50 110.6 C66 111 84 111 99 110.5 Z" fill="url(#nbe-h-skin)"/>
-    {/* shadow where one finger rests on the next */}
-    <g stroke="#6b3a22" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".4" filter="url(#nbe-h-soft)">
-      <path d="M32 71.6 C56 72.6 84 72.6 98 71.4"/><path d="M34 86.6 C58 87.6 84 87.6 98 86.4"/><path d="M40 99.6 C62 100.4 84 100.4 98 99.4"/>
+    <path d="M110 54 C92 51 62 51 38 52 C25 52.6 17 58 17 63 C17 69 25 72 38 72.6 C62 73.4 92 73.4 110 72 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M110 72 C92 70 62 70.4 40 71 C27 71.6 19 77 19 82 C19 88 27 91 40 91.6 C62 92.4 92 92.4 110 91 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M110 91 C92 89 66 89.4 44 90 C31 90.6 22 96 22 100.6 C22 106.4 31 109.6 44 110 C66 110.8 92 110.8 110 109.6 Z" fill="url(#nbe-h-skin)"/>
+    <path d="M108 109 C92 107.6 70 108 50 108.6 C38 109 30 113 30 117 C30 122 38 124.6 50 125 C70 125.6 92 125.6 108 124.6 C113 122 113 112 108 109 Z" fill="url(#nbe-h-skin)"/>
+    {/* soft shadow where one finger rests on the next */}
+    <g stroke="#6b3a22" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity=".38" filter="url(#nbe-h-soft)">
+      <path d="M26 73.4 C56 74.6 90 74.6 108 73"/><path d="M28 92.4 C58 93.6 90 93.6 108 92"/><path d="M36 110.8 C62 111.8 90 111.8 106 110.6"/>
     </g>
-    {/* highlights along the top of each finger */}
-    <g stroke="#fff" strokeWidth="1.5" strokeLinecap="round" fill="none" opacity=".4" filter="url(#nbe-h-soft)">
-      <path d="M36 58.5 C58 57.5 82 57.5 96 58.5"/><path d="M38 73.5 C60 72.5 82 72.5 96 73.5"/><path d="M42 88 C62 87 82 87 96 88"/><path d="M46 100.8 C64 100.2 82 100.2 94 100.8"/>
+    {/* light along the top of each finger */}
+    <g stroke="#fff" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity=".42" filter="url(#nbe-h-soft)">
+      <path d="M30 56.4 C56 55 88 55 104 56.6"/><path d="M32 75.4 C58 74 88 74 104 75.4"/><path d="M36 94.4 C62 93 90 93 104 94.4"/><path d="M42 112.4 C66 111.2 90 111.2 102 112.4"/>
     </g>
-    {/* joints: the creases over the middle knuckles, and the ones near the tips */}
-    <g stroke="#9c5f3f" strokeWidth=".9" strokeLinecap="round" fill="none" opacity=".6">
-      <path d="M71 58 Q69.4 63.6 71 69"/><path d="M74.5 58.6 Q73 63.6 74.5 68.4"/><path d="M78 58 Q76.6 63.6 78 69"/>
-      <path d="M71 73 Q69.4 78.4 71 84"/><path d="M74.5 73.6 Q73 78.4 74.5 83.4"/><path d="M78 73 Q76.6 78.4 78 84"/>
-      <path d="M71 87.4 Q69.6 92.4 71 97.4"/><path d="M74.5 88 Q73.2 92.4 74.5 96.8"/><path d="M78 87.4 Q76.8 92.4 78 97.4"/>
-      <path d="M72 100.6 Q70.8 104.8 72 109"/><path d="M75.5 101 Q74.4 104.8 75.5 108.6"/>
-      <path d="M46 57.4 Q44.6 63 46 69.6"/><path d="M49.5 57.8 Q48.2 63 49.5 69"/>
-      <path d="M47 72.4 Q45.6 78.4 47 84.4"/><path d="M50.5 72.8 Q49.2 78.4 50.5 84"/>
-      <path d="M50 87.2 Q48.6 92.4 50 97.6"/><path d="M53.5 87.6 Q52.2 92.4 53.5 97.2"/>
-    </g>
-    {/* nails at the tips */}
-    <g fill="url(#nbe-h-nail)" stroke="#c28f80" strokeWidth=".6">
-      <path d="M26 63.5 C26 59.8 31 58.4 36.6 59 C38.4 60.6 38.4 66.4 36.6 68 C31 68.6 26 67.2 26 63.5 Z"/>
-      <path d="M28 78.5 C28 74.8 33 73.4 38.6 74 C40.4 75.6 40.4 81.4 38.6 83 C33 83.6 28 82.2 28 78.5 Z"/>
-      <path d="M31 92 C31 88.6 35.6 87.6 40.8 88.2 C42.4 89.6 42.4 94.4 40.8 95.8 C35.6 96.4 31 95.4 31 92 Z"/>
-      <path d="M36.4 104.5 C36.4 101.6 40.4 100.8 45 101.4 C46.4 102.6 46.4 106.4 45 107.6 C40.4 108.2 36.4 107.4 36.4 104.5 Z"/>
+    {/* one soft fold at the middle joint of each finger, no hard lines */}
+    <g stroke="#a8694a" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".3" filter="url(#nbe-h-soft)">
+      <path d="M70 56 Q67.6 63 70 70"/><path d="M70 75 Q67.6 82 70 89"/><path d="M72 94 Q69.8 101 72 108"/><path d="M74 112 Q72 118 74 123"/>
     </g>
   </g>
 
-  {/* the knuckles stand out where the fingers meet the hand */}
+  {/* the back of the hand carries on over the base of the fingers, so they merge into it */}
+  <path d="M52 62 C48 44 66 32 88 34 C106 36 116 54 116 74 L116 104 C116 118 106 126 94 124 L64 118 C54 114 50 104 50 94 Z" fill="url(#nbe-h-back)" mask="url(#nbe-h-fade)" opacity=".92"/>
+
+  {/* knuckles */}
   <g>
-    <ellipse cx="97" cy="63.5" rx="9" ry="9" fill="url(#nbe-h-knuckle)"/><ellipse cx="99" cy="78.5" rx="9" ry="9" fill="url(#nbe-h-knuckle)"/>
-    <ellipse cx="99" cy="92.5" rx="8.6" ry="8.6" fill="url(#nbe-h-knuckle)"/><ellipse cx="96" cy="104.5" rx="8" ry="7.6" fill="url(#nbe-h-knuckle)"/>
+    <ellipse cx="102" cy="63" rx="11" ry="10.5" fill="url(#nbe-h-knuckle)"/><ellipse cx="104" cy="82" rx="11" ry="10.5" fill="url(#nbe-h-knuckle)"/>
+    <ellipse cx="104" cy="100" rx="10.6" ry="10" fill="url(#nbe-h-knuckle)"/><ellipse cx="100" cy="116" rx="9.6" ry="8.6" fill="url(#nbe-h-knuckle)"/>
   </g>
 
-  </svg>
+  {/* the thumb of a right hand: along the front of the handle, from the top down, its nail at the tip */}
+  <path d="M18 58 C20 51 31 50 34 57 C37 66 36 80 35 92 C34 104 34 112 28 117 C22 121 15 117 14 108 C13 96 14 80 15 69 C15 64 16 60 18 58 Z" fill="url(#nbe-h-thumb)"/>
+  <path d="M35 62 C36 80 35 98 30 114" stroke="#6b3a22" strokeWidth="2.6" strokeLinecap="round" fill="none" opacity=".34" filter="url(#nbe-h-soft)"/>
+  <path d="M19 62 C16 78 17 98 22 112" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" fill="none" opacity=".42" filter="url(#nbe-h-soft)"/>
+  <g stroke="#a8694a" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity=".32" filter="url(#nbe-h-soft)"><path d="M15 82 Q24.5 86 34.5 82"/><path d="M15.4 86 Q24.5 89.4 34 86"/></g>
+  <path d="M17.6 106 C17.4 99 22 96.6 26.6 98 C31 100.4 31.4 108 28.6 113 C25.4 116.6 18.6 114.6 17.6 106 Z" fill="url(#nbe-h-nail)" stroke="#c58f80" strokeWidth=".6"/>
+  <path d="M21 101 C23 99.6 26 99.6 28 101" stroke="#fff" strokeWidth="1.2" strokeLinecap="round" fill="none" opacity=".7"/>
+</svg>
             </div>
           </>
         )}
