@@ -216,6 +216,13 @@ async function checkAccountLimits(c, userId, finalSlug, newChars) {
   return c.json({ error: `Your plan allows ${urlLimit} custom URLs at a time. Let some expire, delete one, or upgrade.`, code: 'UPGRADE_REQUIRED', max: urlLimit }, 403);
 }
 
+/** The expiry in minutes (a day when none is given), within the public endpoint's bounds of 1 minute to 30 days; or `{ invalid: true }`. */
+function parseExpiryMinutes(requested) {
+  const minutes = requested === undefined ? 1440 : Number(requested);
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 30 * 24 * 60) return { invalid: true };
+  return { minutes };
+}
+
 /**
  * POST /api/v1/messages
  * Create a new message programmatically
@@ -229,11 +236,9 @@ router.post('/messages', async (c) => {
   const invalid = validateEncryptionFields(body);
   if (invalid) return c.json({ error: invalid.error, code: invalid.code }, invalid.status);
 
-  // Same bounds as the public endpoint: 1 minute .. 30 days
-  const expiresInMinutes = body.expiresInMinutes === undefined ? 1440 : Number(body.expiresInMinutes);
-  if (!Number.isFinite(expiresInMinutes) || expiresInMinutes < 1 || expiresInMinutes > 30 * 24 * 60) {
-    return c.json({ error: 'expiresInMinutes must be between 1 and 43200', code: 'INVALID_EXPIRY' }, 400);
-  }
+  const expiry = parseExpiryMinutes(body.expiresInMinutes);
+  if (expiry.invalid) return c.json({ error: 'expiresInMinutes must be between 1 and 43200', code: 'INVALID_EXPIRY' }, 400);
+  const expiresInMinutes = expiry.minutes;
   const maxViews = limitOrUnlimited(body.maxViews, 1);
   const maxPasswordAttempts = limitOrUnlimited(body.maxPasswordAttempts, 3);
   const requireGeoMatch = flag(body.requireGeoMatch);

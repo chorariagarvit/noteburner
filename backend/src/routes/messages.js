@@ -52,6 +52,28 @@ function safeEqualStr(a, b) {
 }
 
 /**
+ * The envelope a create request asks for, checked: the design must be on the allow-lists, and a user's own seal is only for the
+ * account that made it (so only a request that names an envelope reads the sender's login). Returns `{ value }` or `{ status, body }`.
+ */
+async function checkRequestEnvelope(c, requested) {
+  return checkEnvelope(c.env.DB, requested, requested ? await senderUserId(c) : null);
+}
+
+/**
+ * The TOTP secret and its setup link when 2FA was asked for, `{ totpSecret: null, totpUri: null }` when it was not, or the
+ * `response` to send when it cannot be offered. Fails closed: without the encryption key a 2FA secret would be stored in plaintext.
+ */
+function startTwoFactor(c, token, wanted) {
+  if (!wanted) return { totpSecret: null, totpUri: null };
+  if (!canSealSecrets(c.env)) {
+    return { response: c.json({ error: 'Two-factor protection is temporarily unavailable. Please try again later.', code: 'TWO_FACTOR_UNAVAILABLE' }, 503) };
+  }
+  const totpSecret = generateTOTPSecret();
+  // the label carries a short message ID for identification
+  return { totpSecret, totpUri: generateTOTPUri(totpSecret, `Message:${token.substring(0, 8)}`, 'NoteBurner') };
+}
+
+/**
  * Budget for the things only a guesser does: opening identifiers that do not exist, and sending wrong password
  * proofs. Custom slugs are short and chosen by people, so without this a script could list which slugs are in
  * use and then burn those messages with a few wrong proofs. Returns a 429 response when the budget is spent.
@@ -218,8 +240,7 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     if (invalid) {
       return c.json({ error: invalid.error }, invalid.status);
     }
-    // The design must be on the allow-lists; a user's own seal is only for the account that made it (it needs the sender's login)
-    const envelope = await checkEnvelope(c.env.DB, body.envelope, body.envelope ? await senderUserId(c) : null);
+    const envelope = await checkRequestEnvelope(c, body.envelope);
     if (envelope.body) return c.json(envelope.body, envelope.status);
 
     // Generate unique token and creator token
@@ -240,18 +261,9 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     }
 
     // Generate TOTP secret if 2FA is required
-    let totpSecret = null;
-    let totpUri = null;
-    if (require2FA && !canSealSecrets(c.env)) {
-      // Fail closed: without the encryption key a 2FA secret would be stored in plaintext
-      return c.json({ error: 'Two-factor protection is temporarily unavailable. Please try again later.', code: 'TWO_FACTOR_UNAVAILABLE' }, 503);
-    }
-    if (require2FA) {
-      totpSecret = generateTOTPSecret();
-      // Create label with short message ID for identification
-      const messageLabel = `Message:${token.substring(0, 8)}`;
-      totpUri = generateTOTPUri(totpSecret, messageLabel, 'NoteBurner');
-    }
+    const twoFactor = startTwoFactor(c, token, require2FA);
+    if (twoFactor.response) return twoFactor.response;
+    const { totpSecret, totpUri } = twoFactor;
 
     // Handle custom slug if provided
     const slugResult = await resolveCustomSlug(c.env.DB, customSlug, !!authTag);
@@ -364,7 +376,7 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     const invalid = validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews });
     if (invalid) return c.json(invalid.body, invalid.status);
     // every link of the group carries the same envelope
-    const envelope = await checkEnvelope(c.env.DB, body.envelope, body.envelope ? await senderUserId(c) : null);
+    const envelope = await checkRequestEnvelope(c, body.envelope);
     if (envelope.body) return c.json(envelope.body, envelope.status);
 
     // Create group message with multiple links
