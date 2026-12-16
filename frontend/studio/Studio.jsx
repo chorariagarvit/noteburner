@@ -1,4 +1,4 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Flame } from 'lucide-react';
 import './studio.css';
 import StampLayer from '../src/envelope/StampLayer';
@@ -31,7 +31,8 @@ function Choice({ name, value, checked, onChange, onClick, label, children, clas
 }
 
 function GlyphIcon({ id, letter, path }) {
-  if (id === 'initial') return <b className="mr-1.5 text-xl" style={{ fontFamily: 'Georgia, serif' }}>{letter}</b>;
+  // the letter is drawn like the other seals' icons (the same size and red), so the button reads as one of them and follows the letter chosen
+  if (id === 'initial') return <svg viewBox="0 0 100 100" aria-hidden="true" className="mr-1.5 h-6 w-6 fill-[#b3261e]"><text x="50" y="72" textAnchor="middle" fontFamily="Georgia,serif" fontWeight="700" fontSize="66">{letter}</text></svg>;
   return <svg viewBox="0 0 100 100" aria-hidden="true" className="mr-1.5 h-6 w-6 fill-[#b3261e]"><path fillRule="evenodd" d={id === 'own' ? path : GLYPHS[id]} /></svg>;
 }
 
@@ -251,11 +252,30 @@ export default function Studio() {
                 <fieldset className="m-0 border-0 p-0">
                   <legend className="mb-2 font-semibold text-gray-900 dark:text-white">{t('envelope.legendSeal')} <span className="font-normal text-gray-600 dark:text-gray-300">{t('envelope.sealWax')}</span></legend>
                   <div className="flex flex-wrap gap-2">
-                    {Object.keys(GLYPHS).map((id) => (
-                      <Choice key={id} name="seal" value={id} label={t(`envelope.seal.${id}`)} checked={design.seal === id} onChange={() => set({ seal: id })} className="min-h-12 px-3.5 text-sm">
-                        <GlyphIcon id={id} letter={design.letter} />{t(`envelope.seal.${id}`)}
-                      </Choice>
-                    ))}
+                    {Object.keys(GLYPHS).map((id) => {
+                      const choice = (
+                        <Choice name="seal" value={id} label={t(`envelope.seal.${id}`)} checked={design.seal === id} onChange={() => set({ seal: id })} className="min-h-12 px-3.5 text-sm">
+                          <GlyphIcon id={id} letter={design.letter} />{t(`envelope.seal.${id}`)}
+                        </Choice>
+                      );
+                      if (id !== 'initial') return <Fragment key={id}>{choice}</Fragment>;
+                      // the Initial button and its letter box are one unit: the box is always right beside the button, never wrapped away from it
+                      return (
+                        <div key={id} className="flex gap-1.5">
+                          {choice}
+                          {design.seal === 'initial' && (
+                            <>
+                              <label htmlFor="seal-letter" className="sr-only">{t('envelope.sealLetter')}</label>
+                              <input
+                                id="seal-letter" type="text" value={design.letter} maxLength={1} autoComplete="off" spellCheck={false}
+                                aria-describedby="seal-letter-hint" className="input-field h-12 w-16 px-0 py-0 text-center text-xl font-bold uppercase"
+                                onChange={(e) => { const c = e.target.value.toUpperCase(); if (c === '' || /^[A-Z]$/.test(c)) set({ letter: c || 'A' }); }}
+                              />
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
                     {account.seal && !account.seal.hidden && (
                       <Choice name="seal" value="own" label={t('envelope.seal.own')} checked={design.seal === 'own'} onChange={() => set(ownSeal())} className="min-h-12 px-3.5 text-sm">
                         <GlyphIcon id="own" path={account.seal.pathD} />{t('envelope.seal.own')}
@@ -263,17 +283,7 @@ export default function Studio() {
                     )}
                   </div>
                 </fieldset>
-                {design.seal === 'initial' && (
-                  <div className="mt-4">
-                    <label htmlFor="seal-letter" className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{t('envelope.sealLetter')}</label>
-                    <input
-                      id="seal-letter" type="text" value={design.letter} maxLength={1} autoComplete="off" spellCheck={false}
-                      aria-describedby="seal-letter-hint" className="input-field w-24 text-center text-xl font-bold uppercase"
-                      onChange={(e) => { const c = e.target.value.toUpperCase(); if (c === '' || /^[A-Z]$/.test(c)) set({ letter: c || 'A' }); }}
-                    />
-                    <p id="seal-letter-hint" className="mt-1 text-xs text-gray-600 dark:text-gray-300">{t('envelope.sealLetterHint')}</p>
-                  </div>
-                )}
+                {design.seal === 'initial' && <p id="seal-letter-hint" className="mt-2 text-xs text-gray-600 dark:text-gray-300">{t('envelope.sealLetterHint')}</p>}
                 <OwnSeal
                   t={t} account={account} onRecheck={checkAccount} say={setStatus}
                   onSaved={(seal) => { setAccount({ state: 'in', seal }); set({ seal: 'own', sealId: seal.id, sealPath: seal.pathD }); }}

@@ -166,6 +166,23 @@ test.describe('The sender', () => {
     expect((await (await request.get(`${API}/messages/${token}/meta`)).json()).envelope).toBe('sky.dots.lock.typewriter');
   });
 
+  test('an envelope from the extension\'s fallback (#text=...&envelope=...) is offered, prefilled and stripped from the address; an unknown one is ignored', async ({ page }) => {
+    await page.goto('/create#text=Hello%20from%20the%20popup&envelope=blush.stars.star.elegant');
+    await expect(page.locator('#message')).toHaveValue('Hello from the popup');
+    await expect(page.getByText('Your envelope is ready: Blush, Stars, Star')).toBeVisible();
+    await expect(page.getByTestId('envelope-preview')).toBeVisible();
+    expect(page.url()).not.toContain('envelope');
+    expect(page.url()).not.toContain('Hello');
+
+    for (const bad of ['nonsense', 'blush.stars.star', '%3Cscript%3E', 'blush.stars.star.elegant.extra']) {
+      await page.goto('about:blank');   // the address was stripped to /create, so a hash-only change would not reload the page
+      await page.goto(`/create#text=Only%20text&envelope=${bad}`);
+      await expect(page.locator('#message')).toHaveValue('Only text');
+      await expect(page.getByRole('button', { name: 'Design your envelope' })).toBeVisible();   // no envelope chosen
+      await expect(page.getByTestId('envelope-preview')).toHaveCount(0);
+    }
+  });
+
   test('the create form shows the chosen envelope itself: its paper and seal, still, and hidden from assistive technology', async ({ page }) => {
     await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ code: 'sky.dots.lock.typewriter', at: Date.now() })), HANDOFF);
     await page.goto('/create');
@@ -177,7 +194,9 @@ test.describe('The sender', () => {
     await expect(preview.locator('.nbe button.seal-button')).toBeDisabled();        // a picture, not a control
     await expect(preview.locator('.nbe .envelope.stamping, .nbe .envelope.open')).toHaveCount(0);
 
-    // on a wide screen it fills the right of the box; on a phone it sits under the text
+    // on a wide screen it fills the right of the box; on a phone it sits under the text (the phone projects start phone-sized, so set the size)
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await expect(preview).toBeVisible();
     const text = await page.getByRole('heading', { name: 'Make it an envelope' }).boundingBox();
     const wide = await preview.boundingBox();
     expect(wide.x).toBeGreaterThan(text.x + 250);
@@ -695,6 +714,31 @@ test.describe('Envelope Studio', () => {
     await page.getByLabel('Letter on the seal').fill('q');
     await page.getByRole('button', { name: 'Use this envelope' }).click();
     expect(await stored(page)).toBe('custom-112233.linen.initial-Q.classic');
+  });
+
+  test('the Initial seal button shows the chosen letter like the other seals\' icons, and its letter box sits right beside it', async ({ page }) => {
+    await page.goto('/studio/#cream.linen.flame.classic');
+    await page.getByRole('tab', { name: 'Seal' }).click();
+    await expect(page.getByLabel('Letter on the seal')).toHaveCount(0);   // only once Initial is chosen
+    await pick(page, 'Initial');
+
+    const input = page.getByLabel('Letter on the seal');
+    await expect(input).toBeVisible();
+    const button = page.locator('label').filter({ has: page.getByRole('radio', { name: 'Initial', exact: true }) });
+    const [b, i] = [await button.boundingBox(), await input.boundingBox()];
+    expect(Math.abs(b.y - i.y), 'same row').toBeLessThan(2);
+    expect(Math.abs(b.height - i.height), 'same height').toBeLessThan(2);
+    expect(i.x).toBeGreaterThan(b.x + b.width - 2);                        // right after the button, not below the choices
+    expect(i.x - (b.x + b.width)).toBeLessThan(16);
+
+    // the button's own letter is drawn like the other icons (an SVG of the same size) and follows the letter typed
+    const icon = button.locator('svg');
+    expect((await icon.boundingBox()).width).toBe((await page.locator('label').filter({ has: page.getByRole('radio', { name: 'Flame', exact: true }) }).locator('svg').boundingBox()).width);
+    await input.fill('q');
+    await expect(icon.locator('text')).toHaveText('Q');
+    await expect(page.locator('.nbe .seal-half.r text.wax-glyph')).toHaveText('Q');   // and so does the wax
+    await pick(page, 'Flame');
+    await expect(page.getByLabel('Letter on the seal')).toHaveCount(0);
   });
 
   test('a bad colour is refused and the wheel can be cancelled', async ({ page }) => {
