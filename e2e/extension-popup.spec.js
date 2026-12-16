@@ -20,6 +20,7 @@ async function openPopup(page, stored = {}, local = {}) {
     window.__saved = {};
     window.__local = localData;      // chrome.storage.local, for what the festive code remembers
     window.__icon = null;            // what the toolbar icon was set to
+    window.__tabs = [];              // the tabs the popup opened
     window.chrome = {
       storage: {
         sync: {
@@ -31,7 +32,7 @@ async function openPopup(page, stored = {}, local = {}) {
           set: async (values) => { Object.assign(localData, values); },
         },
       },
-      tabs: { query: async () => [], create: () => {} },
+      tabs: { query: async () => [], create: (tab) => { window.__tabs.push(tab); } },
       scripting: { executeScript: async () => [] },
       action: { setIcon: async (arg) => { window.__icon = arg; } },
       runtime: { sendMessage: () => {}, getManifest: () => ({ version: '9.9.9' }), getURL: () => icon },
@@ -261,5 +262,44 @@ test.describe('Extension popup: the festive look', () => {
     await openPopup(next, {}, { 'nb-festive-seasons': { fetchedAt: Date.now(), seasons: [] } });
     await next.waitForTimeout(500);
     await expect(next.locator('body')).not.toHaveClass(/festive/);
+  });
+});
+
+// ---- the hand-off to the website when the human check is required ----
+
+test.describe('Extension popup: the human check hand-off', () => {
+  /** Answers the API the way production does today: the token endpoint wants a Turnstile check the popup cannot solve. */
+  async function challengeApi(page) {
+    await page.route(`${API}/**`, async (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      return route.fulfill({ status: 403, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ error: 'A quick verification is required.', code: 'CHALLENGE_REQUIRED', siteKey: 'x' }) });
+    });
+  }
+
+  test('the website is opened with the text and the chosen envelope in the address fragment', async ({ page }) => {
+    await challengeApi(page);
+    await openPopup(page);
+    await page.fill('#messageInput', 'a secret & more');
+    await page.fill('#passwordInput', 'a-long-password-1');
+    await page.locator('#envelopeOn').check();
+    await page.selectOption('#envelopePaper', 'blush');
+    await page.selectOption('#envelopePattern', 'stars');
+    await page.selectOption('#envelopeSeal', 'star');
+    await page.selectOption('#envelopeFont', 'elegant');
+    await page.click('#createBtn');
+    await expect.poll(() => page.evaluate(() => window.__tabs.length)).toBe(1);
+    const url = await page.evaluate(() => window.__tabs[0].url);
+    expect(url).toBe('https://noteburner.work/create#text=a%20secret%20%26%20more&envelope=blush.stars.star.elegant');
+    expect(url).not.toContain('a-long-password');   // the password never goes in an address
+  });
+
+  test('without an envelope the address carries only the text, as before', async ({ page }) => {
+    await challengeApi(page);
+    await openPopup(page);
+    await page.fill('#messageInput', 'plain');
+    await page.fill('#passwordInput', 'a-long-password-1');
+    await page.click('#createBtn');
+    await expect.poll(() => page.evaluate(() => window.__tabs.length)).toBe(1);
+    expect(await page.evaluate(() => window.__tabs[0].url)).toBe('https://noteburner.work/create#text=plain');
   });
 });

@@ -34,6 +34,8 @@ When you create an encrypted message, the extension reads the text you selected 
 - **A random access token** - a unique ID for the message (not linked to you)
 - **The envelope design, if you chose one** - a short code such as `kraft.linen.flame.classic` (paper, pattern, seal, typeface). It is shown to the recipient before they type the password, so it says nothing about the message
 
+If the site asks for a human check (Cloudflare Turnstile), which cannot run inside an extension, the popup instead opens noteburner.work/create in a new tab with your text and your envelope choice in the address *fragment* (the part after `#`, which browsers never send to a server), so you can finish there. Your password is never part of that address.
+
 Once or twice a day, when the popup or the browser starts, the extension also asks `api.noteburner.work` for the dates of the festive look (`GET /api/seasons`). That request carries nothing about you or your messages.
 
 Like any web request, each request also reaches our servers with your IP address. We use it only for rate limiting and abuse protection.

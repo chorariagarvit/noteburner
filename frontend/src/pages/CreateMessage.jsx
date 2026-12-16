@@ -6,6 +6,7 @@ import { encryptMessage, encryptFile, generatePassword, deriveAuthTag } from '..
 import { packLetter } from '../envelope/letter.js';
 import { createMessage, createGroupMessage, uploadMedia } from '../utils/api';
 import { peekDesign, clearDesign, onDesign } from '../envelope/handoff';
+import { parseCode } from '../envelope/choices';
 import { updateStatsOnMessageCreate } from '../utils/achievements';
 import { incrementReferralProgress } from '../utils/referrals';
 import { useCustomSlug } from '../hooks/useCustomSlug';
@@ -185,14 +186,16 @@ function CreateMessage() {
   // Prefill from the extension. It passes the text in the URL FRAGMENT (#text=...), which is never
   // sent to servers or analytics; legacy ?text= is still accepted. Strip it from the address bar
   // immediately so the secret doesn't linger in history/screenshots.
+  // The extension also passes the envelope it was asked for (#envelope=<design code>): used only if it is a design we know.
   useEffect(() => {
-    const fromHash = new URLSearchParams(globalThis.location.hash.replace(/^#/, '')).get('text');
+    const hash = new URLSearchParams(globalThis.location.hash.replace(/^#/, ''));
+    const fromHash = hash.get('text');
     const fromQuery = new URLSearchParams(location.search).get('text');
     const textParam = fromHash || fromQuery;
-    if (textParam) {
-      setMessage(textParam);
-      globalThis.history.replaceState({}, document.title, globalThis.location.pathname);
-    }
+    const design = hash.get('envelope');
+    if (design && parseCode(design)) setEnvelope(design);
+    if (textParam) setMessage(textParam);
+    if (textParam || design) globalThis.history.replaceState({}, document.title, globalThis.location.pathname);
   }, [location.search, location.hash]);
 
   // Keyboard shortcuts

@@ -88,7 +88,9 @@ test('source hygiene: no innerHTML, no secrets in logs, plaintext only travels i
 test('the popup hands off to the website (text in the URL fragment) when a human check is required', () => {
   const popup = read('popup.js');
   assert.match(popup, /CHALLENGE_REQUIRED/);
-  assert.match(popup, /chrome\.tabs\.create\(\{ url: `https:\/\/noteburner\.work\/create#text=\$\{encodeURIComponent\(message\)\}` \}\)/);
+  assert.match(popup, /let handOff = `https:\/\/noteburner\.work\/create#text=\$\{encodeURIComponent\(message\)\}`;/);
+  assert.match(popup, /if \(envelope\) handOff \+= `&envelope=\$\{encodeURIComponent\(envelope\)\}`;/);
+  assert.match(popup, /chrome\.tabs\.create\(\{ url: handOff \}\)/);
 });
 
 test('no content script is injected into every site, and nothing is exposed to web pages', () => {

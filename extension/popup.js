@@ -206,10 +206,10 @@ async function handleCreateMessage() {
   // Hide sections
   hideAllSections();
   loadingSection.classList.remove('hidden');
-  
+
+  const envelope = envelopeOn.checked ? envelopeCode(currentEnvelopeChoice()) : null;
   try {
     // Create secure message
-    const envelope = envelopeOn.checked ? envelopeCode(currentEnvelopeChoice()) : null;
     const result = await createSecureMessage(message, password, expiresIn, envelope);
     
     // Show result
@@ -223,8 +223,11 @@ async function handleCreateMessage() {
     
   } catch (error) {
     if (error.code === 'CHALLENGE_REQUIRED') {
-      // The server wants a Cloudflare Turnstile check, which only works on a web page: finish on the site
-      chrome.tabs.create({ url: `https://noteburner.work/create#text=${encodeURIComponent(message)}` });
+      // The server wants a Cloudflare Turnstile check, which only works on a web page: finish on the site. The text goes in the
+      // URL fragment (never sent to a server), and so does the envelope design, which is no secret: the site checks it again.
+      let handOff = `https://noteburner.work/create#text=${encodeURIComponent(message)}`;
+      if (envelope) handOff += `&envelope=${encodeURIComponent(envelope)}`;
+      chrome.tabs.create({ url: handOff });
     }
     showError(error.message || 'Failed to create message');
   }
