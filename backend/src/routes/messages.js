@@ -8,7 +8,7 @@ import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
 import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup, parseFileList } from '../utils/messageHelpers.js';
-import { createGroupMessage, incrementGroupAccess } from '../utils/groupMessages.js';
+import { createGroupMessage, claimGroupView, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
 import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js';
@@ -509,7 +509,8 @@ app.get('/:identifier', async (c) => {
          AND (max_password_attempts < 0 OR password_attempts < COALESCE(NULLIF(max_password_attempts, 0), 3))
        RETURNING token, view_count, max_views`
     ).bind(result.token).first();
-    if (!claimed) {
+    // A group link also needs one of the group's views
+    if (!claimed || (result.group_id && !(await claimGroupView(c.env.DB, result.group_id, result.token)))) {
       if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
         await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'views_exhausted' });
       }
@@ -655,8 +656,8 @@ app.delete('/:identifier', async (c) => {
       return c.json({ error: 'Message not found or already deleted' }, 404);
     }
 
-    // Check if this is a group message
-    if (result.group_id) {
+    // A group link burned without ever being opened counts towards the group's rule (an opened one already did, on GET)
+    if (result.group_id && !result.view_count) {
       // Increment group access count and check if all should burn
       const shouldBurnAll = await incrementGroupAccess(c.env.DB, result.group_id);
       

@@ -44,14 +44,14 @@ export async function getMessageByIdentifier(db, identifier, { includeSecrets = 
 export async function deleteMessageByIdentifier(db, identifier) {
   // Try token first
   const byToken = await db.prepare(
-    `UPDATE messages SET accessed = 1 WHERE token = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id`
+    `UPDATE messages SET accessed = 1 WHERE token = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count`
   ).bind(identifier).first();
 
   if (byToken) return byToken;
 
   // Fall back to slug
   return await db.prepare(
-    `UPDATE messages SET accessed = 1 WHERE custom_slug = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id`
+    `UPDATE messages SET accessed = 1 WHERE custom_slug = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count`
   ).bind(identifier).first();
 }
 

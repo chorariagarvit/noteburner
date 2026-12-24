@@ -117,19 +117,36 @@ export async function incrementGroupAccess(db, groupId) {
     group.burn_on_first_view === 1 || 
     (group.max_views && newAccessCount >= group.max_views);
 
-  if (shouldBurn) {
-    // Delete all messages in the group
-    await db.prepare(
-      'DELETE FROM messages WHERE group_id = ?'
-    ).bind(groupId).run();
-
-    // Delete group metadata
-    await db.prepare(
-      'DELETE FROM message_groups WHERE group_id = ?'
-    ).bind(groupId).run();
-  }
+  if (shouldBurn) await burnGroup(db, groupId);
 
   return shouldBurn;
+}
+
+/** Delete a group's links (all but `keepToken`, when given) and its record. */
+async function burnGroup(db, groupId, keepToken = null) {
+  await db.prepare('DELETE FROM messages WHERE group_id = ? AND token IS NOT ?').bind(groupId, keepToken).run();
+  await db.prepare('DELETE FROM message_groups WHERE group_id = ?').bind(groupId).run();
+}
+
+/**
+ * Take one of the group's views for the link `token`, which is about to be handed its content. The group rule
+ * (burn on first view, or burn after `max_views` links) is enforced here, so it does not depend on the reader
+ * sending a burn request afterwards. One statement, so recipients opening at the same moment cannot both take
+ * the last view. The link that takes it keeps its own (used up) row for its reader to burn; the rest go now.
+ * @returns {Promise<boolean>} false when the group has no view left to give, so nothing may be released
+ */
+export async function claimGroupView(db, groupId, token) {
+  const group = await db.prepare(
+    `UPDATE message_groups SET accessed_count = accessed_count + 1
+     WHERE group_id = ?
+       AND (CASE WHEN burn_on_first_view = 1 THEN accessed_count < 1
+                 ELSE max_views IS NULL OR accessed_count < max_views END)
+     RETURNING accessed_count, max_views, burn_on_first_view`
+  ).bind(groupId).first();
+  if (!group) return false;
+  const last = group.burn_on_first_view === 1 || (group.max_views && group.accessed_count >= group.max_views);
+  if (last) await burnGroup(db, groupId, token);
+  return true;
 }
 
 /**

@@ -63,10 +63,39 @@ test.describe('Group messages', () => {
     expect(n(`SELECT COUNT(*) AS n FROM message_groups WHERE group_id = '${g.groupId}'`)).toBe(0);
   });
 
-  test('maxViews: the group burns once that many links have been burned, not before', async ({ request }) => {
+  // The rule is enforced when the content is handed out: a reader who never sends the burn request changes nothing
+  test('burnOnFirstView: the first open destroys every other link, even if the reader never burns theirs', async ({ request }) => {
+    const g = await group(request, { recipientCount: 3, burnOnFirstView: true });
+    const first = await open(request, g.links[1].token);
+    expect(first.status()).toBe(200);
+    expect(await first.json()).toMatchObject({ encryptedData: 'group-cipher-text', viewsRemaining: 0 });
+    expect((await open(request, g.links[0].token)).status()).toBe(404);
+    expect((await open(request, g.links[2].token)).status()).toBe(404);
+    expect(n(`SELECT COUNT(*) AS n FROM message_groups WHERE group_id = '${g.groupId}'`)).toBe(0);
+    // the reader's own burn still works
+    expect((await burn(request, g.links[1].token)).status()).toBe(200);
+    expect(n(`SELECT COUNT(*) AS n FROM messages WHERE group_id = '${g.groupId}'`)).toBe(0);
+  });
+
+  test('burnOnFirstView: recipients opening at the same moment get the content once between them', async ({ request }) => {
+    const g = await group(request, { recipientCount: 6, burnOnFirstView: true });
+    const statuses = (await Promise.all(g.links.map((l) => open(request, l.token)))).map((r) => r.status());
+    expect(statuses.filter((s) => s === 200), statuses.join()).toHaveLength(1);
+    expect(statuses.every((s) => [200, 404, 410].includes(s)), statuses.join()).toBe(true);
+  });
+
+  test('maxViews: the group burns once that many links have been opened or burned, not before', async ({ request }) => {
+    const g = await group(request, { recipientCount: 4, maxViews: 2 });
+    expect((await open(request, g.links[0].token)).status()).toBe(200);
+    expect((await burn(request, g.links[0].token)).status()).toBe(200);
+    expect(n(`SELECT accessed_count AS n FROM message_groups WHERE group_id = '${g.groupId}'`), 'open then burn counts once').toBe(1);
+    expect((await open(request, g.links[1].token)).status()).toBe(200);
+    for (const l of g.links.slice(2)) expect((await open(request, l.token)).status()).toBe(404);
+  });
+
+  test('maxViews: burning unopened links counts towards the limit too', async ({ request }) => {
     const g = await group(request, { recipientCount: 4, maxViews: 2 });
     expect((await burn(request, g.links[0].token)).status()).toBe(200);
-    expect((await open(request, g.links[1].token)).status(), 'one burn so far').toBe(200);
     const second = await burn(request, g.links[1].token);
     expect(await second.json()).toMatchObject({ groupBurned: true });
     for (const l of g.links.slice(2)) expect((await open(request, l.token)).status()).toBe(404);
