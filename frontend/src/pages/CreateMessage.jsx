@@ -198,6 +198,20 @@ function CreateMessage() {
     if (textParam || design) globalThis.history.replaceState({}, document.title, globalThis.location.pathname);
   }, [location.search, location.hash]);
 
+  // Newer versions of the extension put the text in this tab's session storage instead, so it is never part of an address.
+  // They do so after the page has loaded and then announce it, so read on arrival and on the announcement.
+  useEffect(() => {
+    const takeHandOff = () => {
+      const draft = globalThis.sessionStorage.getItem('noteburner_handoff');
+      if (draft === null) return;
+      globalThis.sessionStorage.removeItem('noteburner_handoff');
+      setMessage(draft);
+    };
+    takeHandOff();
+    globalThis.addEventListener('noteburner-handoff', takeHandOff);
+    return () => globalThis.removeEventListener('noteburner-handoff', takeHandOff);
+  }, []);
+
   // Keyboard shortcuts
   useSubmitShortcut(() => {
     if (!loading && !locking && !shareUrl && !groupData) {

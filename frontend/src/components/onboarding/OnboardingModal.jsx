@@ -22,7 +22,7 @@ const ONBOARDING_STEPS = [
     description: 'Type your message, set a password, and choose when it expires. We\'ll generate a secure link.',
     icon: Lock,
     features: [
-      'Strong password protection (PBKDF2 300k iterations)',
+      'Strong password protection (PBKDF2 600k iterations)',
       'Auto-expire from 1 hour to 7 days',
       'Attach encrypted files up to 10MB',
       'Optional custom URLs'

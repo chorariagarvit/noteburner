@@ -72,7 +72,7 @@ PERFECT FOR:
 SECURITY:
 • Client-side AES-256-GCM encryption
 • Zero-knowledge architecture
-• PBKDF2 key derivation (300k iterations)
+• PBKDF2 key derivation (600k iterations)
 • Messages never stored in plain text
 • Automatic deletion after access
 

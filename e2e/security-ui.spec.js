@@ -161,6 +161,21 @@ test.describe('Errors and edge cases', () => {
     await expect(page.getByText(/Unexpected token/i)).toHaveCount(0);
   });
 
+  test('the extension hand-off through session storage prefills the message, before or after the page loads, once', async ({ page }) => {
+    await page.goto('/create');
+    await page.evaluate(() => {
+      sessionStorage.setItem('noteburner_handoff', 'Arrived after the page');
+      dispatchEvent(new CustomEvent('noteburner-handoff'));
+    });
+    await expect(page.locator('#message')).toHaveValue('Arrived after the page');
+    expect(await page.evaluate(() => sessionStorage.getItem('noteburner_handoff'))).toBeNull();
+
+    await page.evaluate(() => sessionStorage.setItem('noteburner_handoff', 'Waiting on arrival'));
+    await page.reload();
+    await expect(page.locator('#message')).toHaveValue('Waiting on arrival');
+    expect(page.url()).not.toContain('Waiting');
+  });
+
   test('the extension hand-off (#text=) prefills the message and is removed from the URL', async ({ page }) => {
     await page.goto('/create#text=Hello%20from%20the%20extension');
     await expect(page.locator('#message')).toHaveValue('Hello from the extension');

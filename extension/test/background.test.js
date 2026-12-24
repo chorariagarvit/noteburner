@@ -125,3 +125,54 @@ test('an install or update also sets the icon, and the background script works w
   assert.equal(fresh.icons.length, 1);
   assert.doesNotThrow(() => loadBackground()); // the fake in loadBackground has no festive.js: the icon update is simply skipped
 });
+
+/** background.js with tabs that can finish loading, to follow a hand-off to the website. */
+function loadForHandOff() {
+  const listeners = {};
+  const seen = { tabs: [], scripts: [], updated: new Set() };
+  const on = (name) => ({ addListener: (fn) => { listeners[name] = fn; } });
+  const chrome = {
+    runtime: { id: 'the-extension', onInstalled: on('installed'), onStartup: on('startup'), onMessage: on('message'), getManifest: () => ({ version: '2.0.0' }) },
+    contextMenus: { create() {}, onClicked: on('menu') },
+    action: { onClicked: on('action') },
+    tabs: {
+      create: async (tab) => { seen.tabs.push(tab); return { id: 7 }; },
+      onUpdated: { addListener: (fn) => seen.updated.add(fn), removeListener: (fn) => seen.updated.delete(fn) },
+    },
+    scripting: { executeScript: async (arg) => { seen.scripts.push(arg); } },
+  };
+  vm.compileFunction(read('background.js'), ['chrome'])(chrome);
+  const load = (id, url) => { for (const fn of seen.updated) fn(id, { status: 'complete' }, { url }); };
+  return { listeners, seen, load };
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('selected text reaches the website through the tab, never through its address', async () => {
+  const { listeners, seen, load } = loadForHandOff();
+  listeners.menu({ menuItemId: 'noteburner-encrypt', selectionText: 'top secret & more' });
+  await settle();
+  assert.deepEqual(seen.tabs, [{ url: 'https://noteburner.work/create' }]);
+  load(7, 'about:blank');                     // not the site yet
+  load(3, 'https://noteburner.work/create');  // another tab
+  await settle();
+  assert.equal(seen.scripts.length, 0);
+  load(7, 'https://noteburner.work/create');
+  await settle();
+  assert.equal(seen.scripts.length, 1);
+  assert.deepEqual(seen.scripts[0].target, { tabId: 7 });
+  assert.deepEqual(seen.scripts[0].args, ['top secret & more']);
+  assert.equal(seen.updated.size, 0, 'the listener is removed afterwards');
+});
+
+test('the popup\'s hand-off keeps the envelope in the address and the text out of it, and only the extension may ask', async () => {
+  const { listeners, seen, load } = loadForHandOff();
+  listeners.message({ action: 'handOff', text: 'x', envelope: null }, { id: 'some-other-extension' });
+  await settle();
+  assert.deepEqual(seen.tabs, []);
+  listeners.message({ action: 'handOff', text: 'hidden words', envelope: 'blush.stars.star.elegant' }, { id: 'the-extension' });
+  await settle();
+  assert.deepEqual(seen.tabs, [{ url: 'https://noteburner.work/create#envelope=blush.stars.star.elegant' }]);
+  load(7, 'https://noteburner.work/create');
+  await settle();
+  assert.deepEqual(seen.scripts[0].args, ['hidden words']);
+});

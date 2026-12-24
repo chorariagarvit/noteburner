@@ -65,7 +65,7 @@ The Firefox manifest declares what is sent as **personal communications** (the m
 
 ### Client-Side Encryption
 - **Algorithm:** AES-256-GCM (industry standard)
-- **Key Derivation:** PBKDF2 with 300,000 iterations
+- **Key Derivation:** PBKDF2 with 600,000 iterations (300,000 for messages created by earlier versions)
 - **Salt:** Unique random salt per message
 - **Encryption happens in YOUR browser before any data transmission**
 

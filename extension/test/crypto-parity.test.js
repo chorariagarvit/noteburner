@@ -7,14 +7,14 @@ const ext = loadCrypto();
 
 test('the password proof (auth tag) is identical in the extension and the web app', async () => {
   const salt = Buffer.alloc(16, 9).toString('base64');
-  assert.equal(await ext.deriveAuthTag('correct horse', salt), await appAuthTag('correct horse', salt));
+  assert.equal(await ext.deriveAuthTag('correct horse', salt), await appAuthTag('correct horse', salt, 2));
   assert.notEqual(await ext.deriveAuthTag('correct horse', salt), await ext.deriveAuthTag('correct horse!', salt));
 });
 
 test('a message encrypted by the extension decrypts in the web app', async () => {
   const enc = await ext.encryptMessage('hello from the extension ✓', 'ext-password-1');
-  assert.equal(await appDecrypt(enc.encryptedData, enc.iv, enc.salt, 'ext-password-1'), 'hello from the extension ✓');
-  await assert.rejects(() => appDecrypt(enc.encryptedData, enc.iv, enc.salt, 'wrong-password'));
+  assert.equal(await appDecrypt(enc.encryptedData, enc.iv, enc.salt, 'ext-password-1', 2), 'hello from the extension ✓');
+  await assert.rejects(() => appDecrypt(enc.encryptedData, enc.iv, enc.salt, 'wrong-password', 2));
 });
 
 test('the extension and the web app use the same IV/salt sizes (the server validates them)', async () => {

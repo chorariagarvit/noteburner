@@ -13,7 +13,7 @@ Requires **Firefox 142 or newer** (set by `strict_min_version` in `manifest.fire
 | Right-click | Select text, right-click, choose **Send via NoteBurner**. noteburner.work opens with the text prefilled. |
 | Popup | Click the toolbar icon (pin it from the puzzle-piece menu if you don't see it). Text you selected on the page is prefilled. Set a password (or generate one), choose an expiry, click **Encrypt & Create Link**, copy the link. |
 
-If the server asks for a human check (Cloudflare Turnstile), the popup opens noteburner.work/create with your text prefilled instead, because the check can't run inside an extension. The text travels in the URL fragment (`#text=`), which is never sent to a server.
+If the server asks for a human check (Cloudflare Turnstile), the popup opens noteburner.work/create with your text prefilled instead, because the check can't run inside an extension. The text is passed through the new tab's session storage, so it never appears in an address or in the browser history.
 
 ## Install for development
 

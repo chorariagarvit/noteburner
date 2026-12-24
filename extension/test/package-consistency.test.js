@@ -76,21 +76,25 @@ test('no file referenced by the manifests is missing', () => {
   for (const f of files) assert.ok(fs.existsSync(path.join(EXT, f)), `${f} is referenced but missing`);
 });
 
-test('source hygiene: no innerHTML, no secrets in logs, plaintext only travels in the URL fragment', () => {
+test('source hygiene: no innerHTML, no secrets in logs, plaintext never goes in an address', () => {
   for (const f of sources) {
     const code = read(f);
     assert.ok(!/\.innerHTML\s*=/.test(code), `${f} assigns innerHTML`);
     assert.ok(!/console\.\w+\([^)]*(creatorToken|appToken|authTag|password\b)/i.test(code), `${f} logs a secret`);
-    assert.ok(!/\/create\?text=/.test(code), `${f} puts the secret text in the query string (use #text=)`);
+    assert.ok(!/\/create[?#]text=/.test(code), `${f} puts the secret text in an address`);
   }
 });
 
-test('the popup hands off to the website (text in the URL fragment) when a human check is required', () => {
+test('the popup hands off to the website through the background script when a human check is required', () => {
   const popup = read('popup.js');
   assert.match(popup, /CHALLENGE_REQUIRED/);
-  assert.match(popup, /let handOff = `https:\/\/noteburner\.work\/create#text=\$\{encodeURIComponent\(message\)\}`;/);
-  assert.match(popup, /if \(envelope\) handOff \+= `&envelope=\$\{encodeURIComponent\(envelope\)\}`;/);
-  assert.match(popup, /chrome\.tabs\.create\(\{ url: handOff \}\)/);
+  assert.match(popup, /chrome\.runtime\.sendMessage\(\{ action: 'handOff', text: message, envelope \}\)/);
+});
+
+test('generating a password leaves the clipboard alone', () => {
+  const popup = read('popup.js');
+  const handler = popup.slice(popup.indexOf("generatePasswordBtn.addEventListener"), popup.indexOf('// Encrypt selected text'));
+  assert.ok(!handler.includes('clipboard'));
 });
 
 test('no content script is injected into every site, and nothing is exposed to web pages', () => {

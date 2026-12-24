@@ -697,7 +697,7 @@
     "step1f4": "Sin rastreo, 100% privado",
     "step2Title": "Crea Tu Primer Secreto",
     "step2Desc": "Escribe tu mensaje, establece una contraseña y elige cuándo expira. Generaremos un enlace seguro.",
-    "step2f1": "Protección con contraseña fuerte (PBKDF2 300k iteraciones)",
+    "step2f1": "Protección con contraseña fuerte (PBKDF2 600k iteraciones)",
     "step2f2": "Auto-expiración de 1 hora a 7 días",
     "step2f3": "Adjunta archivos cifrados de hasta 10 MB",
     "step2f4": "URLs personalizadas opcionales",

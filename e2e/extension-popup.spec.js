@@ -21,6 +21,7 @@ async function openPopup(page, stored = {}, local = {}) {
     window.__local = localData;      // chrome.storage.local, for what the festive code remembers
     window.__icon = null;            // what the toolbar icon was set to
     window.__tabs = [];              // the tabs the popup opened
+    window.__messages = [];          // what the popup asked the background script to do
     window.chrome = {
       storage: {
         sync: {
@@ -35,7 +36,7 @@ async function openPopup(page, stored = {}, local = {}) {
       tabs: { query: async () => [], create: (tab) => { window.__tabs.push(tab); } },
       scripting: { executeScript: async () => [] },
       action: { setIcon: async (arg) => { window.__icon = arg; } },
-      runtime: { sendMessage: () => {}, getManifest: () => ({ version: '9.9.9' }), getURL: () => icon },
+      runtime: { sendMessage: (m) => { window.__messages.push(m); }, getManifest: () => ({ version: '9.9.9' }), getURL: () => icon },
     };
   }, [stored, local, ICON]);
   await page.goto(POPUP);
@@ -277,7 +278,9 @@ test.describe('Extension popup: the human check hand-off', () => {
     });
   }
 
-  test('the website is opened with the text and the chosen envelope in the address fragment', async ({ page }) => {
+  const handOffs = (page) => page.evaluate(() => window.__messages.filter((m) => m.action === 'handOff'));
+
+  test('the background script is asked to open the website with the text and the chosen envelope', async ({ page }) => {
     await challengeApi(page);
     await openPopup(page);
     await page.fill('#messageInput', 'a secret & more');
@@ -288,19 +291,19 @@ test.describe('Extension popup: the human check hand-off', () => {
     await page.selectOption('#envelopeSeal', 'star');
     await page.selectOption('#envelopeFont', 'elegant');
     await page.click('#createBtn');
-    await expect.poll(() => page.evaluate(() => window.__tabs.length)).toBe(1);
-    const url = await page.evaluate(() => window.__tabs[0].url);
-    expect(url).toBe('https://noteburner.work/create#text=a%20secret%20%26%20more&envelope=blush.stars.star.elegant');
-    expect(url).not.toContain('a-long-password');   // the password never goes in an address
+    await expect.poll(async () => (await handOffs(page)).length).toBe(1);
+    // exactly these fields: the password is never part of the hand-off
+    expect(await handOffs(page)).toEqual([{ action: 'handOff', text: 'a secret & more', envelope: 'blush.stars.star.elegant' }]);
+    expect(await page.evaluate(() => window.__tabs.length)).toBe(0);
   });
 
-  test('without an envelope the address carries only the text, as before', async ({ page }) => {
+  test('without an envelope only the text is handed over', async ({ page }) => {
     await challengeApi(page);
     await openPopup(page);
     await page.fill('#messageInput', 'plain');
     await page.fill('#passwordInput', 'a-long-password-1');
     await page.click('#createBtn');
-    await expect.poll(() => page.evaluate(() => window.__tabs.length)).toBe(1);
-    expect(await page.evaluate(() => window.__tabs[0].url)).toBe('https://noteburner.work/create#text=plain');
+    await expect.poll(async () => (await handOffs(page)).length).toBe(1);
+    expect(await handOffs(page)).toEqual([{ action: 'handOff', text: 'plain', envelope: null }]);
   });
 });

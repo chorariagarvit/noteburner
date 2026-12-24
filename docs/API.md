@@ -4,7 +4,7 @@
 
 Base URL: `https://noteburner.work/api` (the Worker is served under `/api/*` on the site's domain). Request and response bodies are JSON.
 
-NoteBurner is zero-knowledge: **clients encrypt before sending**. The server stores ciphertext and never sees a plaintext message or a password. The reference implementations of the crypto are `frontend/src/utils/crypto.js` (web app) and `extension/crypto.js` (identical, with a parity test): AES-256-GCM with a key from PBKDF2-SHA256 (300,000 iterations), plus a separate password-derived **auth tag** (`deriveAuthTag`) that proves knowledge of the password to the server without revealing it. `iv` and `salt` are 16 random bytes, base64.
+NoteBurner is zero-knowledge: **clients encrypt before sending**. The server stores ciphertext and never sees a plaintext message or a password. The reference implementations of the crypto are `frontend/src/utils/crypto.js` (web app) and `extension/crypto.js` (identical, with a parity test): AES-256-GCM with a key from PBKDF2-SHA256 (600,000 iterations; 300,000 for messages with `kdf` 1), plus a separate password-derived **auth tag** (`deriveAuthTag`) that proves knowledge of the password to the server without revealing it. `iv` and `salt` are 16 random bytes, base64.
 
 ## Authentication
 

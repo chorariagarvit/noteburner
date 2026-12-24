@@ -22,7 +22,7 @@
 
 1. **Context menu**: select text, right-click, choose **Send via NoteBurner**.
 2. **Popup**: click the icon, enter the message and a password (or generate one), pick an expiry (1 hour to 7 days, or none), click **Encrypt & Create Link**, then copy the link.
-3. If the server asks for a human check (Cloudflare Turnstile), the popup opens noteburner.work/create with your text, and the envelope you chose, in the URL fragment (`#text=...&envelope=...`, which is never sent to a server), because the check cannot run inside an extension. The site fills in the message, offers the same envelope, and removes both from the address bar. The password is never put in an address: you type it again on the site.
+3. If the server asks for a human check (Cloudflare Turnstile), the popup opens noteburner.work/create because the check cannot run inside an extension. Your text is passed through the new tab's session storage, so it never appears in an address; the envelope you chose, which is no secret, is in the URL fragment (`#envelope=...`). The site fills in the message and offers the same envelope. The password is not passed on: you type it again on the site.
 
 ## Permissions
 

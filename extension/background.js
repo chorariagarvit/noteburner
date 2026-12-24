@@ -34,15 +34,44 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'noteburner-encrypt') {
     const selectedText = info.selectionText;
 
-    if (selectedText) {
-      const encodedText = encodeURIComponent(selectedText);
-      // Open NoteBurner with pre-filled message
-      // Use correct domain noteburner.work
-      const url = `https://noteburner.work/create#text=${encodedText}`;
-      chrome.tabs.create({ url });
-    }
+    if (selectedText) void handOffToSite(selectedText, null);
   }
 });
+
+// Put the draft where the site's create page picks it up. Runs inside the noteburner.work tab, so it must not use anything
+// from this file.
+function leaveDraftForSite(text) {
+  globalThis.sessionStorage.setItem('noteburner_handoff', text);
+  globalThis.dispatchEvent(new CustomEvent('noteburner-handoff'));
+}
+
+// Open the create page and pass it the text to be sent. The text is secret, so it never goes in the address (which the
+// browser keeps in its history and may sync): it is written into the new tab's session storage once the page has loaded.
+// The envelope design is no secret and travels in the fragment.
+async function handOffToSite(text, envelope) {
+  const loaded = new Set();
+  let tabId = null;
+  let done = () => {};
+  const ready = new Promise((resolve) => { done = resolve; });
+  const onUpdated = (id, info, tab) => {
+    if (info.status !== 'complete' || !isNoteBurnerUrl(tab?.url)) return;
+    loaded.add(id);
+    if (id === tabId) done(true);
+  };
+  chrome.tabs.onUpdated.addListener(onUpdated);   // before the tab exists, so a fast load is not missed
+  const timer = setTimeout(() => done(false), 30000);
+  try {
+    const fragment = envelope ? `#envelope=${encodeURIComponent(envelope)}` : '';
+    ({ id: tabId } = await chrome.tabs.create({ url: `https://noteburner.work/create${fragment}` }));
+    if (loaded.has(tabId)) done(true);
+    if (await ready) await chrome.scripting.executeScript({ target: { tabId }, func: leaveDraftForSite, args: [text] });
+  } catch (error) {
+    console.warn('Could not pass the text to noteburner.work:', error?.message);
+  } finally {
+    clearTimeout(timer);
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+  }
+}
 
 // Only addresses on noteburner.work are ever opened by this extension
 function isNoteBurnerUrl(value) {
@@ -62,6 +91,9 @@ chrome.runtime.onMessage.addListener((request, sender) => {
     // Open NoteBurner in new tab with encrypted message
     const url = isNoteBurnerUrl(request.url) ? request.url : 'https://noteburner.work/create';
     chrome.tabs.create({ url });
+  }
+  if (request?.action === 'handOff' && typeof request.text === 'string') {
+    void handOffToSite(request.text, typeof request.envelope === 'string' ? request.envelope : null);
   }
 });
 

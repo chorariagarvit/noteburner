@@ -31,6 +31,10 @@ function base64ToArrayBuffer(base64) {
   return bytes.buffer;
 }
 
+// Key-derivation version sent with every message, so the site opens it with the same PBKDF2 work factor
+const KDF_VERSION = 2;
+const KDF_ITERATIONS = 600000;
+
 /**
  * Derive encryption key from password using PBKDF2
  */
@@ -50,7 +54,7 @@ async function deriveKey(password, salt) {
     {
       name: 'PBKDF2',
       salt: salt,
-      iterations: 300000,
+      iterations: KDF_ITERATIONS,
       hash: 'SHA-256'
     },
     keyMaterial,
@@ -91,7 +95,7 @@ async function deriveAuthTag(password, saltBase64) {
     'raw', encoder.encode(password), { name: 'PBKDF2' }, false, ['deriveBits']
   );
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: authSalt, iterations: 300000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: authSalt, iterations: KDF_ITERATIONS, hash: 'SHA-256' },
     keyMaterial,
     256
   );
@@ -247,6 +251,7 @@ async function createSecureMessage(message, password, expiresIn = '24', envelope
       iv: encrypted.iv,
       salt: encrypted.salt,
       expiresIn: expirySeconds,
+      kdf: KDF_VERSION,
       authTag: await deriveAuthTag(password, encrypted.salt),
       ...(envelope ? { envelope } : {})   // an optional design code (envelope.js); the server checks it against its own lists
     };

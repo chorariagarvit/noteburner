@@ -140,9 +140,6 @@ generatePasswordBtn.addEventListener('click', () => {
   passwordInput.type = 'text';
   passwordInput.value = password;
   
-  // Copy to clipboard
-  void navigator.clipboard.writeText(password).catch(() => { /* clipboard unavailable */ });
-  
   // Show feedback
   generatePasswordBtn.textContent = '✅';
   setTimeout(() => {
@@ -223,11 +220,9 @@ async function handleCreateMessage() {
     
   } catch (error) {
     if (error.code === 'CHALLENGE_REQUIRED') {
-      // The server wants a Cloudflare Turnstile check, which only works on a web page: finish on the site. The text goes in the
-      // URL fragment (never sent to a server), and so does the envelope design, which is no secret: the site checks it again.
-      let handOff = `https://noteburner.work/create#text=${encodeURIComponent(message)}`;
-      if (envelope) handOff += `&envelope=${encodeURIComponent(envelope)}`;
-      chrome.tabs.create({ url: handOff });
+      // The server wants a Cloudflare Turnstile check, which only works on a web page: finish on the site. The background
+      // script opens it, because this popup closes as soon as the new tab takes over.
+      chrome.runtime.sendMessage({ action: 'handOff', text: message, envelope });
     }
     showError(error.message || 'Failed to create message');
   }

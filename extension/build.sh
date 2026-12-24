@@ -27,7 +27,10 @@ FILES=(background.js popup.html popup.js popup.css crypto.js theme.js envelope.j
 
 for f in "${FILES[@]}" manifest.json manifest.firefox.json; do
   [[ -f "$f" ]] || { echo -e "${RED}Missing $f${NC}"; exit 1; }
+  # A link would copy whatever it points at (a key, say) into the published package
+  [[ ! -L "$f" ]] || { echo -e "${RED}$f is a symbolic link${NC}"; exit 1; }
 done
+[[ ! -L icons ]] || { echo -e "${RED}icons is a symbolic link${NC}"; exit 1; }
 
 # Run the extension's own tests first: a broken package must not be produced
 echo -e "${BLUE}🧪 Running extension tests...${NC}"
@@ -63,7 +66,7 @@ echo -e "${BLUE}🦊 Creating Firefox ZIP...${NC}"
 KEY="${NOTEBURNER_KEY:-$EXT_DIR/noteburner-private-key.pem}"
 if [[ -f "$KEY" ]]; then
   echo -e "${BLUE}🔐 Creating signed CRX...${NC}"
-  (cd "$ROOT_DIR" && npx --yes crx3 "$STAGE/chrome" -p "$KEY" -o noteburner-extension.crx >/dev/null)
+  (cd "$ROOT_DIR" && "$ROOT_DIR/node_modules/.bin/crx3" "$STAGE/chrome" -p "$KEY" -o noteburner-extension.crx >/dev/null)
 else
   echo -e "${YELLOW}ℹ️  No signing key found (set NOTEBURNER_KEY) - skipping the .crx. The Chrome Web Store zip does not need it.${NC}"
 fi
