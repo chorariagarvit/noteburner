@@ -2,6 +2,8 @@ import { nanoid } from 'nanoid';
 import { eachInOrder } from './sequence.js';
 import { DEFAULT_EXPIRY_SECONDS } from './messageOptions.js';
 
+const GROUP_CLEANUP_BATCH = 200;
+
 /**
  * Create a group message with multiple recipient links
  * @param {Object} db - D1 database instance
@@ -154,27 +156,13 @@ export async function claimGroupView(db, groupId, token) {
  * @param {Object} db - D1 database instance
  * @returns {Promise<number>} - Number of groups cleaned up
  */
-export async function cleanupExpiredGroups(db) {
-  const now = Date.now();
-  
-  // Get expired groups
-  const expiredGroups = await db.prepare(
-    'SELECT group_id FROM message_groups WHERE expires_at IS NOT NULL AND expires_at <= ?'
-  ).bind(now).all();
+export async function cleanupExpiredGroups(db, limit = GROUP_CLEANUP_BATCH) {
+  // A bounded batch, so a backlog cannot use up the whole hourly job; the rest is taken next time
+  const expired = await db.prepare(
+    'SELECT group_id FROM message_groups WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at LIMIT ?'
+  ).bind(Date.now(), limit).all();
+  const groups = expired.results || [];
 
-  if (!expiredGroups.results || expiredGroups.results.length === 0) {
-    return 0;
-  }
-
-  // Delete messages for each expired group
-  await eachInOrder(expiredGroups.results, (group) => db.prepare(
-    'DELETE FROM messages WHERE group_id = ?'
-  ).bind(group.group_id).run());
-
-  // Delete expired group metadata
-  const result = await db.prepare(
-    'DELETE FROM message_groups WHERE expires_at IS NOT NULL AND expires_at <= ?'
-  ).bind(now).run();
-
-  return result.changes || 0;
+  await eachInOrder(groups, (group) => burnGroup(db, group.group_id));
+  return groups.length;
 }

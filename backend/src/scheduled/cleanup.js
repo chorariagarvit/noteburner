@@ -13,10 +13,70 @@ const R2_KEYS_PER_RUN = 1000;   // total files one run will remove, however the 
 // D1 allows at most 100 bound parameters per statement: delete in chunks well under that
 const D1_CHUNK = 90;
 
+const MAX_BATCHES = 10;
+const EXPIRY_TIME_BUDGET_MS = 15_000;
+const STALE_UPLOAD_MS = 24 * 3600 * 1000;
+
 async function deleteIn(db, table, column, values) {
   await eachInOrder(chunksOf(values, D1_CHUNK), (chunk) =>
     db.prepare(`DELETE FROM ${table} WHERE ${column} IN (${chunk.map(() => '?').join(', ')})`)
       .bind(...chunk).run());
+}
+
+/** One batch of expired messages and their files. Returns true when a further batch is likely to find more. */
+async function removeExpiredBatch(env, now) {
+  // Find expired messages (bounded to BATCH_LIMIT, oldest first so none is starved)
+  const messagesToDelete = await env.DB.prepare(
+    `SELECT token, media_files FROM messages
+     WHERE expires_at IS NOT NULL AND expires_at < ?
+     ORDER BY expires_at
+     LIMIT ?`
+  ).bind(now, BATCH_LIMIT).all();
+  const found = messagesToDelete.results || [];
+
+  // Bound the R2 work too, not just the message count: a batch only takes as many messages as fit in the
+  // key budget (always at least one), so one message with a huge file list cannot use up a whole run
+  const batch = [];
+  let keyCount = 0;
+  for (const m of found) {
+    const files = parseFileList(m.media_files);
+    if (batch.length > 0 && keyCount + files.length > R2_KEYS_PER_RUN) break;
+    batch.push({ token: m.token, files });
+    keyCount += files.length;
+  }
+  if (batch.length === 0) return false;
+
+  // R2 deletes many keys per call. A message's row is removed only once ALL its files are confirmed gone;
+  // otherwise it stays and the next run tries again (its files would be unreachable once the row is gone)
+  const failed = new Set();
+  await eachInOrder(chunksOf(batch.flatMap((b) => b.files), R2_KEYS_PER_CALL), async (keys) => {
+    try {
+      await env.MEDIA_BUCKET.delete(keys);
+    } catch (err) {
+      console.error('R2 delete failed, will retry next run:', err.message);
+      for (const key of keys) failed.add(key);
+    }
+  });
+  const removable = batch.filter((b) => !b.files.some((f) => failed.has(f)));
+  await deleteIn(env.DB, 'messages', 'token', removable.map((b) => b.token));
+  // a failed delete would be found again at once: leave it to the next run
+  return failed.size === 0 && (found.length === BATCH_LIMIT || batch.length < found.length);
+}
+
+/** Abort uploads nobody completed, so their parts stop taking storage. */
+async function abortStaleUploads(env) {
+  const { results } = await env.DB.prepare('SELECT file_id, upload_id FROM uploads WHERE created_at < ? LIMIT 100')
+    .bind(Date.now() - STALE_UPLOAD_MS).all();
+  await eachInOrder(results || [], async (upload) => {
+    try {
+      await env.MEDIA_BUCKET.resumeMultipartUpload(upload.file_id, upload.upload_id).abort();
+    } catch (err) {
+      // already completed or aborted by R2 itself: nothing is left to free
+      console.warn('Abort of a stale upload failed:', err.message);
+    }
+    await env.DB.prepare('DELETE FROM uploads WHERE file_id = ?').bind(upload.file_id).run();
+  });
+  return (results || []).length;
 }
 
 export async function cleanupScheduled(env) {
@@ -53,39 +113,12 @@ export async function cleanupScheduled(env) {
          )`
     ).bind(now).run();
 
-    // 1. Find expired messages (bounded to BATCH_LIMIT per run, oldest first so none is starved)
-    const messagesToDelete = await env.DB.prepare(
-      `SELECT token, media_files FROM messages
-       WHERE expires_at IS NOT NULL AND expires_at < ?
-       ORDER BY expires_at
-       LIMIT ?`
-    ).bind(now, BATCH_LIMIT).all();
-
-    // Bound the R2 work too, not just the message count: a run only takes as many messages as fit in the
-    // key budget (always at least one), so one message with a huge file list cannot use up a whole run
-    const batch = [];
-    let keyCount = 0;
-    for (const m of messagesToDelete.results || []) {
-      const files = parseFileList(m.media_files);
-      if (batch.length > 0 && keyCount + files.length > R2_KEYS_PER_RUN) break;
-      batch.push({ token: m.token, files });
-      keyCount += files.length;
-    }
-
-    if (batch.length > 0) {
-      // R2 deletes many keys per call. A message's row is removed only once ALL its files are confirmed gone;
-      // otherwise it stays and the next run tries again (its files would be unreachable once the row is gone)
-      const failed = new Set();
-      await eachInOrder(chunksOf(batch.flatMap((b) => b.files), R2_KEYS_PER_CALL), async (keys) => {
-        try {
-          await env.MEDIA_BUCKET.delete(keys);
-        } catch (err) {
-          console.error('R2 delete failed, will retry next run:', err.message);
-          for (const key of keys) failed.add(key);
-        }
-      });
-      const removable = batch.filter((b) => !b.files.some((f) => failed.has(f)));
-      await deleteIn(env.DB, 'messages', 'token', removable.map((b) => b.token));
+    // 1. Remove expired messages, batch after batch while there is time: one batch an hour would fall
+    //    behind what can be created in an hour
+    const startedAt = Date.now();
+    let more = true;
+    for (let round = 0; more && round < MAX_BATCHES && Date.now() - startedAt < EXPIRY_TIME_BUDGET_MS; round++) {
+      more = await removeExpiredBatch(env, now);
     }
 
     // 2. Find media files marked for deletion (bounded per run)
@@ -133,6 +166,7 @@ export async function cleanupScheduled(env) {
       ['legacy TOTP secrets', () => migrateLegacyTotpSecrets(env)],
       ['webhook deliveries', () => retryDueDeliveries(env)],
       ['expired group records', () => cleanupExpiredGroups(env.DB)],
+      ['abandoned uploads', () => abortStaleUploads(env)],
     ], async ([label, run]) => {
       try {
         const n = await run();

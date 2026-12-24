@@ -15,6 +15,7 @@ import { hashCreatorToken, matchesCreatorToken } from '../utils/creatorToken.js'
 import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
 import { ownSealId, withFlameSeal } from '../utils/envelope.js';
 import { checkEnvelope } from '../utils/envelopeCheck.js';
+import { chargeStorage, chargeAppToken } from '../utils/storageBudget.js';
 import { validateSession } from '../utils/session.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
@@ -242,6 +243,8 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     }
     const envelope = await checkRequestEnvelope(c, body.envelope);
     if (envelope.body) return c.json(envelope.body, envelope.status);
+    const overLimit = (await chargeAppToken(c)) || (await chargeStorage(c, 'text', encryptedData.length));
+    if (overLimit) return overLimit;
 
     // Generate unique token and creator token
     const token = nanoid(32);
@@ -378,6 +381,9 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     // every link of the group carries the same envelope
     const envelope = await checkRequestEnvelope(c, body.envelope);
     if (envelope.body) return c.json(envelope.body, envelope.status);
+
+    const overLimit = (await chargeAppToken(c)) || (await chargeStorage(c, 'text', encryptedData.length * recipientCount));
+    if (overLimit) return overLimit;
 
     // Create group message with multiple links
     const groupData = await createGroupMessage(

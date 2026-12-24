@@ -5,6 +5,7 @@ import { incrementStat } from '../utils/stats.js';
 import { sanitizeForLog } from '../utils/logSafe.js';
 import { sha256hex } from '../utils/password.js';
 import { parseFileList } from '../utils/messageHelpers.js';
+import { chargeStorage } from '../utils/storageBudget.js';
 import crypto from 'node:crypto';
 
 import { matchesCreatorToken, upgradeCreatorToken } from '../utils/creatorToken.js';
@@ -60,6 +61,11 @@ app.post('/init', rateLimitMiddleware(5, 60), async (c) => {
       return c.json({ error: 'Not authorized to upload to this message' }, 403);
     }
 
+    const { n: open } = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM uploads WHERE token = ?').bind(token).first();
+    if (open >= MAX_FILES_PER_MESSAGE) {
+      return c.json({ error: `A message can carry at most ${MAX_FILES_PER_MESSAGE} files`, code: 'TOO_MANY_FILES' }, 409);
+    }
+
     // Generate unique file ID
     const fileId = nanoid(32);
     const uploadId = nanoid(32);
@@ -77,6 +83,10 @@ app.post('/init', rateLimitMiddleware(5, 60), async (c) => {
         uploadId: uploadId
       }
     });
+
+    // Remembered until completed, so the hourly job can abort an upload that never is
+    await c.env.DB.prepare('INSERT INTO uploads (file_id, upload_id, token, created_at) VALUES (?, ?, ?, ?)')
+      .bind(fileId, multipartUpload.uploadId, token, Date.now()).run();
 
     return c.json({
       success: true,
@@ -116,6 +126,9 @@ app.post('/chunk', rateLimitMiddleware(50, 60), async (c) => {
       binaryData[i] = binaryString.charCodeAt(i);
     }
 
+    const overLimit = await chargeStorage(c, 'files', binaryData.length);
+    if (overLimit) return overLimit;
+
     // Upload chunk as part
     const multipartUpload = c.env.MEDIA_BUCKET.resumeMultipartUpload(fileId, uploadId);
     const part = await multipartUpload.uploadPart(chunkIndex + 1, binaryData);
@@ -154,6 +167,7 @@ app.post('/complete', rateLimitMiddleware(20, 60), async (c) => {
     // Complete the multipart upload
     const multipartUpload = c.env.MEDIA_BUCKET.resumeMultipartUpload(fileId, uploadId);
     const object = await multipartUpload.complete(parts);
+    await c.env.DB.prepare('DELETE FROM uploads WHERE file_id = ?').bind(fileId).run();
 
     // The size claimed at /init is only a claim: what R2 actually stored decides
     if (object?.size > MAX_FILE_BYTES) {
@@ -219,6 +233,9 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
     for (let i = 0; i < binaryString.length; i++) {
       binaryData[i] = binaryString.charCodeAt(i);
     }
+
+    const overLimit = await chargeStorage(c, 'files', binaryData.length);
+    if (overLimit) return overLimit;
 
     // Store in R2 with encryption metadata
     await c.env.MEDIA_BUCKET.put(fileId, binaryData, {
