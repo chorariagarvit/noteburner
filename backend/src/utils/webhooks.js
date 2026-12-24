@@ -23,6 +23,7 @@ export const WEBHOOK_EVENTS = ['message.created', 'message.viewed', 'message.bur
 export const MAX_ATTEMPTS = 5;
 export const MAX_CONSECUTIVE_FAILURES = 20;
 export const MAX_WEBHOOKS_PER_USER = 10;
+export const MAX_WEBHOOK_URL = 2048;
 const REQUEST_TIMEOUT_MS = 5000;
 const RETRY_BATCH = 50;
 const RETRY_PER_WEBHOOK = 5;        // one dead endpoint must not use up a whole retry run
@@ -51,6 +52,7 @@ function isReservedIPv4(host) {
 
 /** Only public HTTPS endpoints: no http, localhost, internal names, private or reserved IPv4, or IPv6 literals. */
 export function isPublicHttpsUrl(value) {
+  if (String(value).length > MAX_WEBHOOK_URL) return false;
   let url;
   try { url = new URL(value); } catch { return false; }
   if (url.protocol !== 'https:' || url.username || url.password) return false;
@@ -86,6 +88,9 @@ export function retryDelayMs(attempts) {
 export async function createWebhook(env, { userId, url, events }) {
   const id = nanoid(16);
   const secret = newWebhookSecret();
+  // Switched-off subscriptions are not kept: they would let the table grow past the cap without bound
+  await env.DB.prepare(`DELETE FROM webhook_deliveries WHERE webhook_id IN (SELECT id FROM webhooks WHERE user_id = ? AND active = 0)`).bind(userId).run();
+  await env.DB.prepare(`DELETE FROM webhooks WHERE user_id = ? AND active = 0`).bind(userId).run();
   const result = await env.DB.prepare(
     `INSERT INTO webhooks (id, user_id, url, events, active, secret)
      SELECT ?1, ?2, ?3, ?4, 1, ?5

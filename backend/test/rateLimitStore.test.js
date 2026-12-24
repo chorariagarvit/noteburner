@@ -61,7 +61,7 @@ test('RateLimiter DO: a finished window starts over, and idle state cleans itsel
 test('RateLimiter DO: rejects malformed or abusive parameters', async () => {
   const obj = new RateLimiter(fakeState());
   for (const bad of [{}, { limit: 0, windowSeconds: 60 }, { limit: 5, windowSeconds: 0 }, { limit: 'x', windowSeconds: 60 },
-    { limit: 5, windowSeconds: 10 ** 9 }, { limit: 10 ** 9, windowSeconds: 60 }, { limit: 1.5, windowSeconds: 60 }]) {
+    { limit: 5, windowSeconds: 10 ** 9 }, { limit: 10 ** 13, windowSeconds: 60 }, { limit: 5, windowSeconds: 60, cost: -1 }, { limit: 1.5, windowSeconds: 60 }]) {
     assert.equal((await call(obj, bad)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await obj.fetch(new Request('https://x', { method: 'POST', body: 'not json' }))).status, 400);

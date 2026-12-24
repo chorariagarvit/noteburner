@@ -21,6 +21,7 @@ import { retryLockedDb } from './utils/devDb.js';
 import { securityHeaders, enhancedRateLimit } from './middleware/security.js';
 import { detectLocale } from './middleware/locale.js';
 import { apiGate } from './middleware/apiGate.js';
+import { limitRequestBody } from './middleware/bodyLimit.js';
 import appTokenRouter from './routes/app-token.js';
 import seasonsRouter from './routes/seasons.js';
 
@@ -41,6 +42,9 @@ app.use('/*', cors(corsConfig));
 
 // Authentication gate: every /api/* call needs a session, API key or signed app token
 app.use('/api/*', apiGate);
+
+// No route reads a body larger than it has a use for
+app.use('/api/*', limitRequestBody);
 
 // Rate limiting (different limits for different endpoints - relaxed for testing)
 app.use('/api/messages/*', enhancedRateLimit({ maxRequests: 200, windowMs: 60000 }));

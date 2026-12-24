@@ -16,11 +16,11 @@ export async function readCounter(kv, key) {
   return { count, resetAt };
 }
 
-export async function bumpCounter(kv, key, current, windowSeconds) {
+export async function bumpCounter(kv, key, current, windowSeconds, cost = 1) {
   const nowSec = Math.floor(Date.now() / 1000);
   const resetAt = current.count === 0 ? nowSec + windowSeconds : current.resetAt;
-  await kv.put(key, `${current.count + 1}|${resetAt}`, {
+  await kv.put(key, `${current.count + cost}|${resetAt}`, {
     expiration: Math.max(resetAt, nowSec + 60)
   });
-  return { count: current.count + 1, resetAt };
+  return { count: current.count + cost, resetAt };
 }

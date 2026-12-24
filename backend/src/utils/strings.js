@@ -44,3 +44,11 @@ export function isEmailShaped(email) {
   const dot = domain.indexOf('.', 1);
   return dot !== -1 && dot < domain.length - 1;
 }
+
+/**
+ * A name typed by someone else, made safe to put in an email sent in NoteBurner's name: short, one line, and
+ * with nothing a mail client would turn into a link or an address.
+ */
+export function plainName(text, max = 60) {
+  return String(text ?? '').replace(/[./\\:@]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}

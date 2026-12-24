@@ -5,7 +5,13 @@ import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { sha256hex, generateResetToken } from '../utils/password.js';
 import { sendTeamInvitationEmail } from '../utils/email.js';
 import { afterResponse } from '../utils/afterResponse.js';
-import { isEmailShaped } from '../utils/strings.js';
+import { isEmailShaped, plainName } from '../utils/strings.js';
+import { overBudget } from '../utils/budget.js';
+
+const MAX_TEAM_NAME = 60;
+const MAX_OWNED_TEAMS = 50;
+const validTeamName = (name) => typeof name === 'string' && name.trim().length >= 3 && name.trim().length <= MAX_TEAM_NAME;
+const badTeamName = (c) => c.json({ error: `Team name must be 3 to ${MAX_TEAM_NAME} characters`, code: 'INVALID_NAME' }, 400);
 
 const router = new Hono();
 
@@ -39,8 +45,9 @@ router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
   // Plan is NEVER client-chosen: paid plans are granted only through verified billing
   const plan = 'free';
 
-  if (!name || name.trim().length < 3) {
-    return c.json({ error: 'Team name must be at least 3 characters', code: 'INVALID_NAME' }, 400);
+  if (!validTeamName(name)) return badTeamName(c);
+  if (await overBudget(c.env, `teams:${userId}`, 60, 3600)) {
+    return c.json({ error: 'Too many teams created. Please try again later.', code: 'RATE_LIMITED' }, 429);
   }
 
   const teamId = nanoid(16);
@@ -55,11 +62,14 @@ router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
     return c.json({ error: 'User not found', code: 'USER_NOT_FOUND' }, 404);
   }
 
-  // Create team
-  await c.env.DB.prepare(`
+  // Create team (the cap is counted inside the insert)
+  const created = await c.env.DB.prepare(`
     INSERT INTO teams (id, name, owner_id, plan, max_members)
-    VALUES (?, ?, ?, ?, ?)
-  `).bind(teamId, name.trim(), userId, plan, maxMembers).run();
+    SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM teams WHERE owner_id = ?3) < ?6
+  `).bind(teamId, name.trim(), userId, plan, maxMembers, MAX_OWNED_TEAMS).run();
+  if (!created.meta.changes) {
+    return c.json({ error: `You can own at most ${MAX_OWNED_TEAMS} teams`, code: 'TEAM_LIMIT_REACHED', max: MAX_OWNED_TEAMS }, 409);
+  }
 
   // Add creator as admin with their actual email
   await c.env.DB.prepare(`
@@ -154,10 +164,14 @@ router.put('/:id', requireAuth, async (c) => {
   const params = [];
 
   if (name) {
+    if (!validTeamName(name)) return badTeamName(c);
     updates.push('name = ?');
     params.push(name.trim());
   }
   if (custom_domain !== undefined) {
+    if (custom_domain && (typeof custom_domain !== 'string' || custom_domain.length > 253)) {
+      return c.json({ error: 'Invalid custom domain', code: 'INVALID_DOMAIN' }, 400);
+    }
     updates.push('custom_domain = ?');
     params.push(custom_domain || null);
   }
@@ -290,6 +304,13 @@ router.post('/:id/members', requireAuth, requireVerifiedEmail, async (c) => {
     return c.json({ error: 'Too many pending invitations', code: 'TOO_MANY_INVITES' }, 429);
   }
 
+  // Mail budgets: what one account can send, and what one address can receive from anyone. The first is told;
+  // the second answers as usual (it must not say anything about the address).
+  if (await overBudget(c.env, `invites-by:${userId}`, 20, 86_400)) {
+    return c.json({ error: 'Too many invitations sent today', code: 'TOO_MANY_INVITES' }, 429);
+  }
+  const addressFull = await overBudget(c.env, `invites-to:${await sha256hex(address)}`, 3, 86_400);
+
   const answer = () => c.json({
     success: true,
     message: 'If that address can be invited, an invitation has been emailed. It joins the team only when its owner accepts.'
@@ -302,20 +323,25 @@ router.post('/:id/members', requireAuth, requireVerifiedEmail, async (c) => {
   // Sending (and the database work behind it) happens after the answer, so timing says nothing either
   const deliver = async () => {
     try {
-      if (alreadyMember) return;
+      if (alreadyMember || addressFull) return;
       const token = generateResetToken(); // 256 random bits, hex
+      let added = false;
       // A new invitation for the same address replaces the old one (this is also how it is re-sent)
       await c.env.DB.batch([
         c.env.DB.prepare('DELETE FROM team_invites WHERE team_id = ? AND email = ? AND accepted_at IS NULL').bind(teamId, address),
+        // seats are counted inside the insert, so parallel invitations cannot all fit into the last one
         c.env.DB.prepare(`
           INSERT INTO team_invites (id, team_id, email, role, invited_by, token_hash, created_at, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(nanoid(16), teamId, address, role, userId, await sha256hex(token), now, now + INVITE_TTL_MS)
-      ]);
+          SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+          WHERE (SELECT COUNT(*) FROM team_members WHERE team_id = ?2)
+              + (SELECT COUNT(*) FROM team_invites WHERE team_id = ?2 AND accepted_at IS NULL AND expires_at > ?7) < ?9
+        `).bind(nanoid(16), teamId, address, role, userId, await sha256hex(token), now, now + INVITE_TTL_MS, team.max_members)
+      ]).then(([, insert]) => { added = insert.meta.changes > 0; });
+      if (!added) return;
       const inviter = await c.env.DB.prepare('SELECT display_name, email FROM users WHERE id = ?').bind(userId).first();
       const base = c.env.FRONTEND_URL || 'https://noteburner.work';
       const sent = await sendTeamInvitationEmail(
-        c.env, address, team.name, inviter?.display_name || inviter?.email?.split('@')[0] || 'A teammate', role,
+        c.env, address, plainName(team.name) || 'a team', plainName(inviter?.display_name) || plainName(inviter?.email?.split('@')[0]) || 'A teammate', role,
         `${base}/team-invite?token=${token}`
       );
       if (!sent) console.log('[DEV] Team invitation email not sent - check email service config');
@@ -398,9 +424,15 @@ router.post('/invites/accept', requireAuth, rateLimitMiddleware(10, 300), async 
   if (!claimed) return refuse();
 
   try {
-    await c.env.DB.prepare(`
-      INSERT INTO team_members (id, team_id, user_id, email, role) VALUES (?, ?, ?, ?, ?)
-    `).bind(nanoid(16), invite.team_id, userId, invite.email, invite.role).run();
+    const joined = await c.env.DB.prepare(`
+      INSERT INTO team_members (id, team_id, user_id, email, role)
+      SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COUNT(*) FROM team_members WHERE team_id = ?2) < ?6
+    `).bind(nanoid(16), invite.team_id, userId, invite.email, invite.role, invite.max_members).run();
+    if (!joined.meta.changes) {
+      // someone else took the last seat: the invitation stays usable for when one frees up
+      await c.env.DB.prepare('UPDATE team_invites SET accepted_at = NULL WHERE id = ?').bind(invite.id).run();
+      return c.json({ error: 'This team is full', code: 'MEMBER_LIMIT_REACHED' }, 409);
+    }
   } catch (err) {
     if (!/UNIQUE/i.test(String(err?.message))) throw err; // already a member: accepting again is harmless
   }

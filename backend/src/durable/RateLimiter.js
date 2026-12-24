@@ -16,7 +16,8 @@ export class RateLimiter {
     try { body = await request.json(); } catch { return json({ error: 'bad request' }, 400); }
     const limit = Number(body.limit);
     const windowSeconds = Number(body.windowSeconds);
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1_000_000 ||
+    const cost = Number(body.cost ?? 1);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1e12 || !Number.isInteger(cost) || cost < 0 || cost > 1e12 ||
         !Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 86_400) {
       return json({ error: 'bad parameters' }, 400);
     }
@@ -27,11 +28,11 @@ export class RateLimiter {
       record = { count: 0, resetAt: now + windowSeconds };
     }
 
-    if (record.count >= limit) {
+    if (record.count + cost > limit) {
       return json({ allowed: false, count: record.count, resetAt: record.resetAt });
     }
 
-    record.count += 1;
+    record.count += cost;
     await this.state.storage.put('window', record);
     // Clean up after the window (an alarm per object; setting it again just moves it)
     await this.state.storage.setAlarm((record.resetAt + 5) * 1000);

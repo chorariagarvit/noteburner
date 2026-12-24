@@ -535,6 +535,9 @@ router.put('/profile', requireAuth, async (c) => {
       // Must be a valid https:// URL — no data URIs, javascript:, or private IPs
       try {
         const parsed = new URL(avatarUrl);
+        if (String(avatarUrl).length > 2048) {
+          return c.json({ error: 'Avatar URL is too long', code: 'INVALID_AVATAR_URL' }, 400);
+        }
         if (parsed.protocol !== 'https:') {
           return c.json({ error: 'Avatar URL must use HTTPS', code: 'INVALID_AVATAR_URL' }, 400);
         }

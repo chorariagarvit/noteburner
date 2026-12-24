@@ -5,6 +5,10 @@ import { sha256hex } from '../utils/password.js';
 import { MAX_ACTIVE_API_KEYS } from '../utils/messageOptions.js';
 import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
 import { planLimitsFor } from '../utils/plans.js';
+import { overBudget } from '../utils/budget.js';
+
+const MAX_KEY_NAME = 100;
+const MAX_REVOKED_KEPT = 20;  // revoked keys stay listed for a while, not forever
 
 const router = new Hono();
 
@@ -36,8 +40,11 @@ router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
 
   const { name, rate_limit = 1000 } = body;
 
-  if (!name) {
+  if (typeof name !== 'string' || !name.trim()) {
     return c.json({ error: 'Name is required', code: 'NAME_REQUIRED' }, 400);
+  }
+  if (name.length > MAX_KEY_NAME) {
+    return c.json({ error: `Name must be ${MAX_KEY_NAME} characters or fewer`, code: 'NAME_TOO_LONG' }, 400);
   }
 
   // Validate rate limit
@@ -49,17 +56,15 @@ router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
     }, 400);
   }
 
-  // A key's daily limit is per key, so unlimited keys would mean unlimited capacity
+  const full = () => c.json({
+    error: `You can have at most ${MAX_ACTIVE_API_KEYS} active API keys. Revoke one to create another.`,
+    code: 'API_KEY_LIMIT_REACHED',
+    max: MAX_ACTIVE_API_KEYS
+  }, 409);
   const { n: activeKeys } = await c.env.DB.prepare(
     'SELECT COUNT(*) AS n FROM api_keys WHERE user_id = ? AND active = 1'
   ).bind(userId).first();
-  if (activeKeys >= MAX_ACTIVE_API_KEYS) {
-    return c.json({
-      error: `You can have at most ${MAX_ACTIVE_API_KEYS} active API keys. Revoke one to create another.`,
-      code: 'API_KEY_LIMIT_REACHED',
-      max: MAX_ACTIVE_API_KEYS
-    }, 409);
-  }
+  if (activeKeys >= MAX_ACTIVE_API_KEYS) return full();
 
   // A key's daily limit may not exceed what the account's plan allows (free 1000, premium 10000, lifetime unlimited)
   const planLimit = (await planLimitsFor(c.env.DB, userId)).api_calls_limit;
@@ -74,10 +79,23 @@ router.post('/', requireAuth, requireVerifiedEmail, async (c) => {
   const id = nanoid(16);
   const key = `nb_${nanoid(32)}`;
 
+  if (await overBudget(c.env, `api-keys:${userId}`, 30, 3600)) {
+    return c.json({ error: 'Too many API keys created. Please try again later.', code: 'RATE_LIMITED' }, 429);
+  }
+
   await c.env.DB.prepare(`
+    DELETE FROM api_keys WHERE user_id = ?1 AND active = 0 AND id NOT IN (
+      SELECT id FROM api_keys WHERE user_id = ?1 AND active = 0 ORDER BY created_at DESC, rowid DESC LIMIT ?2)
+  `).bind(userId, MAX_REVOKED_KEPT).run();
+
+  // A key's daily limit is per key, so unlimited keys would mean unlimited capacity. Counted inside the insert,
+  // so parallel requests cannot all pass the check. Only the hash of the key is stored.
+  const inserted = await c.env.DB.prepare(`
     INSERT INTO api_keys (id, user_id, key, name, rate_limit, active, requests_today, requests_month)
-    VALUES (?, ?, ?, ?, ?, 1, 0, 0)
-  `).bind(id, userId, await sha256hex(key), name, rate_limit).run(); // only the hash is stored
+    SELECT ?1, ?2, ?3, ?4, ?5, 1, 0, 0
+    WHERE (SELECT COUNT(*) FROM api_keys WHERE user_id = ?2 AND active = 1) < ?6
+  `).bind(id, userId, await sha256hex(key), name, rate_limit, MAX_ACTIVE_API_KEYS).run();
+  if (!inserted.meta.changes) return full();
 
   return c.json({
     success: true,
