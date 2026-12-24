@@ -173,7 +173,7 @@ export default function Studio() {
               </button>
             </div>
           )}
-          {(preview || view === 'sealed') && (
+          {preview && (
           <div className="mx-auto mt-5 max-w-sm rotate-1 rounded bg-[#faf3e3] p-4 pb-7 text-[#3b3326] shadow-md" style={letterStyle} data-testid="sample-letter">
             <p className="m-0 mb-1.5">{t('envelope.sampleGreeting')}</p>
             <p className="m-0 mb-1.5">{t('envelope.sampleBody')}</p>
