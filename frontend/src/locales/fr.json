@@ -171,7 +171,7 @@
     "warningDesc": "Une fois déchiffré, ce message sera supprimé de nos serveurs et nous ne pourrons pas le récupérer. Il n'y a pas de seconde chance.",
     "previewTitle": "Quelqu'un vous a envoyé un message secret...",
     "previewUnlock": "Déverrouiller le Message Secret",
-    "geoBlocked": "Ce message ne peut être ouvert que depuis le pays de l'expéditeur, et vous semblez être ailleurs.",
+    "geoLimited": "Ce message ne peut être ouvert que depuis le pays de l'expéditeur.",
     "afterBurnTitle": "Votre secret s'est autodétruit ! 🔥",
     "afterBurnSendOwn": "Vous voulez envoyer votre propre message chiffré ?",
     "afterBurnCta": "Créez Votre Message Secret",

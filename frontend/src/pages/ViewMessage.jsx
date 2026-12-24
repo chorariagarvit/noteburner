@@ -131,8 +131,8 @@ function ViewMessage() {
   // Whether the link points at a message that exists: checking, ready, invalid (never existed, expired or already read) or unavailable (could not check)
   const [linkStatus, setLinkStatus] = useState('checking');
   const [checkAttempt, setCheckAttempt] = useState(0);
-  // The server says whether THIS visitor's country may open the message (Cloudflare geolocation)
-  const geoBlocked = !!(meta?.geoRestricted && !meta.geoAllowed);
+  // Said to everyone: whether this visitor's country is accepted is only answered once they give the password
+  const geoLimited = !!meta?.geoRestricted;
   // An unknown code (from a newer version) is shown as a plain message, never as a broken envelope
   const envelopeDesign = meta?.envelope ? parseCode(meta.envelope, meta.sealPath ?? null) : null;
   const [totpError, setTotpError] = useState('');
@@ -523,12 +523,11 @@ function ViewMessage() {
           message={message}
           opened={decrypted}
           t={t}
-          sealDisabled={geoBlocked}
           sealedExtras={(
             <div className="mt-4">
-              {geoBlocked && (
-                <div role="alert" className="mb-4 p-4 rounded-lg border border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200">
-                  {t('view.geoBlocked')}
+              {geoLimited && (
+                <div role="note" className="mb-4 p-4 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                  {t('view.geoLimited')}
                 </div>
               )}
               {expiryNotice}
@@ -623,15 +622,14 @@ function ViewMessage() {
               ⏱️ One-time access only
             </p>
 
-            {geoBlocked && (
-              <div role="alert" className="mb-6 p-4 rounded-lg border border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-200">
-                {t('view.geoBlocked')}
+            {geoLimited && (
+              <div role="note" className="mb-6 p-4 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                {t('view.geoLimited')}
               </div>
             )}
 
             <button
               onClick={() => setShowPreview(false)}
-              disabled={geoBlocked}
               className="btn-primary text-xl px-8 py-4 shadow-lg hover:shadow-xl transform hover:scale-105 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none"
             >
               <Lock className="w-6 h-6 inline-block mr-2" />

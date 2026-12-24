@@ -53,18 +53,14 @@ async function autoBurn(c, message, reason, country) {
   }, 410);
 }
 
-/** Is `country` allowed to open this message? (also tells the client why not) */
-export function geoVerdict(c, message) {
-  const { country, anonymizer } = readCountry(c);
-  if (!message.require_geo_match) return { allowed: true, country, anonymizer };
-  return { allowed: !!country && country === message.creator_country, country, anonymizer };
-}
-
 /**
  * Checks that must pass before anything about the message is released or changed by a non-creator.
  * Returns a Response to send when the request must stop, or null when it may continue.
+ *
+ * When to call it is restrictFirst / restrictAfterProof below: whoever is only holding the link must not be able
+ * to try countries until one is accepted, which would tell them where the sender was.
  */
-export async function denyIfRestricted(c, message) {
+async function denyIfRestricted(c, message) {
   const { country, anonymizer } = readCountry(c);
   const autoBurnEnabled = message.auto_burn_suspicious === 1;
 
@@ -88,6 +84,19 @@ export async function denyIfRestricted(c, message) {
     }, 403);
   }
   return null;
+}
+
+/**
+ * Before any password or code is looked at: only for senders who chose auto-burn, who asked for every access from
+ * outside (or through Tor) to destroy the message. Probing countries costs the prober the message.
+ */
+export async function restrictFirst(c, message) {
+  return message.auto_burn_suspicious === 1 ? denyIfRestricted(c, message) : null;
+}
+
+/** Once the visitor has proven they know the password or code: everyone else's restricted message. */
+export async function restrictAfterProof(c, message) {
+  return message.auto_burn_suspicious === 1 ? null : denyIfRestricted(c, message);
 }
 
 /**

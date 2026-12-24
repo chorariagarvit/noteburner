@@ -171,7 +171,7 @@
     "warningDesc": "Once you decrypt this message, it will be deleted from our servers and we cannot recover it. There are no second chances.",
     "previewTitle": "Someone sent you a secret message...",
     "previewUnlock": "Unlock Secret Message",
-    "geoBlocked": "This message can only be opened from the sender's country, and you appear to be elsewhere.",
+    "geoLimited": "This message can only be opened from the sender's country.",
     "afterBurnTitle": "Your secret has self-destructed! 🔥",
     "afterBurnSendOwn": "Want to send your own encrypted message?",
     "afterBurnCta": "Create Your Secret Message",

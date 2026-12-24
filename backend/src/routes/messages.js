@@ -18,7 +18,7 @@ import { checkEnvelope } from '../utils/envelopeCheck.js';
 import { chargeStorage, chargeAppToken } from '../utils/storageBudget.js';
 import { overBudget } from '../utils/budget.js';
 import { validateSession } from '../utils/session.js';
-import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
+import { restrictFirst, restrictAfterProof, recordFailure } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS, validKdf } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, matchTOTPStep, createTotpProof, verifyTotpProof } from '../utils/totp.js';
@@ -492,7 +492,6 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
       totpRequired: result.require_2fa === 1,
       authRequired: !!result.auth_hash,
       geoRestricted: result.require_geo_match === 1,
-      geoAllowed: geoVerdict(c, result).allowed,
       autoBurn: result.auto_burn_suspicious === 1,
       envelope: look.code,
       sealPath: look.sealPath,
@@ -529,8 +528,8 @@ app.get('/:identifier', async (c) => {
       return c.json({ error: 'Message has expired' }, 410);
     }
 
-    // Country restriction / suspicious-access protection (before anything is released)
-    const restricted = await denyIfRestricted(c, result);
+    // Auto-burn messages: country and Tor are checked before anything else
+    const restricted = await restrictFirst(c, result);
     if (restricted) return restricted;
 
     // 2FA-protected: only reveal ciphertext to callers holding a valid TOTP proof
@@ -546,8 +545,9 @@ app.get('/:identifier', async (c) => {
     }
 
     // Password proof (server-enforced): wrong tags count toward max_password_attempts
-    const authFailure = await enforceAuthTag(c, result);
-    if (authFailure) return authFailure;
+    // Country restriction, only after the proof (and before anything is released): see restrictAfterProof
+    const refused = (await enforceAuthTag(c, result)) || (await restrictAfterProof(c, result));
+    if (refused) return refused;
 
     // Atomically claim a view. Once max_views is used up the ciphertext is never released
     // again, so link scanners/unfurlers cannot silently re-fetch it. The password-attempt budget is part of
@@ -658,9 +658,8 @@ app.post('/:identifier/verify-totp', async (c) => {
       return c.json({ error: 'This message does not require 2FA' }, 400);
     }
 
-    // Country restriction / suspicious-access protection FIRST: a caller who is not allowed to read the
-    // message must not be able to spend its guess budget (and so destroy it) either
-    const restricted = await denyIfRestricted(c, result);
+    // Auto-burn messages: a caller from outside destroys it before any code is looked at
+    const restricted = await restrictFirst(c, result);
     if (restricted) return restricted;
 
     const spent = await spendTotpGuess(c, identifier, result);
@@ -669,9 +668,13 @@ app.post('/:identifier/verify-totp', async (c) => {
     // Verify TOTP code, one window of drift either way (±30s). A code works once: its time step is remembered
     const totpSecret = await openSecret(c.env, result.totp_secret, result.token);
     const step = matchTOTPStep(code, totpSecret, 1);
-    const fresh = step !== null && (await c.env.DB.prepare(
+    if (step === null) return rejectTotpGuess(c, result);
+    // a right code from the wrong country is turned away before it is marked as used
+    const elsewhere = await restrictAfterProof(c, result);
+    if (elsewhere) return elsewhere;
+    const fresh = await c.env.DB.prepare(
       `UPDATE messages SET totp_last_step = ?1 WHERE token = ?2 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING token`
-    ).bind(step, result.token).first());
+    ).bind(step, result.token).first();
     if (!fresh) return rejectTotpGuess(c, result);
 
     return c.json({
@@ -780,7 +783,7 @@ async function authorizeBurn(c, identifier) {
   const protectedMsg = await getMessageByIdentifier(c.env.DB, identifier, { includeSecrets: true });
   if (!protectedMsg) return null;
 
-  const restricted = await denyIfRestricted(c, protectedMsg);
+  const restricted = await restrictFirst(c, protectedMsg);
   if (restricted) return restricted;
   if (protectedMsg.require_2fa === 1 &&
       !verifyTotpProof(c.req.header('X-TOTP-Proof'), await openSecret(c.env, protectedMsg.totp_secret, protectedMsg.token), identifier)) {
@@ -788,7 +791,7 @@ async function authorizeBurn(c, identifier) {
   }
   // Burning without being the creator requires proof of the password (auth tag),
   // so holders of only the link cannot destroy the message.
-  return enforceAuthTag(c, protectedMsg);
+  return (await enforceAuthTag(c, protectedMsg)) || restrictAfterProof(c, protectedMsg);
 }
 
 export default app;

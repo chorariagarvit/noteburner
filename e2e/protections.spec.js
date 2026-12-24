@@ -34,13 +34,36 @@ test.describe('Country restriction', () => {
     expect((await get(request, m, 'DE')).status()).toBe(200);           // ...the sender's country still can open it
   });
 
-  test('the page can tell, before the password, whether this visitor is allowed', async ({ request }) => {
+  test('a link alone does not reveal the sender\'s country: the answer comes only after the password', async ({ request }) => {
+    const m = await mk(request, { geo: true, body: { maxPasswordAttempts: 10 } });
+    // nothing in the preview depends on where the visitor is
+    expect(await meta(request, m, 'FR')).toEqual(await meta(request, m, 'DE'));
+    expect(await meta(request, m, 'FR')).toMatchObject({ geoRestricted: true });
+    expect(await meta(request, m, 'FR')).not.toHaveProperty('geoAllowed');
+    // without the password, or with a wrong one, both countries get the same kind of answer
+    for (const cc of ['DE', 'FR']) {
+      const none = await request.get(`${API}/messages/${m.token}`, { headers: from(cc) });
+      expect((await none.json()).code, cc).toBe('AUTH_TAG_REQUIRED');
+      expect((await (await get(request, m, cc, { 'X-Auth-Tag': wrongTag })).json()).code, cc).toBe('BAD_AUTH_TAG');
+      expect((await (await request.delete(`${API}/messages/${m.token}`, { headers: from(cc, { 'X-Auth-Tag': wrongTag }) })).json()).code, cc).toBe('BAD_AUTH_TAG');
+    }
+    expect((await get(request, m, 'FR')).status()).toBe(403);
+    expect((await get(request, m, 'DE')).status()).toBe(200);
+  });
+
+  test('with auto-burn on, the preview asks nothing of the visitor and never burns', async ({ request }) => {
     const m = await mk(request, { geo: true, burn: true });
-    expect(await meta(request, m, 'DE')).toMatchObject({ geoRestricted: true, geoAllowed: true, autoBurn: true });
-    expect(await meta(request, m, 'FR')).toMatchObject({ geoRestricted: true, geoAllowed: false });
-    expect(await gone(request, m)).toBe(false);                          // asking about it never burns it
+    expect(await meta(request, m, 'FR')).toMatchObject({ geoRestricted: true, autoBurn: true });
+    expect(await gone(request, m)).toBe(false);
     const open = await mk(request);
-    expect(await meta(request, open, 'FR')).toMatchObject({ geoRestricted: false, geoAllowed: true, autoBurn: false });
+    expect(await meta(request, open, 'FR')).toMatchObject({ geoRestricted: false, autoBurn: false });
+  });
+
+  test('the page warns every visitor of the restriction and still lets them try', async ({ page, request }) => {
+    const m = await mk(request, { geo: true });
+    await page.goto(`/m/${m.token}`);
+    await expect(page.getByRole('note').filter({ hasText: "only be opened from the sender's country" })).toBeVisible();
+    await expect(page.locator('button:has-text("Unlock Secret Message")')).toBeEnabled();
   });
 
   test('an unrestricted message opens from anywhere', async ({ request }) => {
@@ -80,12 +103,11 @@ test.describe('Country restriction', () => {
     const ok = await request.post(`${API}/messages/${m.token}/verify-totp`, { headers: from('DE'), data: { code: generateTOTP(m.totp.secret) } });
     expect(ok.status()).toBe(200);
 
-    // a blocked country cannot spend the guess budget: 15 wrong codes from FR, and the message still opens from DE
+    // a wrong code is answered the same way everywhere, so it does not tell which country is the right one
     const g = await mk(request, { geo: true, body: { require2FA: 1 } });
-    for (let i = 0; i < 15; i++) {
-      expect((await request.post(`${API}/messages/${g.token}/verify-totp`, { headers: from('FR'), data: { code: '000000' } })).status()).toBe(403);
+    for (const cc of ['DE', 'FR']) {
+      expect((await request.post(`${API}/messages/${g.token}/verify-totp`, { headers: from(cc), data: { code: '000000' } })).status(), cc).toBe(401);
     }
-    expect((await request.post(`${API}/messages/${g.token}/verify-totp`, { headers: from('DE'), data: { code: generateTOTP(g.totp.secret) } })).status()).toBe(200);
 
     const n = await mk(request, { geo: true });
     const burnFr = await request.delete(`${API}/messages/${n.token}`, { headers: from('FR', { 'X-Auth-Tag': n.authTag }) });

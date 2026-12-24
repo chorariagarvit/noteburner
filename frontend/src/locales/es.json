@@ -171,7 +171,7 @@
     "warningDesc": "Una vez que descifres este mensaje, se eliminará de nuestros servidores y no podremos recuperarlo. No hay segundas oportunidades.",
     "previewTitle": "Alguien te envió un mensaje secreto...",
     "previewUnlock": "Desbloquear Mensaje Secreto",
-    "geoBlocked": "Este mensaje solo se puede abrir desde el país del remitente, y parece que estás en otro.",
+    "geoLimited": "Este mensaje solo se puede abrir desde el país del remitente.",
     "afterBurnTitle": "¡Tu secreto se ha autodestruido! 🔥",
     "afterBurnSendOwn": "¿Quieres enviar tu propio mensaje cifrado?",
     "afterBurnCta": "Crea Tu Mensaje Secreto",

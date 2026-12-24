@@ -171,7 +171,7 @@
     "warningDesc": "Sobald du diese Nachricht entschlüsselst, wird sie von unseren Servern gelöscht und wir können sie nicht wiederherstellen. Es gibt keine zweite Chance.",
     "previewTitle": "Jemand hat dir eine geheime Nachricht geschickt...",
     "previewUnlock": "Geheime Nachricht entsperren",
-    "geoBlocked": "Diese Nachricht kann nur aus dem Land des Absenders geöffnet werden, und Sie scheinen sich woanders zu befinden.",
+    "geoLimited": "Diese Nachricht kann nur aus dem Land des Absenders geöffnet werden.",
     "afterBurnTitle": "Dein Geheimnis hat sich selbst zerstört! 🔥",
     "afterBurnSendOwn": "Möchtest du deine eigene verschlüsselte Nachricht senden?",
     "afterBurnCta": "Erstelle Deine Geheime Nachricht",

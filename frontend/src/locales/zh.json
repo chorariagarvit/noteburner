@@ -171,7 +171,7 @@
     "warningDesc": "解密后此消息将从服务器删除，我们无法恢复。没有第二次机会。",
     "previewTitle": "有人给你发送了一条秘密消息...",
     "previewUnlock": "解锁秘密消息",
-    "geoBlocked": "此消息只能在发送者所在的国家/地区打开，而您似乎位于其他地方。",
+    "geoLimited": "此消息只能在发送者所在的国家/地区打开。",
     "afterBurnTitle": "你的秘密已自毁！🔥",
     "afterBurnSendOwn": "想发送您自己的加密消息吗？",
     "afterBurnCta": "创建你的秘密消息",

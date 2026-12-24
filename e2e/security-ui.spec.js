@@ -322,7 +322,7 @@ test.describe('Country restriction in the UI', () => {
     await expect(page.getByText(/more than one country, or connects through Tor/i)).toBeVisible();
   });
 
-  test('a restricted message opens in the sender\'s country and is blocked, with a clear notice, elsewhere', async ({ page, browser }) => {
+  test('a restricted message opens in the sender\'s country and is refused, after the password, elsewhere', async ({ page, browser }) => {
     await asCountry(page, 'DE');
     await openCreate(page);
     await page.fill('#message', 'Only for people in Germany');
@@ -332,11 +332,14 @@ test.describe('Country restriction in the UI', () => {
     await expect(page.getByRole('heading', { name: 'Message Created Successfully' })).toBeVisible({ timeout: 30000 });
     const url = await page.locator('input[readonly]').first().inputValue();
 
-    // a visitor from France sees why they can't open it, and cannot start
+    // a visitor from France is warned, and is refused only once the password is given
     const fr = await newVisitor(browser, 'FR');
     await fr.page.goto(url);
-    await expect(fr.page.getByRole('alert')).toContainText(/sender's country/i, { timeout: 20000 });
-    await expect(fr.page.locator('button:has-text("Unlock Secret Message")')).toBeDisabled();
+    await expect(fr.page.getByRole('note').filter({ hasText: /sender's country/i })).toBeVisible({ timeout: 20000 });
+    await fr.page.click('button:has-text("Unlock Secret Message")');
+    await tryPassword(fr.page, GEO_PASSWORD);
+    await expect(fr.page.getByRole('alert').filter({ hasText: /sender's country/i })).toBeVisible({ timeout: 30000 });
+    await expect(fr.page.getByText('Only for people in Germany')).toHaveCount(0);
     await fr.context.close();
 
     // a visitor from Germany is let through and can read it

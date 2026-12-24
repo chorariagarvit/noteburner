@@ -59,7 +59,7 @@ Same ciphertext fields plus `recipientCount` (1 to 100), optional `maxViews` (1 
 
 ### Read
 
-- `GET /api/messages/:token/meta`: salt, expiry and the protections that apply, without the ciphertext: `{ salt, expiresAt, createdAt, totpRequired, authRequired, geoRestricted, geoAllowed, autoBurn }`.
+- `GET /api/messages/:token/meta`: salt, expiry and the protections that apply, without the ciphertext: `{ salt, expiresAt, createdAt, totpRequired, authRequired, geoRestricted, autoBurn }`. Whether the visitor's country is accepted is only answered after the password (`403 GEO_RESTRICTED`), except for auto-burn messages, so a link alone does not reveal the sender's country.
 - `POST /api/messages/:token/verify-totp` with `{ "code": "123456" }` returns `{ proof }` for 2FA messages; send it as `X-TOTP-Proof` below (valid 10 minutes; guesses are capped per message).
 - `GET /api/messages/:token` with `X-Auth-Tag` (and `X-TOTP-Proof` for 2FA messages) returns `{ encryptedData, iv, salt, mediaFiles, viewsRemaining }` and counts one view. A wrong tag counts against `maxPasswordAttempts` and the message is destroyed at the limit.
 - `DELETE /api/messages/:token` burns it, with `X-Creator-Token` or `X-Auth-Tag`.
