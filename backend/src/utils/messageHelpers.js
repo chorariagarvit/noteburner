@@ -44,14 +44,14 @@ export async function getMessageByIdentifier(db, identifier, { includeSecrets = 
 export async function deleteMessageByIdentifier(db, identifier) {
   // Try token first
   const byToken = await db.prepare(
-    `UPDATE messages SET accessed = 1 WHERE token = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count`
+    `UPDATE messages SET accessed = 1 WHERE token = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count, auth_hash`
   ).bind(identifier).first();
 
   if (byToken) return byToken;
 
   // Fall back to slug
   return await db.prepare(
-    `UPDATE messages SET accessed = 1 WHERE custom_slug = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count`
+    `UPDATE messages SET accessed = 1 WHERE custom_slug = ? AND accessed = 0 RETURNING media_files, token, group_id, team_id, user_id, view_count, auth_hash`
   ).bind(identifier).first();
 }
 
@@ -81,7 +81,7 @@ export async function deleteExpiredMessage(db, mediaBucket, identifier, message)
 export async function retireMessage(db, message) {
   const deleted = await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
   if ((deleted?.meta?.changes ?? 1) === 0) return false;
-  await markMediaForCleanup(db, message.media_files);
+  await markMediaForCleanup(db, message.media_files, message.auth_hash);
   return true;
 }
 
@@ -90,7 +90,7 @@ export async function retireMessage(db, message) {
  * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
  * @returns {Promise<number>} number of files marked
  */
-export async function markMediaForCleanup(db, mediaFilesJson) {
+export async function markMediaForCleanup(db, mediaFilesJson, authHash = null) {
   const mediaFiles = parseFileList(mediaFilesJson);
   if (mediaFiles.length === 0) return 0;
   const deleteAfter = Date.now() + (24 * 60 * 60 * 1000); // 24 hours from now
@@ -101,8 +101,8 @@ export async function markMediaForCleanup(db, mediaFilesJson) {
     try {
       // Insert into media_cleanup table (lightweight D1 operation)
       await db.prepare(
-        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at) VALUES (?, ?, ?)`
-      ).bind(fileId, deleteAfter, markedAt).run();
+        `INSERT OR IGNORE INTO media_cleanup (file_id, delete_after, marked_at, auth_hash) VALUES (?, ?, ?, ?)`
+      ).bind(fileId, deleteAfter, markedAt, authHash).run();
       marked++;
     } catch (err) {
       console.error('Failed to mark media file:', { fileId, error: err });

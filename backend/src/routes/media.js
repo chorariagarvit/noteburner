@@ -23,6 +23,12 @@ const base64Length = (bytes) => Math.ceil(bytes / 3) * 4;
 
 const fileCount = (message) => parseFileList(message.media_files).length;
 
+async function provesPassword(tag, authHash) {
+  const a = Buffer.from(await sha256hex(tag || ''));
+  const b = Buffer.from(authHash);
+  return !!tag && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 async function authorizeUpload(c, token) {
   const creatorToken = c.req.header('X-Creator-Token');
   if (!token || !creatorToken) return null;
@@ -37,6 +43,22 @@ async function authorizeUpload(c, token) {
   return message;
 }
 
+
+/**
+ * Add a stored file to its message's list in one statement, so two uploads cannot overwrite each other's entry.
+ * A file that cannot be listed (the message was burned meanwhile, or is full) is deleted: nothing would ever
+ * remove it otherwise. Returns a response to send when refused, else null.
+ */
+async function attachFile(c, token, fileId) {
+  const added = await c.env.DB.prepare(
+    `UPDATE messages SET media_files = json_insert(COALESCE(media_files, '[]'), '$[#]', ?1)
+     WHERE token = ?2 AND accessed = 0 AND json_array_length(COALESCE(media_files, '[]')) < ?3
+     RETURNING token`
+  ).bind(fileId, token, MAX_FILES_PER_MESSAGE).first();
+  if (added) return null;
+  await c.env.MEDIA_BUCKET.delete(fileId);
+  return c.json({ error: 'The file could not be attached to this message', code: 'NOT_ATTACHED' }, 409);
+}
 
 // Initialize multipart upload for large files (>100MB)
 app.post('/init', rateLimitMiddleware(5, 60), async (c) => {
@@ -181,12 +203,8 @@ app.post('/complete', rateLimitMiddleware(20, 60), async (c) => {
       return c.json({ error: 'Upload does not belong to this message' }, 403);
     }
 
-    const existingFiles = parseFileList(message.media_files);
-    existingFiles.push(fileId);
-
-    await c.env.DB.prepare(
-      `UPDATE messages SET media_files = ? WHERE token = ?`
-    ).bind(JSON.stringify(existingFiles), token).run();
+    const refused = await attachFile(c, token, fileId);
+    if (refused) return refused;
 
     // Increment stats
     await incrementStat(c.env.DB, 'files_encrypted');
@@ -251,12 +269,8 @@ app.post('/', rateLimitMiddleware(5, 60), async (c) => {
     });
 
     // Update message with file reference
-    const existingFiles = parseFileList(message.media_files);
-    existingFiles.push(fileId);
-
-    await c.env.DB.prepare(
-      `UPDATE messages SET media_files = ? WHERE token = ?`
-    ).bind(JSON.stringify(existingFiles), token).run();
+    const refused = await attachFile(c, token, fileId);
+    if (refused) return refused;
 
     // Increment stats
     await incrementStat(c.env.DB, 'files_encrypted');
@@ -296,57 +310,29 @@ app.get('/:fileId', rateLimitMiddleware(60, 60), async (c) => {
       ? await c.env.DB.prepare('SELECT auth_hash FROM messages WHERE token = ?').bind(object.customMetadata.messageToken).first()
       : null;
     if (owner?.auth_hash) {
-      const tag = c.req.header('X-Auth-Tag');
-      const a = Buffer.from(await sha256hex(tag || ''));
-      const b = Buffer.from(owner.auth_hash);
-      if (!tag || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      if (!(await provesPassword(c.req.header('X-Auth-Tag'), owner.auth_hash))) {
         return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
       }
     }
 
-    // For large files (>100MB), stream directly from R2
-    // This avoids loading entire file into Workers memory
-    const fileSize = object.size;
+    // Always streamed: holding a file in memory as base64 takes several times its size
     const fileName = object.customMetadata?.originalName || 'file';
 
     // Sanitize and encode filename for Content-Disposition
     const sanitizedFileName = fileName.replace(/[^\w\s.-]/g, '_');
     const encodedFileName = encodeURIComponent(sanitizedFileName);
 
-    if (fileSize > 100 * 1024 * 1024) {
-      // Stream response for large files
-      return new Response(object.body, {
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': fileSize.toString(),
-          'Content-Disposition': `attachment; filename="${sanitizedFileName}"; filename*=UTF-8''${encodedFileName}`,
-          'X-File-IV': object.customMetadata.iv,
-          'X-File-Salt': object.customMetadata.salt,
-          'X-File-Name': encodedFileName,
-          'Access-Control-Expose-Headers': 'X-File-IV, X-File-Salt, X-File-Name, Content-Disposition'
-        }
-      });
-    }
-
-    // For smaller files, use the existing base64 conversion method
-    const arrayBuffer = await object.arrayBuffer();
-    const bytes = new Uint8Array(arrayBuffer);
-    const CHUNK_SIZE = 8192; // Process 8KB at a time
-    let binary = '';
-
-    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-      const chunk = bytes.subarray(i, Math.min(i + CHUNK_SIZE, bytes.length));
-      binary += String.fromCharCode.apply(null, chunk);
-    }
-
-    const base64Data = btoa(binary);
-
-    return c.json({
-      fileData: base64Data,
-      fileName: object.customMetadata?.originalName || 'unknown',
-      fileType: object.httpMetadata?.contentType || 'application/octet-stream',
-      iv: object.customMetadata?.iv || '',
-      salt: object.customMetadata?.salt || ''
+    return new Response(object.body, {
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(object.size),
+        'Content-Disposition': `attachment; filename="${sanitizedFileName}"; filename*=UTF-8''${encodedFileName}`,
+        'X-File-IV': object.customMetadata.iv,
+        'X-File-Salt': object.customMetadata.salt,
+        'X-File-Name': encodedFileName,
+        'X-File-Type': encodeURIComponent(object.httpMetadata?.contentType || 'application/octet-stream'),
+        'Access-Control-Expose-Headers': 'X-File-IV, X-File-Salt, X-File-Name, X-File-Type, Content-Disposition'
+      }
     });
   } catch (error) {
     console.error('Error retrieving media:', error);
@@ -367,10 +353,15 @@ app.delete('/:fileId', async (c) => {
     // message first, then confirms each download). A file that still belongs to a live message
     // is destroyed by burning that message; knowing the file id is not enough to delete it.
     const burned = await c.env.DB.prepare(
-      `SELECT file_id FROM media_cleanup WHERE file_id = ?`
+      `SELECT file_id, auth_hash FROM media_cleanup WHERE file_id = ?`
     ).bind(fileId).first();
     if (!burned) {
       return c.json({ error: 'File not found or still attached to an active message', code: 'NOT_DELETABLE' }, 404);
+    }
+
+    // the same proof the download needed
+    if (burned.auth_hash && !(await provesPassword(c.req.header('X-Auth-Tag'), burned.auth_hash))) {
+      return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
     }
 
     // Delete from R2 after successful download

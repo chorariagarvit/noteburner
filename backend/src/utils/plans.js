@@ -5,6 +5,7 @@ export async function planLimitsFor(db, userId) {
     FROM user_subscriptions us
     JOIN premium_plans pp ON pp.id = us.plan_id
     WHERE us.user_id = ? AND us.status IN ('active', 'trialing')
+      AND (us.plan_id = 'lifetime' OR us.current_period_end IS NULL OR julianday(us.current_period_end) > julianday('now'))
     ORDER BY us.created_at DESC
     LIMIT 1
   `).bind(userId).first();

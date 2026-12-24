@@ -319,7 +319,7 @@ function ViewMessage() {
       
       // Only delete file after successful download
       // If there's a network error or decryption failure, file stays available
-      await confirmMediaDownload(fileId);
+      await confirmMediaDownload(fileId, mediaAuthTag);
       
       // Remove this file from the list (one-time download)
       setMediaFiles(prev => prev.filter((f) => f.id !== fileId));

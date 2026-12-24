@@ -34,6 +34,32 @@ app.get('/plans', async (c) => {
   });
 });
 
+/**
+ * What happens to a subscription after checkout: a paid renewal moves its end date on; a failed payment, a
+ * cancellation, a full refund or a dispute ends the paid limits.
+ */
+async function applyBillingChange(db, type, object) {
+  const set = (status, column, value) => value && db.prepare(
+    `UPDATE user_subscriptions SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE ${column} = ?`
+  ).bind(status, value).run();
+
+  if (type === 'invoice.paid') {
+    const end = object.lines?.data?.[0]?.period?.end;
+    if (object.subscription && Number.isFinite(end)) {
+      await db.prepare(
+        `UPDATE user_subscriptions SET status = 'active', current_period_end = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE stripe_subscription_id = ? AND status IN ('active', 'past_due')`
+      ).bind(new Date(end * 1000).toISOString(), object.subscription).run();
+    }
+  } else if (type === 'invoice.payment_failed') {
+    await set('past_due', 'stripe_subscription_id', object.subscription);
+  } else if (type === 'customer.subscription.deleted') {
+    await set('cancelled', 'stripe_subscription_id', object.id);
+  } else if ((type === 'charge.refunded' && object.refunded) || type === 'charge.dispute.created') {
+    await set('cancelled', 'stripe_customer_id', object.customer ?? object.charge?.customer);
+  }
+}
+
 // ─── Status (requires auth) ──────────────────────────────────────────────────
 
 /**
@@ -50,6 +76,7 @@ app.get('/status', requireAuth, async (c) => {
     JOIN premium_plans pp ON pp.id = us.plan_id
     WHERE us.user_id = ?
       AND us.status IN ('active', 'trialing')
+      AND (us.plan_id = 'lifetime' OR us.current_period_end IS NULL OR julianday(us.current_period_end) > julianday('now'))
     ORDER BY us.created_at DESC
     LIMIT 1
   `).bind(userId).first();
@@ -138,6 +165,7 @@ app.post('/webhook', async (c) => {
   try { event = JSON.parse(rawBody); } catch { return c.json({ error: 'Invalid payload' }, 400); }
 
   if (event.type !== 'checkout.session.completed') {
+    await applyBillingChange(c.env.DB, event.type, event.data?.object || {});
     return c.json({ received: true });
   }
 
@@ -225,6 +253,7 @@ app.get('/usage', requireAuth, async (c) => {
     FROM user_subscriptions us
     JOIN premium_plans pp ON pp.id = us.plan_id
     WHERE us.user_id = ? AND us.status = 'active'
+      AND (us.plan_id = 'lifetime' OR us.current_period_end IS NULL OR julianday(us.current_period_end) > julianday('now'))
     ORDER BY us.created_at DESC LIMIT 1
   `).bind(userId).first();
 

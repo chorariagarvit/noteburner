@@ -33,6 +33,6 @@ export const corsConfig = {
   },
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowHeaders: ['Content-Type', 'X-Session-Token', 'X-API-Key', 'X-Creator-Token', 'X-TOTP-Proof', 'X-App-Token', 'X-Auth-Tag', 'Authorization'],
-  exposeHeaders: ['X-File-IV', 'X-File-Salt', 'X-File-Name', 'Content-Disposition'],
+  exposeHeaders: ['X-File-IV', 'X-File-Salt', 'X-File-Name', 'X-File-Type', 'Content-Disposition'],
   credentials: false,
 };

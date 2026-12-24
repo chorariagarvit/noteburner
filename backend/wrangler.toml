@@ -12,21 +12,22 @@ routes = [
 ]
 
 # Observability: keep this in step with the Cloudflare dashboard (Workers & Pages > noteburner-api > Observability),
-# because a deploy overwrites whatever the dashboard says. Everything is sampled at 100%.
-# Note: redact_query_string = false stores full query strings in logs and traces; keep secrets out of URLs.
+# because a deploy overwrites whatever the dashboard says.
+# A message's link is part of the URL path, so automatic request logs and traces (both record it) are off; the
+# Worker's own console messages are still kept and must never include a token or custom URL.
 [observability]
 enabled = true
 head_sampling_rate = 1
-redact_query_string = false
+redact_query_string = true
 
 [observability.logs]
 enabled = true
 head_sampling_rate = 1
-invocation_logs = true
+invocation_logs = false
 persist = true
 
 [observability.traces]
-enabled = true
+enabled = false
 head_sampling_rate = 1
 persist = true
 

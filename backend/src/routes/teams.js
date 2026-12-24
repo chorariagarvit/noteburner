@@ -7,6 +7,7 @@ import { sendTeamInvitationEmail } from '../utils/email.js';
 import { afterResponse } from '../utils/afterResponse.js';
 import { isEmailShaped, plainName } from '../utils/strings.js';
 import { overBudget } from '../utils/budget.js';
+import { purgeTeam } from '../utils/teamData.js';
 
 const MAX_TEAM_NAME = 60;
 const MAX_OWNED_TEAMS = 50;
@@ -212,8 +213,8 @@ router.delete('/:id', requireAuth, async (c) => {
     return c.json({ error: 'Only team owner can delete team', code: 'ACCESS_DENIED' }, 403);
   }
 
-  // Delete team (cascade will handle members, messages, etc.)
-  await c.env.DB.prepare(`DELETE FROM teams WHERE id = ?`).bind(teamId).run();
+  // messages and files have no cascade: without this, link holders could still open them
+  await purgeTeam(c.env, teamId);
 
   return c.json({ success: true, message: 'Team deleted' });
 });

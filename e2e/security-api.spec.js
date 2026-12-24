@@ -717,7 +717,8 @@ test.describe('File uploads are creator-only', () => {
 
     // the reader burns the message, then confirms the download
     expect((await burn(request, m.token, { 'X-Creator-Token': m.creatorToken })).status()).toBe(200);
-    expect((await request.delete(`${API}/media/${fileId}`)).status()).toBe(200);
+    expect((await request.delete(`${API}/media/${fileId}`)).status()).toBe(401);   // confirming needs the password proof, like downloading
+    expect((await request.delete(`${API}/media/${fileId}`, { headers: { 'X-Auth-Tag': m.authTag } })).status()).toBe(200);
     expect((await request.get(`${API}/media/${fileId}`)).status()).toBe(404);
   });
 

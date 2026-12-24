@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
-import { eachInOrder, chunksOf } from '../utils/sequence.js';
+import { purgeTeam } from '../utils/teamData.js';
 import { sha256hex } from '../utils/password.js';
 
 const router = new Hono();
@@ -315,27 +315,12 @@ router.post('/:teamId/gdpr/delete-all', requireAuth, async (c) => {
     }, 400);
   }
 
-  // Delete everything tied to the team. CASCADE only covers members/branding/settings, so
-  // messages, their audit logs and R2 media must be removed explicitly (in D1-safe chunks).
-  const teamMessages = await c.env.DB.prepare(
-    `SELECT token, media_files FROM messages WHERE team_id = ?`
-  ).bind(teamId).all();
-  const rows = teamMessages.results || [];
-  const tokens = rows.map(r => r.token);
-  const mediaIds = rows.flatMap(r => (r.media_files ? JSON.parse(r.media_files) : []));
-  await Promise.allSettled(mediaIds.map(id => c.env.MEDIA_BUCKET.delete(id)));
-  await eachInOrder(chunksOf(tokens, 90), async (chunk) => {
-    const ph = chunk.map(() => '?').join(', ');
-    await c.env.DB.prepare(`DELETE FROM audit_logs WHERE message_id IN (${ph})`).bind(...chunk).run();
-    await c.env.DB.prepare(`DELETE FROM messages WHERE token IN (${ph})`).bind(...chunk).run();
-  });
-  await c.env.DB.prepare(`DELETE FROM audit_logs WHERE team_id = ?`).bind(teamId).run();
-  await c.env.DB.prepare(`DELETE FROM teams WHERE id = ?`).bind(teamId).run();
+  const deleted = await purgeTeam(c.env, teamId);
 
   return c.json({ 
     success: true, 
     message: 'Team, its members, settings, messages, audit logs and attached files were deleted.',
-    deleted_messages: tokens.length,
+    deleted_messages: deleted,
     deleted_at: new Date().toISOString()
   });
 });

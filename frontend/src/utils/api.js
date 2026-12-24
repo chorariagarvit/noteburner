@@ -133,9 +133,10 @@ export async function checkSlugAvailability(slug) {
   return readJson(response);
 }
 
-export async function confirmMediaDownload(fileId) {
+export async function confirmMediaDownload(fileId, authTag = null) {
   const response = await fetch(`${API_URL}/api/media/${fileId}`, {
     method: 'DELETE',
+    ...(authTag ? { headers: { 'X-Auth-Tag': authTag } } : {}),
   });
 
   if (!response.ok) {
@@ -191,7 +192,7 @@ export async function getMedia(fileId, authTag = null) {
       iv,
       salt,
       fileName,
-      fileType: 'application/octet-stream',
+      fileType: decodeURIComponent(response.headers.get('X-File-Type') || 'application%2Foctet-stream'),
       isStream: true
     };
   }

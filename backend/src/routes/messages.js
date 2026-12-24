@@ -739,9 +739,10 @@ app.delete('/:identifier', async (c) => {
     await bumpTeamStat(c.env.DB, result.team_id, 'messages_burned');
     await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'deleted' });
 
-    const markedMediaCount = await markMediaForCleanup(c.env.DB, result.media_files);
+    const markedMediaCount = await markMediaForCleanup(c.env.DB, result.media_files, result.auth_hash);
 
-    console.log('Message deleted:', { token: result.token, identifier, markedMediaCount, messageAge: '24 hours' });
+    // never the token or the custom URL: logs are kept, and either one is the link
+    console.log('Message deleted:', { markedMediaCount });
     return c.json({ success: true, markedMedia: markedMediaCount });
   } catch (error) {
     console.error('Error deleting message:', error);
