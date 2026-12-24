@@ -233,7 +233,7 @@ function ViewMessage() {
       // Fetch encrypted message
       // Prove knowledge of the password to the server (it enforces attempts + one-time view)
       const metaData = meta || await getMessageMeta(messageIdentifier);
-      const authTag = metaData.authRequired ? await deriveAuthTag(password, metaData.salt) : null;
+      const authTag = metaData.authRequired ? await deriveAuthTag(password, metaData.salt, metaData.kdf) : null;
       const protection = { totpProof, authTag };
 
       const data = await getMessage(messageIdentifier, protection);
@@ -248,7 +248,8 @@ function ViewMessage() {
         data.encryptedData,
         data.iv,
         data.salt,
-        password
+        password,
+        metaData.kdf
       );
 
       // An envelope with files carries their names inside the encrypted letter (a plain message never does)
@@ -310,7 +311,8 @@ function ViewMessage() {
         mediaData.salt,
         decryptedPassword,
         mediaData.fileName,
-        mediaData.fileType
+        mediaData.fileType,
+        meta?.kdf
       );
       
       // Force download (not open in browser)

@@ -90,13 +90,14 @@ function Header() {
                 <button
                   onClick={() => setShowUserMenu(!showUserMenu)}
                   aria-label={userMenuLabel}
+                  data-clarity-mask="true"
                   aria-expanded={showUserMenu}
                   aria-haspopup="menu"
                   className="flex items-center gap-2 p-2 rounded-lg bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors"
                 >
                   <UserCircle className="w-5 h-5 text-gray-700 dark:text-gray-300" />
                   {user?.displayName && (
-                    <span className="hidden md:inline text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <span data-clarity-mask="true" className="hidden md:inline text-sm font-medium text-gray-700 dark:text-gray-300">
                       {user.displayName}
                     </span>
                   )}
@@ -113,10 +114,10 @@ function Header() {
                     />
                     <div className="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-20">
                       <div className="px-4 py-2 border-b border-gray-200 dark:border-gray-700">
-                        <p className="text-sm font-medium text-gray-900 dark:text-white">
+                        <p data-clarity-mask="true" className="text-sm font-medium text-gray-900 dark:text-white">
                           {user?.displayName || 'User'}
                         </p>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                        <p data-clarity-mask="true" className="text-xs text-gray-500 dark:text-gray-400 truncate">
                           {user?.email}
                         </p>
                       </div>

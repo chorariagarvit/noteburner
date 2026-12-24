@@ -8,7 +8,11 @@ export default function ResetPasswordPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+  const [token] = useState(() => searchParams.get('token'));
+  // the token is kept here and taken out of the address bar, so it does not stay in history
+  useEffect(() => {
+    if (token) globalThis.history.replaceState(globalThis.history.state, '', globalThis.location.pathname);
+  }, [token]);
 
   const [formData, setFormData] = useState({
     newPassword: '',

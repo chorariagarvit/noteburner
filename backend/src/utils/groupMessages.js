@@ -19,6 +19,7 @@ export async function createGroupMessage(db, messageData, groupOptions) {
     expiresIn,
     authHash = null,
     envelope = null,
+    kdf = 1,
     recipientCount = 1,
     maxViews = null,
     burnOnFirstView = false
@@ -55,9 +56,9 @@ export async function createGroupMessage(db, messageData, groupOptions) {
 
       // Create individual message with group_id reference
       await db.prepare(
-        `INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, group_id, auth_hash, envelope)
-         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
-      ).bind(token, encryptedData, iv, salt, createdAt, expiresAt, groupId, authHash, envelope).run();
+        `INSERT INTO messages (token, encrypted_data, iv, salt, created_at, expires_at, accessed, group_id, auth_hash, envelope, kdf)
+         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
+      ).bind(token, encryptedData, iv, salt, createdAt, expiresAt, groupId, authHash, envelope, kdf).run();
 
       recipientLinks.push({
         recipientIndex: i + 1,

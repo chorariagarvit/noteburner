@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Lock } from 'lucide-react';
-import { encryptMessage, encryptFile, generatePassword, deriveAuthTag } from '../utils/crypto';
+import { encryptMessage, encryptFile, generatePassword, deriveAuthTag, KDF_VERSION } from '../utils/crypto';
 import { packLetter } from '../envelope/letter.js';
 import { createMessage, createGroupMessage, uploadMedia } from '../utils/api';
 import { peekDesign, clearDesign, onDesign } from '../envelope/handoff';
@@ -37,7 +37,7 @@ function validateMessageInput(message, password) {
 /** Encrypt and upload each attached file for a just-created message (sequentially, in order). */
 async function uploadEncryptedFiles(files, password, result) {
   await eachInOrder(files, async (file) => {
-    const encryptedFile = await encryptFile(file, password);
+    const encryptedFile = await encryptFile(file, password, KDF_VERSION);
     await uploadMedia(
       encryptedFile.encryptedData,
       file.name,
@@ -231,8 +231,8 @@ function CreateMessage() {
 
       // Encrypt message
       // An envelope with files carries the file names inside the encrypted letter (the pages read them there)
-      const encrypted = await encryptMessage(packLetter(message, files, !!envelope && !isGroupMessage), password);
-      const authTag = await deriveAuthTag(password, encrypted.salt);
+      const encrypted = await encryptMessage(packLetter(message, files, !!envelope && !isGroupMessage), password, KDF_VERSION);
+      const authTag = await deriveAuthTag(password, encrypted.salt, KDF_VERSION);
 
       // Create message on server
       const expirySeconds = selfDestructOptions.expiresInMinutes ? selfDestructOptions.expiresInMinutes * 60 : null;

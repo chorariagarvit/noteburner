@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Flame, Lock, Zap, Shield, Clock, Eye, EyeOff, Upload, X, TrendingUp, Link2, CheckCircle, XCircle, Loader, Settings } from 'lucide-react';
-import { encryptMessage, encryptFile, generatePassword, deriveAuthTag } from '../../utils/crypto';
+import { encryptMessage, encryptFile, generatePassword, deriveAuthTag, KDF_VERSION } from '../../utils/crypto';
 import { createMessage, uploadMedia } from '../../utils/api';
 import { uploadLargeFile, shouldUseChunkedUpload } from '../../utils/chunkedUpload';
 import { updateStatsOnMessageCreate } from '../../utils/achievements';
@@ -59,7 +59,7 @@ function HeroSection({ stats, statsLoading }) {
         // One file at a time, in order
         await eachInOrder(files, async (file, i) => {
             try {
-                const encryptedFile = await encryptFile(file, password);
+                const encryptedFile = await encryptFile(file, password, KDF_VERSION);
 
                 // Use chunked upload for files >100MB
                 if (shouldUseChunkedUpload(encryptedFile.encryptedData.length)) {
@@ -103,9 +103,9 @@ function HeroSection({ stats, statsLoading }) {
         try {
             validateForm();
 
-            const encrypted = await encryptMessage(message, password);
+            const encrypted = await encryptMessage(message, password, KDF_VERSION);
             const expirySeconds = expiresIn ? Number.parseInt(expiresIn) * 60 : null; // Convert minutes to seconds
-            const authTag = await deriveAuthTag(password, encrypted.salt);
+            const authTag = await deriveAuthTag(password, encrypted.salt, KDF_VERSION);
             const result = await createMessage(
                 encrypted.encryptedData,
                 encrypted.iv,

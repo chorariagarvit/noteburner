@@ -9,7 +9,8 @@ import { useModalA11y } from '../../hooks/useModalA11y';
 import StatusMessage from '../StatusMessage';
 
 export default function ComplianceDashboard() {
-  const { teamId } = useParams();
+  // from the address bar: encoded, so a crafted link cannot turn a request into one for another endpoint
+  const teamId = encodeURIComponent(useParams().teamId);
   const [settings, setSettings] = useState(null);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);

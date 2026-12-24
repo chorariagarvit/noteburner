@@ -29,3 +29,6 @@ export const flag = (v) => (v === true || v === 1 || v === '1' ? 1 : 0);
 
 /** iv and salt must each be 16 bytes: 24 base64 chars (or 16 raw chars). */
 export const validIvOrSalt = (v) => typeof v === 'string' && (v.length === 16 || v.length === 24);
+
+/** Which key derivation the sender's browser used (stored so the reader's uses the same); none means the first. */
+export const validKdf = (kdf) => kdf === undefined || kdf === 1 || kdf === 2;

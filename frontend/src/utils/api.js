@@ -1,3 +1,4 @@
+import { KDF_VERSION } from './crypto.js';
 import { API_BASE } from './apiBase';
 import { fetchWithRetry } from './retry';
 import { getAuthHeaders } from './session';
@@ -37,6 +38,7 @@ export async function createMessage(encryptedData, iv, salt, expiresIn = null, c
       salt,
       expiresIn,
       customSlug,
+      kdf: KDF_VERSION,
       ...securityOptions, // maxViews, maxPasswordAttempts, requireGeoMatch, etc.
     }),
   });
@@ -112,6 +114,7 @@ export async function createGroupMessage(encryptedData, iv, salt, expiresIn = nu
       maxViews,
       burnOnFirstView,
       authTag,
+      kdf: KDF_VERSION,
       ...(envelope ? { envelope } : {}),
     }),
   });

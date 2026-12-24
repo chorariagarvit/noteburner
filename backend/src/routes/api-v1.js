@@ -4,7 +4,7 @@ import { sha256hex } from '../utils/password.js';
 import { hashCreatorToken } from '../utils/creatorToken.js';
 import { readCountry } from '../utils/geo.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, validKdf, MAX_ENCRYPTED_CHARS, MAX_LIVE_MESSAGES_PER_USER, MAX_LIVE_CHARS_PER_USER } from '../utils/messageOptions.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { planLimitsFor } from '../utils/plans.js';
 import { stopWebhooksIfNoKeys } from '../utils/apiAccess.js';
@@ -127,7 +127,8 @@ router.get('/messages', async (c) => {
 });
 
 /** Validate the encrypted payload fields of a create request; returns an error descriptor or null. */
-function validateEncryptionFields({ encryptedData, iv, salt, authTag }) {
+function validateEncryptionFields({ encryptedData, iv, salt, authTag, kdf }) {
+  if (!validKdf(kdf)) return { status: 400, error: 'kdf must be 1 or 2', code: 'INVALID_KDF' };
   if (typeof encryptedData !== 'string' || !encryptedData || !iv || !salt) {
     return { status: 400, error: 'encryptedData, iv, and salt are required', code: 'ENCRYPTION_DATA_REQUIRED' };
   }
@@ -216,8 +217,8 @@ async function insertWithinQuota(c, userId, bytes, values) {
         token, encrypted_data, iv, salt, expires_at, created_at, 
         custom_slug, user_id, team_id, created_via, creator_token,
         max_views, view_count, max_password_attempts, 
-        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash, envelope
-      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?, ?
+        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash, envelope, kdf
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?, ?, ?
       WHERE (SELECT COUNT(*) FROM messages WHERE user_id = ?) < ?
         AND (SELECT COALESCE(SUM(LENGTH(CAST(encrypted_data AS BLOB))), 0) FROM messages WHERE user_id = ?) + ? <= ?
   `).bind(...values, userId, MAX_LIVE_MESSAGES_PER_USER, userId, bytes, MAX_LIVE_CHARS_PER_USER).run();
@@ -306,7 +307,8 @@ router.post('/messages', async (c) => {
       creatorCountry,
       autoBurnOnSuspicious,
       authHash,
-      envelope.value
+      envelope.value,
+      body.kdf ?? 1
   ]);
   if (refused) return refused;
 

@@ -21,6 +21,7 @@ function loadClarity(clarityId) {
     t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
     y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
   })(globalThis, document, "clarity", "script", clarityId);
+  globalThis.clarity('consent', false); // no cookies: the privacy page says none are set
 }
 
 /** Start, keep or stop recording to match the current page. Safe to call on every navigation. */

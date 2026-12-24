@@ -19,7 +19,7 @@ import { chargeStorage, chargeAppToken } from '../utils/storageBudget.js';
 import { overBudget } from '../utils/budget.js';
 import { validateSession } from '../utils/session.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
-import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
+import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS, validKdf } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
 import { generateTOTPSecret, generateTOTPUri, matchTOTPStep, createTotpProof, verifyTotpProof } from '../utils/totp.js';
 
@@ -218,7 +218,8 @@ app.get('/check-slug/:slug', rateLimitMiddleware(30, 60), async (c) => {
 });
 
 /** Validate the body of a create-message request; returns { status, error } or null. */
-function validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag }) {
+function validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag, kdf }) {
+  if (!validKdf(kdf)) return { status: 400, error: 'Invalid kdf' };
   if (typeof encryptedData !== 'string' || typeof iv !== 'string' || typeof salt !== 'string' || !encryptedData || !iv || !salt) {
     return { status: 400, error: 'Missing required fields' };
   }
@@ -279,7 +280,7 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
     const autoBurnOnSuspicious = flag(body.autoBurnOnSuspicious);
     const require2FA = flag(body.require2FA);
 
-    const invalid = validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag });
+    const invalid = validateCreatePayload({ encryptedData, iv, salt, expiresIn, authTag, kdf: body.kdf });
     if (invalid) {
       return c.json({ error: invalid.error }, invalid.status);
     }
@@ -324,12 +325,12 @@ app.post('/', rateLimitMiddleware(10, 60), async (c) => {
         `INSERT INTO messages (
           token, encrypted_data, iv, salt, created_at, expires_at, accessed, custom_slug,
           creator_token, max_views, view_count, max_password_attempts, password_attempts,
-          require_geo_match, creator_country, auto_burn_suspicious, require_2fa, totp_secret, auth_hash, envelope
-        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
+          require_geo_match, creator_country, auto_burn_suspicious, require_2fa, totp_secret, auth_hash, envelope, kdf
+        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(
         token, encryptedData, iv, salt, createdAt, expiresAt, finalSlug,
         await hashCreatorToken(creatorToken), maxViews, maxPasswordAttempts, requireGeoMatch, 
-        creatorCountry, autoBurnOnSuspicious, require2FA, await sealSecret(c.env, totpSecret, token), authHash, envelope.value
+        creatorCountry, autoBurnOnSuspicious, require2FA, await sealSecret(c.env, totpSecret, token), authHash, envelope.value, body.kdf ?? 1
       ).run();
     } catch (err) {
       if (/UNIQUE/i.test(String(err?.message))) {
@@ -418,6 +419,7 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     const maxViews = body.maxViews === undefined ? null : body.maxViews;
     const burnOnFirstView = flag(body.burnOnFirstView) === 1;
 
+    if (!validKdf(body.kdf)) return c.json({ error: 'Invalid kdf' }, 400);
     const invalid = validateGroupPayload({ encryptedData, iv, salt, expiresIn, authTag, recipientCount, maxViews });
     if (invalid) return c.json(invalid.body, invalid.status);
     // every link of the group carries the same envelope
@@ -430,7 +432,7 @@ app.post('/group', rateLimitMiddleware(5, 60), async (c) => {
     // Create group message with multiple links
     const groupData = await createGroupMessage(
       c.env.DB,
-      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null, envelope: envelope.value },
+      { encryptedData, iv, salt, expiresIn: expiresIn ? Number(expiresIn) : null, authHash: authTag ? await sha256hex(authTag) : null, envelope: envelope.value, kdf: body.kdf ?? 1 },
       { recipientCount, maxViews, burnOnFirstView }
     );
 
@@ -484,6 +486,7 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
     const look = await envelopeLook(c, result.envelope);
     return c.json({
       salt: result.salt,
+      kdf: result.kdf ?? 1,
       expiresAt: result.expires_at,
       createdAt: result.created_at,
       totpRequired: result.require_2fa === 1,

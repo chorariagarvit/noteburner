@@ -96,9 +96,11 @@ async function remember(request, response) {
 async function networkFirst(request) {
   try {
     const response = await fetch(request);
-    // Never persist capability URLs (/m/<token>), reset/verify links, or error pages on the device
-    const path = new URL(request.url).pathname;
-    const sensitive = path.startsWith('/m/') || path.startsWith('/reset-password') || path.startsWith('/verify-email');
+    // Never persist capability URLs (/m/<token>), reset/verify/invite links, anything with a query (it can carry a
+    // token or a draft), or error pages on the device
+    const { pathname, search } = new URL(request.url);
+    const path = pathname.toLowerCase();
+    const sensitive = !!search || ['/m/', '/reset-password', '/verify-email', '/team-invite'].some((start) => path.startsWith(start));
     if (!sensitive && response.ok && isHttp(request.url)) {
       void remember(request, response.clone());
     }

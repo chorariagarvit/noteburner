@@ -43,3 +43,12 @@ test('analytics never receives capability URLs or one-time tokens', () => {
   assert.equal(sanitizedPath('/pricing'), '/pricing');
   assert.equal(sanitizedPath('/'), '/');
 });
+
+test('a message opens only with the key derivation it was made with; new ones use more rounds', async () => {
+  const { KDF_VERSION } = await import('../src/utils/crypto.js');
+  assert.equal(KDF_VERSION, 2);
+  const made = await encryptMessage('hello', 'pw-for-kdf', KDF_VERSION);
+  assert.equal(await decryptMessage(made.encryptedData, made.iv, made.salt, 'pw-for-kdf', KDF_VERSION), 'hello');
+  await assert.rejects(decryptMessage(made.encryptedData, made.iv, made.salt, 'pw-for-kdf'));
+  assert.notEqual(await deriveAuthTag('pw-for-kdf', made.salt, 2), await deriveAuthTag('pw-for-kdf', made.salt));
+});
