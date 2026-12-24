@@ -142,6 +142,11 @@ async function enforceAuthTag(c, message) {
   if (message.custom_slug) return matches ? slugGuessesLeft(c, message) : throttleSlugGuess(c, message);
   if (matches) return null;
 
+  return countWrongPassword(c, message);
+}
+
+/** A wrong password on a random-token link: counted against the message, which is destroyed at its limit. */
+async function countWrongPassword(c, message) {
   const tooMany = await overGuessBudget(c, 'badtag', 20, 600);
   if (tooMany) return tooMany;
 
