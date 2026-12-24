@@ -7,7 +7,7 @@ import { incrementStat } from '../utils/stats.js';
 import { bumpTeamStat } from '../utils/teamStats.js';
 import { validateSlug, sanitizeSlug, isSlugAvailable } from '../utils/slugValidation.js';
 import { emitWebhookEvent } from '../utils/webhooks.js';
-import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, markMediaForCleanup, parseFileList } from '../utils/messageHelpers.js';
+import { getMessageByIdentifier, deleteMessageByIdentifier, deleteExpiredMessage, retireMessage, markMediaForCleanup, parseFileList } from '../utils/messageHelpers.js';
 import { createGroupMessage, claimGroupView, incrementGroupAccess } from '../utils/groupMessages.js';
 import { sha256hex } from '../utils/password.js';
 import { readCountry } from '../utils/geo.js';
@@ -16,11 +16,12 @@ import { sealSecret, openSecret, canSealSecrets } from '../utils/secretBox.js';
 import { ownSealId, withFlameSeal } from '../utils/envelope.js';
 import { checkEnvelope } from '../utils/envelopeCheck.js';
 import { chargeStorage, chargeAppToken } from '../utils/storageBudget.js';
+import { overBudget } from '../utils/budget.js';
 import { validateSession } from '../utils/session.js';
 import { denyIfRestricted, recordFailure, geoVerdict } from '../utils/protections.js';
 import { limitOrUnlimited, flag, validIvOrSalt, MAX_ENCRYPTED_CHARS, MAX_EXPIRY_SECONDS, DEFAULT_EXPIRY_SECONDS, MAX_GROUP_TOTAL_CHARS } from '../utils/messageOptions.js';
 import crypto from 'node:crypto';
-import { generateTOTPSecret, generateTOTPUri, verifyTOTP, createTotpProof, verifyTotpProof } from '../utils/totp.js';
+import { generateTOTPSecret, generateTOTPUri, matchTOTPStep, createTotpProof, verifyTotpProof } from '../utils/totp.js';
 
 const app = new Hono();
 
@@ -94,6 +95,35 @@ async function overGuessBudget(c, kind, limit, windowSeconds) {
   return null;
 }
 
+const SLUG_WINDOW = 3600;
+const SLUG_GUESSES_PER_MESSAGE = 50; // from everyone together, per window
+
+/** Guesses one address gets at one custom-URL message: the sender's limit (10 when unlimited). */
+const slugGuessLimit = (message) => (message.max_password_attempts < 0 ? 10 : message.max_password_attempts || 3);
+
+const lockedOut = (c) => c.json({ error: 'Too many incorrect attempts. Please try again in an hour.', code: 'TOO_MANY_GUESSES' }, 429);
+
+/** Before a right password is honoured: an address that used up its guesses gets no more tries at all. */
+async function slugGuessesLeft(c, message) {
+  // cost 0 reads the budget without spending it
+  const spent = await overBudget(c.env, `slug-try:${message.token}:${rateLimitIp(c.req)}`, slugGuessLimit(message) - 1, SLUG_WINDOW, 0);
+  return spent ? lockedOut(c) : null;
+}
+
+/**
+ * A wrong password on a custom-URL message. It is never destroyed for this: anyone can find such a URL, and
+ * destroying would let a stranger delete other people's messages. The guesser is locked out instead.
+ */
+async function throttleSlugGuess(c, message) {
+  const tooMany = await overGuessBudget(c, 'badtag', 20, 600);
+  if (tooMany) return tooMany;
+  const limit = slugGuessLimit(message);
+  if (await overBudget(c.env, `slug-try:${message.token}:${rateLimitIp(c.req)}`, limit, SLUG_WINDOW)) return lockedOut(c);
+  if (await overBudget(c.env, `slug-try:${message.token}`, SLUG_GUESSES_PER_MESSAGE, SLUG_WINDOW)) return lockedOut(c);
+  const suspicious = await recordFailure(c, message, 'password'); // destroys only if the sender asked for that
+  return suspicious || c.json({ error: 'Incorrect password.', code: 'BAD_AUTH_TAG' }, 401);
+}
+
 /**
  * Enforce the password-derived auth tag server-side.
  * Wrong tags count against max_password_attempts (atomic D1 increment); the message is
@@ -107,7 +137,10 @@ async function enforceAuthTag(c, message) {
   if (!tag) {
     return c.json({ error: 'Password proof required', code: 'AUTH_TAG_REQUIRED' }, 401);
   }
-  if (safeEqualStr(await sha256hex(tag), message.auth_hash)) return null;
+  const matches = safeEqualStr(await sha256hex(tag), message.auth_hash);
+  // A custom URL can be guessed, so its message must survive strangers: see throttleSlugGuess
+  if (message.custom_slug) return matches ? slugGuessesLeft(c, message) : throttleSlugGuess(c, message);
+  if (matches) return null;
 
   const tooMany = await overGuessBudget(c, 'badtag', 20, 600);
   if (tooMany) return tooMany;
@@ -161,6 +194,10 @@ app.get('/check-slug/:slug', rateLimitMiddleware(30, 60), async (c) => {
       });
     }
     
+    // It says whether a URL is in use, so asking is rationed like any other guess
+    const tooMany = await overGuessBudget(c, 'slugcheck', 60, 600);
+    if (tooMany) return tooMany;
+
     // Check availability
     const available = await isSlugAvailable(c.env.DB, sanitized);
     
@@ -428,7 +465,7 @@ app.get('/:identifier/meta', rateLimitMiddleware(60, 60), async (c) => {
     const identifier = c.req.param('identifier');
     const result = await getMessageByIdentifier(c.env.DB, identifier, { includeSecrets: true });
     if (!result) {
-      return c.json({ error: 'Message not found or already accessed' }, 404);
+      return (await overGuessBudget(c, 'miss', 30, 600)) || c.json({ error: 'Message not found or already accessed' }, 404);
     }
     if (result.expires_at && Date.now() > result.expires_at) {
       await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result);
@@ -517,7 +554,8 @@ app.get('/:identifier', async (c) => {
     ).bind(result.token).first();
     // A group link also needs one of the group's views
     if (!claimed || (result.group_id && !(await claimGroupView(c.env.DB, result.group_id, result.token)))) {
-      if (await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, result)) {
+      // the reader who used the views up may still be downloading: the files get the usual grace period
+      if (await retireMessage(c.env.DB, result)) {
         await emitWebhookEvent(c, result.user_id, 'message.burned', { message_id: result.token, reason: 'views_exhausted' });
       }
       return c.json({ error: 'This message has already been viewed and is destroyed.', code: 'ALREADY_VIEWED' }, 410);
@@ -560,15 +598,29 @@ async function burnForTotpGuesses(c, identifier, result) {
   return c.json({ error: 'Too many 2FA attempts. The message has been destroyed.', code: 'BURNED_2FA' }, 410);
 }
 
-// A wrong 2FA code: count it against the per-IP limit unless it already burned the message
-async function rejectTotpGuess(c, result, kv, attemptsKey) {
+// A wrong (or already used) 2FA code
+async function rejectTotpGuess(c, result) {
   const suspicious = await recordFailure(c, result, 'totp');
-  if (suspicious) return suspicious;
-  if (kv) {
-    const count = await readAttemptCount(kv, attemptsKey);
-    await kv.put(attemptsKey, String(count + 1), { expirationTtl: 300 });
+  return suspicious || c.json({ error: 'Invalid or expired code. Please try again.' }, 401);
+}
+
+/**
+ * Count one 2FA guess, before the code is looked at. Returns a Response when no guess is left, else null.
+ * Random-token links are destroyed after 10 guesses in all. A custom URL can be found by strangers, so its
+ * message is only locked for a while.
+ */
+async function spendTotpGuess(c, identifier, result) {
+  const slow = () => c.json({ error: 'Too many attempts. Please try again later.' }, 429);
+  // per address (an IPv6 /64 counts as one), counted atomically
+  if (await overBudget(c.env, `totp:${result.token}:${rateLimitIp(c.req)}`, 5, 300)) return slow();
+  if (result.custom_slug) {
+    return (await overBudget(c.env, `totp:${result.token}`, 20, 3600)) ? slow() : null;
   }
-  return c.json({ error: 'Invalid or expired code. Please try again.' }, 401);
+  const counted = await c.env.DB.prepare(
+    `UPDATE messages SET totp_attempts = totp_attempts + 1
+     WHERE token = ? AND accessed = 0 RETURNING totp_attempts`
+  ).bind(result.token).first();
+  return counted && counted.totp_attempts > 10 ? burnForTotpGuesses(c, identifier, result) : null;
 }
 
 // Verify TOTP code for 2FA-protected messages
@@ -603,31 +655,16 @@ app.post('/:identifier/verify-totp', async (c) => {
     const restricted = await denyIfRestricted(c, result);
     if (restricted) return restricted;
 
-    // Atomic per-message cap across ALL IPs: burn the message after 10 total guesses
-    const counted = await c.env.DB.prepare(
-      `UPDATE messages SET totp_attempts = totp_attempts + 1
-       WHERE token = ? AND accessed = 0 RETURNING totp_attempts`
-    ).bind(result.token).first();
-    if (counted && counted.totp_attempts > 10) return burnForTotpGuesses(c, identifier, result);
+    const spent = await spendTotpGuess(c, identifier, result);
+    if (spent) return spent;
 
-    // Per-IP brute-force protection: max 5 attempts per 5 minutes
-    const kv = c.env.CACHE;
-    const clientIp = c.req.header('CF-Connecting-IP') || 'unknown';
-    const attemptsKey = `totp_attempts:${identifier}:${clientIp}`;
-    if (kv && (await readAttemptCount(kv, attemptsKey)) >= 5) {
-      return c.json({ error: 'Too many attempts. Please try again later.' }, 429);
-    }
-
-    // Verify TOTP code
+    // Verify TOTP code, one window of drift either way (±30s). A code works once: its time step is remembered
     const totpSecret = await openSecret(c.env, result.totp_secret, result.token);
-    const isValid = verifyTOTP(code, totpSecret, 1); // Allow 1 window drift (±30s)
-
-    if (!isValid) return rejectTotpGuess(c, result, kv, attemptsKey);
-
-    // TOTP verified — clear attempt counter
-    if (kv) {
-      await kv.delete(attemptsKey);
-    }
+    const step = matchTOTPStep(code, totpSecret, 1);
+    const fresh = step !== null && (await c.env.DB.prepare(
+      `UPDATE messages SET totp_last_step = ?1 WHERE token = ?2 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING token`
+    ).bind(step, result.token).first());
+    if (!fresh) return rejectTotpGuess(c, result);
 
     return c.json({
       success: true,
@@ -653,6 +690,13 @@ app.delete('/:identifier', async (c) => {
 
     const denied = await authorizeBurn(c, identifier);
     if (denied) return denied;
+
+    // An expired message is already gone: its files do not get the grace period a reader's burn gives them
+    const stored = await getMessageByIdentifier(c.env.DB, identifier);
+    if (stored?.expires_at && Date.now() > stored.expires_at) {
+      await deleteExpiredMessage(c.env.DB, c.env.MEDIA_BUCKET, identifier, stored);
+      return c.json({ error: 'Message has expired' }, 410);
+    }
 
     // Atomically mark as accessed and get message to prevent race condition
     const result = await deleteMessageByIdentifier(c.env.DB, identifier);
@@ -699,12 +743,6 @@ app.delete('/:identifier', async (c) => {
     return c.json({ error: 'Failed to delete message' }, 500);
   }
 });
-
-/** Current failed-attempt count stored in KV under `key` (0 when absent). */
-async function readAttemptCount(kv, key) {
-  const attempts = await kv.get(key);
-  return attempts ? Number.parseInt(attempts, 10) : 0;
-}
 
 /**
  * Decide whether the caller may burn a message. Returns an error Response, or null when allowed.

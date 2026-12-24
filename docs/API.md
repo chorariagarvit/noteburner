@@ -42,7 +42,7 @@ API keys and sessions are shown once at creation and stored hashed.
 }
 ```
 
-`expiresIn` is seconds (1 second to 30 days; omit for the 30-day maximum). `maxViews` and `maxPasswordAttempts` are 1 to 10, or `-1` for unlimited. `require2FA` adds a TOTP secret to the response.
+`expiresIn` is seconds (1 second to 30 days; omit for the 30-day maximum). `maxViews` and `maxPasswordAttempts` are 1 to 10, or `-1` for unlimited. A message with a `customSlug` is never destroyed by wrong passwords or 2FA codes (anyone can find such a URL): the guessing address is locked out for an hour instead. `require2FA` adds a TOTP secret to the response.
 
 `customSlug` is 6 to 20 characters (letters, numbers, hyphens, underscores) and **must come with an `authTag`**: a chosen URL is far easier to guess than a random token, so it cannot be the only secret (`400 SLUG_NEEDS_PASSWORD`). Slugs created before this rule keep working. The ciphertext is limited to about 1.4 MB.
 

@@ -9,7 +9,9 @@ export function rateLimitMiddleware(limit = 10, windowSeconds = 60) {
   return async (c, next) => {
     const ip = rateLimitIp(c.req);
     // One bucket per route: two endpoints with the same numbers (say 5 a minute) must not use up each other's allowance
-    const key = `rl:ip:${ip}:${c.req.method}:${routePath(c)}:${limit}:${windowSeconds}`;
+    // HEAD runs the GET handler, so it spends the same allowance
+    const method = c.req.method === 'HEAD' ? 'GET' : c.req.method;
+    const key = `rl:ip:${ip}:${method}:${routePath(c)}:${limit}:${windowSeconds}`;
 
     let result;
     try {

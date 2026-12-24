@@ -537,8 +537,7 @@ test.describe('Your own seal', () => {
     await expect(page.getByText('Thank you. The report was sent.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Report this seal' })).toHaveCount(0);   // it was reported once from here
 
-    expect((await reportFrom(randomIp())).status()).toBe(200);
-    expect((await reportFrom(randomIp())).status()).toBe(200);   // the third different person
+    for (let i = 0; i < 4; i++) expect((await reportFrom(randomIp())).status()).toBe(200);   // up to the fifth different person
     await page.reload();
     await expect(page.getByRole('button', { name: 'Break the seal to open the envelope' })).toBeVisible();
     await expect(page.locator('.nbe .seal-half.r path.wax-glyph')).not.toHaveAttribute('d', SEAL);   // the flame
@@ -570,7 +569,7 @@ test.describe('Your own seal', () => {
   test('the owner of a switched-off seal is told in Studio, and it is not offered any more', async ({ page, request }) => {
     const owner = await signedIn(page, request);
     await request.post(`${API}/seals`, { headers: owner.headers, data: { pathD: 'M30 30L70 30L70 70L30 70Z' } }).then((r) => r.json()).then(async ({ seal }) => {
-      for (let i = 0; i < 3; i++) await request.post(`${API}/seals/report`, { headers: { 'CF-Connecting-IP': randomIp() }, data: { sealId: seal.id } });
+      for (let i = 0; i < 5; i++) await request.post(`${API}/seals/report`, { headers: { 'CF-Connecting-IP': randomIp() }, data: { sealId: seal.id } });
     });
     await openSealTab(page);
     await expect(page.getByRole('alert').filter({ hasText: 'switched off' })).toBeVisible();

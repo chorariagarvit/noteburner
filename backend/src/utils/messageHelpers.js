@@ -75,6 +75,17 @@ export async function deleteExpiredMessage(db, mediaBucket, identifier, message)
 }
 
 /**
+ * Remove a message whose views are used up. Its files are queued, not deleted: whoever opened it last may still
+ * be downloading them. @returns {Promise<boolean>} true when this call removed the row
+ */
+export async function retireMessage(db, message) {
+  const deleted = await db.prepare(`DELETE FROM messages WHERE token = ?`).bind(message.token).run();
+  if ((deleted?.meta?.changes ?? 1) === 0) return false;
+  await markMediaForCleanup(db, message.media_files);
+  return true;
+}
+
+/**
  * DON'T delete media files immediately - allow grace period for large file downloads.
  * Track files in D1 for cleanup after 24 hours (avoids re-uploading large files to R2).
  * @returns {Promise<number>} number of files marked

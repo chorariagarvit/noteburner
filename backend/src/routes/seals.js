@@ -5,6 +5,7 @@ import { consume } from '../utils/rateLimitStore.js';
 import { parseSealPath } from '../utils/sealPath.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
 import { rateLimitIp } from '../utils/clientIp.js';
+import { validateSession } from '../utils/session.js';
 import { ipFingerprint } from '../utils/ipPrivacy.js';
 
 /**
@@ -16,6 +17,8 @@ const router = new Hono();
 
 /** How many different people must report a seal before it is switched off. */
 export const HIDE_AT_REPORTS = 3;
+/** Reports without an account are cheap to make from several addresses, so it takes more of them. */
+export const HIDE_AT_ANONYMOUS_REPORTS = 5;
 const MAX_REASON = 200;
 const UPLOADS_PER_DAY = 3;
 const DAY_SECONDS = 24 * 60 * 60;
@@ -30,7 +33,7 @@ router.get('/mine', requireAuth, async (c) => {
 /**
  * POST /api/seals/report { sealId, reason? }: a recipient reports a seal. Anyone can; one person counts once (a keyed hash of
  * their address is the only thing kept); a few reports a minute per address. At HIDE_AT_REPORTS different people the seal is
- * switched off. The answer never says how many reports there are.
+ * switched off (verified accounts), or at HIDE_AT_ANONYMOUS_REPORTS addresses. The answer never says how many there are.
  */
 router.post('/report', rateLimitMiddleware(5, 60), async (c) => {
   let body;
@@ -45,11 +48,16 @@ router.post('/report', rateLimitMiddleware(5, 60), async (c) => {
   const exists = await c.env.DB.prepare('SELECT 1 AS ok FROM user_seals WHERE id = ?').bind(sealId).first();
   if (!exists) return c.json({ error: 'That seal does not exist any more', code: 'SEAL_NOT_FOUND' }, 404);
 
-  const reporter = await ipFingerprint(c.env, rateLimitIp(c.req));
+  const token = c.req.header('Authorization')?.replace('Bearer ', '') || c.req.header('X-Session-Token');
+  const session = token ? await validateSession(c.env.DB, token) : null;
+  const account = session ? await c.env.DB.prepare('SELECT 1 AS ok FROM users WHERE id = ? AND email_verified = 1').bind(session.userId).first() : null;
+  const reporter = account ? `account:${session.userId}` : await ipFingerprint(c.env, rateLimitIp(c.req));
   await c.env.DB.prepare('INSERT OR IGNORE INTO seal_reports (id, seal_id, reporter, reason, created_at) VALUES (?, ?, ?, ?, ?)')
     .bind(nanoid(16), sealId, reporter, reason?.trim() || null, Date.now()).run();
-  const { n } = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM seal_reports WHERE seal_id = ?').bind(sealId).first();
-  if (n >= HIDE_AT_REPORTS) await c.env.DB.prepare('UPDATE user_seals SET hidden = 1 WHERE id = ?').bind(sealId).run();
+  const { n, verified } = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n, COALESCE(SUM(reporter LIKE 'account:%'), 0) AS verified FROM seal_reports WHERE seal_id = ?"
+  ).bind(sealId).first();
+  if (verified >= HIDE_AT_REPORTS || n >= HIDE_AT_ANONYMOUS_REPORTS) await c.env.DB.prepare('UPDATE user_seals SET hidden = 1 WHERE id = ?').bind(sealId).run();
   return c.json({ success: true });
 });
 

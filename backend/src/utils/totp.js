@@ -91,26 +91,31 @@ export function generateTOTP(secret, time = Date.now(), window = 30) {
 }
 
 /**
- * Verify TOTP code against secret
+ * The 30-second time step whose code this is, or null when it is no code of the current window.
  * @param {string} code - 6-digit code to verify
  * @param {string} secret - Base32 encoded secret
- * @param {number} window - Number of time windows to check (default: 1)
- * @returns {boolean} True if code is valid
+ * @param {number} window - Number of time windows to check either way (default: 1)
+ * @returns {number|null}
  */
-export function verifyTOTP(code, secret, window = 1) {
+export function matchTOTPStep(code, secret, window = 1) {
   const now = Date.now();
   const timeWindow = 30000; // 30 seconds in milliseconds
-  let valid = false;
+  let step = null;
 
   // Check every window (no early exit) with constant-time comparison
   for (let i = -window; i <= window; i++) {
     const testCode = generateTOTP(secret, now + (i * timeWindow));
     if (safeEqual(testCode, code)) {
-      valid = true;
+      step = Math.floor((now + i * timeWindow) / timeWindow);
     }
   }
 
-  return valid;
+  return step;
+}
+
+/** Verify TOTP code against secret. */
+export function verifyTOTP(code, secret, window = 1) {
+  return matchTOTPStep(code, secret, window) !== null;
 }
 
 const PROOF_TTL_MS = 10 * 60 * 1000;

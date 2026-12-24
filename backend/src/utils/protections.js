@@ -15,6 +15,8 @@ import { readCountry } from './geo.js';
 import { deleteExpiredMessage } from './messageHelpers.js';
 import { incrementStat } from './stats.js';
 import { bumpTeamStat } from './teamStats.js';
+import { overBudget } from './budget.js';
+import { rateLimitIp } from './clientIp.js';
 
 const SUSPICION_WINDOW = '-10 minutes';
 
@@ -71,7 +73,10 @@ export async function denyIfRestricted(c, message) {
   }
 
   if (message.require_geo_match && (!country || country !== message.creator_country)) {
-    await logEvent(c, message, 'geo_blocked', country);
+    // repeats from one address are not worth a row each
+    if (!(await overBudget(c.env, `geo-log:${message.token}:${rateLimitIp(c.req)}`, 5, 3600))) {
+      await logEvent(c, message, 'geo_blocked', country);
+    }
     if (autoBurnEnabled) {
       return autoBurn(c, message, 'Access attempt from outside the allowed country', country);
     }

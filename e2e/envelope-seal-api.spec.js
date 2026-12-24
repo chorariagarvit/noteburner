@@ -165,7 +165,7 @@ test.describe('Reporting a seal of your own', () => {
     expect((await report(request, 'NoSuchSeal012345')).status()).toBe(404);
   });
 
-  test('one person counts once; three different people switch the seal off everywhere', async ({ request }) => {
+  test('one person counts once; five different anonymous people switch the seal off everywhere', async ({ request }) => {
     const owner = await newUser(request);
     const { id } = (await (await save(request, owner, STAR)).json()).seal;
     const code = `cream.dots.seal-${id}.classic`;
@@ -178,8 +178,9 @@ test.describe('Reporting a seal of your own', () => {
     expect(await meta(request, m)).toMatchObject({ envelope: code, sealPath: STAR });
 
     expect((await report(request, id, {}, '10.20.30.41')).status()).toBe(200);
-    expect((await mine()).hidden).toBe(false);                                                     // two people: not yet
-    expect((await report(request, id, { reason: 'Misleading' })).status()).toBe(200);              // the third
+    for (let i = 0; i < 2; i++) expect((await report(request, id)).status()).toBe(200);
+    expect((await mine()).hidden).toBe(false);                                                     // four people: not yet
+    expect((await report(request, id, { reason: 'Misleading' })).status()).toBe(200);              // the fifth
     expect((await mine()).hidden).toBe(true);
 
     expect(await meta(request, m)).toMatchObject({ envelope: 'cream.dots.flame.classic', sealPath: null });   // letters already sealed show the flame
@@ -188,10 +189,21 @@ test.describe('Reporting a seal of your own', () => {
     expect((await again.json()).code).toBe('SEAL_HIDDEN');
   });
 
+  test('three reports from verified accounts are enough', async ({ request }) => {
+    const owner = await newUser(request);
+    const { id } = (await (await save(request, owner, STAR)).json()).seal;
+    for (let i = 0; i < 3; i++) {
+      const reporter = await newUser(request);
+      const res = await request.post(`${API}/seals/report`, { headers: { ...reporter.headers, 'CF-Connecting-IP': randomIp() }, data: { sealId: id } });
+      expect(res.status()).toBe(200);
+    }
+    expect((await (await request.get(`${API}/seals/mine`, { headers: owner.headers })).json()).seal.hidden).toBe(true);
+  });
+
   test('uploading another seal starts clean, and deleting removes the reports', async ({ request }) => {
     const owner = await newUser(request);
     const first = (await (await save(request, owner, STAR)).json()).seal;
-    for (const ip of ['10.20.31.1', '10.20.31.2', '10.20.31.3']) await report(request, first.id, {}, ip);
+    for (const ip of ['10.20.31.1', '10.20.31.2', '10.20.31.3', '10.20.31.4', '10.20.31.5']) await report(request, first.id, {}, ip);
     expect((await (await request.get(`${API}/seals/mine`, { headers: owner.headers })).json()).seal.hidden).toBe(true);
 
     const second = (await (await save(request, owner, SQUARE)).json()).seal;
