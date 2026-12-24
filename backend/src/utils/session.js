@@ -32,12 +32,14 @@ export function generateSessionToken() {
  * @returns {Promise<Object>} - Session data
  */
 const ROTATION_GRACE_MS = 60 * 1000;
+const MAX_SESSIONS_PER_USER = 30;
 
 export async function createSession(db, userId, options = {}) {
   const {
     rememberMe = false,
     ipAddress = null,
-    userAgent = null
+    userAgent = null,
+    familyId = crypto.randomUUID() // every session rotated out of one login shares it
   } = options;
 
   const sessionToken = generateSessionToken();
@@ -45,9 +47,15 @@ export async function createSession(db, userId, options = {}) {
   const expiresAt = new Date(Date.now() + expiryMs).toISOString();
 
   await db.prepare(`
-    INSERT INTO sessions (session_token, user_id, expires_at, ip_address, user_agent, remember_me)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).bind(await sha256hex(sessionToken), userId, expiresAt, ipAddress, userAgent, rememberMe ? 1 : 0).run();
+    INSERT INTO sessions (session_token, user_id, expires_at, ip_address, user_agent, remember_me, family_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).bind(await sha256hex(sessionToken), userId, expiresAt, ipAddress, userAgent, rememberMe ? 1 : 0, familyId).run();
+
+  // no account keeps more than this many; the oldest make room
+  await db.prepare(`
+    DELETE FROM sessions WHERE user_id = ?1 AND rowid NOT IN (
+      SELECT rowid FROM sessions WHERE user_id = ?1 ORDER BY rowid DESC LIMIT ?2)
+  `).bind(userId, MAX_SESSIONS_PER_USER).run();
 
   return {
     sessionToken,
@@ -82,8 +90,8 @@ export async function validateSession(db, sessionToken) {
   // Check if session has expired
   const expiresAt = new Date(session.expires_at);
   if (expiresAt < new Date()) {
-    // Session expired, delete it
-    await revokeSession(db, sessionToken);
+    // Session expired, delete it (this one only: a rotated-out token expiring must not end its successor)
+    await db.prepare('DELETE FROM sessions WHERE session_token = ?').bind(hashed).run();
     return null;
   }
 
@@ -121,12 +129,16 @@ export async function refreshSession(db, sessionToken) {
   // the real client next refreshes. The old one keeps working for a short grace period, so two tabs that
   // refresh at the same moment, or a response that never arrived, do not sign the user out.
   const oldHash = await sha256hex(sessionToken);
-  const old = await db.prepare('SELECT ip_address, user_agent FROM sessions WHERE session_token = ?').bind(oldHash).first();
+  const old = await db.prepare('SELECT ip_address, user_agent, family_id FROM sessions WHERE session_token = ?').bind(oldHash).first();
   const fresh = await createSession(db, session.userId, {
     rememberMe: session.rememberMe,
     ipAddress: old?.ip_address ?? null,
-    userAgent: old?.user_agent ?? null
+    userAgent: old?.user_agent ?? null,
+    familyId: old?.family_id ?? crypto.randomUUID()
   });
+  // a session from before families existed joins its successor's, so logging out ends both
+  await db.prepare('UPDATE sessions SET family_id = (SELECT family_id FROM sessions WHERE session_token = ?) WHERE session_token = ?')
+    .bind(await sha256hex(fresh.sessionToken), oldHash).run();
   const graceUntil = new Date(Date.now() + ROTATION_GRACE_MS).toISOString();
   await db.prepare('UPDATE sessions SET expires_at = MIN(expires_at, ?) WHERE session_token = ?').bind(graceUntil, oldHash).run();
 
@@ -140,9 +152,12 @@ export async function refreshSession(db, sessionToken) {
  * @returns {Promise<void>}
  */
 export async function revokeSession(db, sessionToken) {
+  const hashed = await sha256hex(sessionToken);
+  // and every session rotated from the same login: a copy someone else refreshed ends here too
   await db.prepare(`
-    DELETE FROM sessions WHERE session_token = ?
-  `).bind(await sha256hex(sessionToken)).run();
+    DELETE FROM sessions WHERE session_token = ?1
+       OR family_id = (SELECT family_id FROM sessions WHERE session_token = ?1)
+  `).bind(hashed).run();
 }
 
 /**
@@ -151,7 +166,8 @@ export async function revokeSession(db, sessionToken) {
 export async function revokeSessionById(db, userId, sessionId) {
   if (!/^[0-9a-f]{16}$/.test(sessionId || '')) return false;
   const result = await db.prepare(`
-    DELETE FROM sessions WHERE user_id = ? AND session_token LIKE ? || '%'
+    DELETE FROM sessions WHERE user_id = ?1 AND (session_token LIKE ?2 || '%'
+       OR family_id IN (SELECT family_id FROM sessions WHERE user_id = ?1 AND session_token LIKE ?2 || '%'))
   `).bind(userId, sessionId).run();
   return (result.meta.changes || 0) > 0;
 }

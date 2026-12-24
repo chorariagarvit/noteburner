@@ -17,7 +17,8 @@ import { createSession, revokeSessionById, revokeSession, revokeAllUserSessions,
 import { sendVerificationEmail, sendAccountExistsEmail, sendPasswordResetEmail } from '../utils/email.js';
 import { requireAuth, getUserId } from '../middleware/requireAuth.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
-import { isEmailShaped, MAX_EMAIL_LENGTH } from '../utils/strings.js';
+import { isEmailShaped, MAX_EMAIL_LENGTH, plainName } from '../utils/strings.js';
+import { overBudget } from '../utils/budget.js';
 import { revokeApiAccess } from '../utils/apiAccess.js';
 import { markMediaForCleanup } from '../utils/messageHelpers.js';
 import { eachInOrder } from '../utils/sequence.js';
@@ -29,6 +30,58 @@ let dummyHashPromise = null;
 function getDummyHash() {
   dummyHashPromise ??= hashPassword(nanoid(32));
   return dummyHashPromise;
+}
+
+const LOCK_AFTER = 5;
+const FIRST_LOCK_MS = 15 * 60 * 1000;
+const LONGEST_LOCK_MS = 24 * 3600 * 1000;
+/** 15 minutes at the 5th failure in a row, doubling every further 5, up to a day. */
+const lockFor = (failures) => Math.min(FIRST_LOCK_MS * 2 ** (Math.floor(failures / LOCK_AFTER) - 1), LONGEST_LOCK_MS);
+
+// From this moment signup refused passwords over bcrypt's 72 bytes, so a longer one cannot be a real password of
+// an account made since (it would only match by sharing its first 72 bytes)
+const LONG_PASSWORDS_REFUSED_SINCE = '2026-12-08 10:47:08';
+const impossiblyLong = (password, user) =>
+  new TextEncoder().encode(password).length > 72 && user.created_at >= LONG_PASSWORDS_REFUSED_SINCE;
+
+/** A few mails of one kind to one address an hour, whoever asks. */
+async function mailBoxFull(env, kind, email) {
+  return overBudget(env, `mail-${kind}:${await sha256hex(email)}`, 3, 3600);
+}
+
+const invalidCredentials = (c) => c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+
+/** Has this address failed for this account too often since its last successful login? */
+async function addressSpent(db, email, ipAddress) {
+  if (!ipAddress) return false;
+  const { n } = await db.prepare(`
+    SELECT COUNT(*) AS n FROM login_attempts
+    WHERE email = ?1 AND ip_address = ?2 AND success = 0 AND attempted_at > datetime('now', '-1 hour')
+      AND id > COALESCE((SELECT MAX(id) FROM login_attempts WHERE email = ?1 AND success = 1), 0)
+  `).bind(email, ipAddress).first();
+  return n >= LOCK_AFTER;
+}
+
+/** Has this account been logged in to from this address before? */
+async function knownAddress(db, email, ipAddress) {
+  if (!ipAddress) return false;
+  return !!(await db.prepare('SELECT 1 AS known FROM login_attempts WHERE email = ? AND ip_address = ? AND success = 1 LIMIT 1')
+    .bind(email, ipAddress).first());
+}
+
+/** Count a wrong password; from the 5th in a row the account locks, for longer each time round. */
+async function countFailure(db, user, ipAddress) {
+  const { failed_login_attempts: failures } = await db.prepare(
+    'UPDATE users SET failed_login_attempts = failed_login_attempts + 1 WHERE id = ? RETURNING failed_login_attempts'
+  ).bind(user.id).first();
+  if (failures >= LOCK_AFTER) {
+    await db.prepare('UPDATE users SET locked_until = ? WHERE id = ?')
+      .bind(new Date(Date.now() + lockFor(failures)).toISOString(), user.id).run();
+  }
+  await db.prepare(`
+    INSERT INTO login_attempts (email, ip_address, success, error_message)
+    VALUES (?, ?, 0, 'Invalid password')
+  `).bind(user.email, ipAddress).run();
 }
 
 const router = new Hono();
@@ -94,9 +147,14 @@ router.post('/signup', rateLimitMiddleware(5, 600), async (c) => {
       }
     }
 
-    const emailSent = created
-      ? await sendVerificationEmail(c.env, normalizedEmail, displayName || email.split('@')[0], verificationToken)
-      : await sendAccountExistsEmail(c.env, normalizedEmail, existingUser?.display_name || displayName || email.split('@')[0]);
+    // Neither mail greets with the name typed here: whoever typed it may not own the address. An address that
+    // has had a few of these gets no more for a while, and the answer stays the same
+    let emailSent = true;
+    if (!(await mailBoxFull(c.env, 'signup', normalizedEmail))) {
+      emailSent = created
+        ? await sendVerificationEmail(c.env, normalizedEmail, null, verificationToken)
+        : await sendAccountExistsEmail(c.env, normalizedEmail, plainName(existingUser?.display_name));
+    }
 
     // Fallback: log generic message if email fails (dev mode)
     if (!emailSent) {
@@ -132,12 +190,11 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
 
     // Get user
     const user = await c.env.DB.prepare(`
-      SELECT id, email, password_hash, display_name, email_verified, failed_login_attempts, locked_until
+      SELECT id, email, password_hash, display_name, email_verified, locked_until, created_at
       FROM users
       WHERE email = ?
     `).bind(email.toLowerCase()).first();
 
-    // Record login attempt
     // Addresses are not stored: login attempts keep a keyed hash, sessions a coarse address (see utils/ipPrivacy.js)
     const rawIp = c.req.header('CF-Connecting-IP') || null;
     const ipAddress = await ipFingerprint(c.env, rawIp);
@@ -148,51 +205,23 @@ router.post('/login', rateLimitMiddleware(10, 300), async (c) => {
         INSERT INTO login_attempts (email, ip_address, success, error_message)
         VALUES (?, ?, 0, 'Email not found')
       `).bind(email.toLowerCase(), ipAddress).run();
-
-      await verifyPassword(password, await getDummyHash()); // constant-ish timing vs. real accounts
-      return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+      // as many writes as a real account costs, and the same hashing: timing says nothing
+      await c.env.DB.prepare('UPDATE users SET failed_login_attempts = failed_login_attempts WHERE id = ?').bind('').run();
+      await verifyPassword(password, await getDummyHash());
+      return invalidCredentials(c);
     }
 
-    // Locked accounts: anyone can lock an account by failing five times, so a lock must not keep the real owner
-    // out. The correct password from an address that has logged in to this account before still gets in; every
-    // other caller gets the same generic answer as for a wrong password (no account enumeration).
-    let passwordChecked = null;
-    if (user.locked_until) {
-      if (new Date(user.locked_until) > new Date()) {
-        passwordChecked = await verifyPassword(password, user.password_hash);
-        const trusted = passwordChecked && ipAddress && await c.env.DB.prepare(`
-          SELECT 1 AS known FROM login_attempts WHERE email = ? AND ip_address = ? AND success = 1 LIMIT 1
-        `).bind(user.email, ipAddress).first();
-        if (!trusted) {
-          return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
-        }
-      }
-      // The lock has expired, or the owner got in from a known address: start counting again
-      await c.env.DB.prepare(`
-        UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?
-      `).bind(user.id).run();
-    }
+    const passwordValid = (await verifyPassword(password, user.password_hash)) && !impossiblyLong(password, user);
 
-    // Verify password
-    const passwordValid = passwordChecked ?? await verifyPassword(password, user.password_hash);
-
-    if (!passwordValid) {
-      // Atomic increment (parallel guesses can't all read the same counter); lock at 5 failures
-      await c.env.DB.prepare(`
-        UPDATE users
-        SET failed_login_attempts = failed_login_attempts + 1,
-            locked_until = CASE WHEN failed_login_attempts + 1 >= 5
-                                THEN ? ELSE locked_until END
-        WHERE id = ?
-      `).bind(new Date(Date.now() + 15 * 60 * 1000).toISOString(), user.id).run();
-
-      // Log failed attempt
-      await c.env.DB.prepare(`
-        INSERT INTO login_attempts (email, ip_address, success, error_message)
-        VALUES (?, ?, 0, 'Invalid password')
-      `).bind(user.email, ipAddress).run();
-
-      return c.json({ error: 'Invalid email or password', code: 'INVALID_CREDENTIALS' }, 401);
+    // Anyone can lock an account, or use up an address's tries, so neither may keep the real owner out: the
+    // correct password from an address that has logged in to this account before still gets in. Every other
+    // caller gets the same generic answer as for a wrong password (no account enumeration).
+    const locked = !!user.locked_until && new Date(user.locked_until) > new Date();
+    if (locked || (await addressSpent(c.env.DB, user.email, ipAddress))) {
+      if (!passwordValid || !(await knownAddress(c.env.DB, user.email, ipAddress))) return invalidCredentials(c);
+    } else if (!passwordValid) {
+      await countFailure(c.env.DB, user, ipAddress);
+      return invalidCredentials(c);
     }
 
     // Password correct - reset failed attempts and update last login
@@ -256,7 +285,7 @@ router.post('/logout', requireAuth, async (c) => {
  * POST /api/auth/refresh
  * Refresh session token
  */
-router.post('/refresh', async (c) => {
+router.post('/refresh', rateLimitMiddleware(20, 300), async (c) => {
   try {
     const authHeader = c.req.header('Authorization');
     const sessionToken = authHeader?.replace('Bearer ', '') || c.req.header('X-Session-Token');
@@ -333,7 +362,7 @@ router.post('/resend-verification', requireAuth, rateLimitMiddleware(3, 3600), a
       await c.env.DB.prepare(
         'UPDATE users SET verification_token = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?'
       ).bind(await sha256hex(token), user.id).run();
-      await sendVerificationEmail(c.env, user.email, user.display_name || user.email.split('@')[0], token);
+      await sendVerificationEmail(c.env, user.email, null, token);
     }
     return c.json({ success: true, message: 'If your email still needs confirming, a new link has been sent.' });
   } catch (error) {
@@ -403,7 +432,7 @@ router.post('/forgot-password', rateLimitMiddleware(5, 300), async (c) => {
 
     // Always the same answer (don't reveal if email exists), and the same speed: for a real account the
     // token, the database writes and the email all happen AFTER the answer is sent, so response time says nothing
-    if (!user) return generic();
+    if (!user || (await mailBoxFull(c.env, 'reset', email.toLowerCase()))) return generic();
 
     const sendReset = async () => {
       try {
@@ -493,6 +522,10 @@ router.post('/reset-password', rateLimitMiddleware(5, 300), async (c) => {
     await c.env.DB.prepare(`
       UPDATE users SET password_hash = ?, failed_login_attempts = 0, locked_until = NULL WHERE id = ?
     `).bind(passwordHash, reset.user_id).run();
+
+    // The failures counted so far were against the old password
+    await c.env.DB.prepare('DELETE FROM login_attempts WHERE success = 0 AND email = (SELECT email FROM users WHERE id = ?)')
+      .bind(reset.user_id).run();
 
     // Revoke all existing sessions and invalidate any other outstanding reset links
     await revokeAllUserSessions(c.env.DB, reset.user_id);
@@ -589,7 +622,12 @@ router.delete('/account', requireAuth, async (c) => {
     }
 
     // Re-authenticate before permanent deletion
-    const user = await c.env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(userId).first();
+    // A stolen session must not turn into unlimited password guesses
+    if (await overBudget(c.env, `delete-account:${userId}`, LOCK_AFTER, FIRST_LOCK_MS / 1000)) {
+      return c.json({ error: 'Too many attempts. Please try again later.', code: 'TOO_MANY_ATTEMPTS' }, 429);
+    }
+
+    const user = await c.env.DB.prepare(`SELECT email, password_hash FROM users WHERE id = ?`).bind(userId).first();
     if (!user) {
       return c.json({ error: 'User not found', code: 'USER_NOT_FOUND' }, 404);
     }
@@ -598,6 +636,8 @@ router.delete('/account', requireAuth, async (c) => {
       return c.json({ error: 'Incorrect password', code: 'INVALID_PASSWORD' }, 403);
     }
 
+    // the login history, and with it which addresses are trusted, must not pass to a later account on this email
+    await c.env.DB.prepare('DELETE FROM login_attempts WHERE email = ?').bind(user.email).run();
     // api_keys has no FK to users, so remove them explicitly (keys must not outlive the account)
     await c.env.DB.prepare(`DELETE FROM api_keys WHERE user_id = ?`).bind(userId).run();
     // their own envelope seal goes with them, and the reports about it
