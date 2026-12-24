@@ -311,6 +311,7 @@
     "retentionLabel": "Data Retention Period (days)",
     "retentionHint": "Messages will be deleted after this period",
     "auditRetentionLabel": "Audit Log Retention (days)",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "Minimum Password Strength",
     "pwdNone": "No requirement",
     "pwdWeak": "Weak (6+ chars)",

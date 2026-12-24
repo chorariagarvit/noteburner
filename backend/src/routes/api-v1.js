@@ -30,7 +30,7 @@ async function requireApiKey(c, next) {
 
   // Verify API key and check if active
   const keyData = await c.env.DB.prepare(`
-    SELECT id, user_id, rate_limit, active, requests_today, last_reset_at
+    SELECT id, user_id, rate_limit, active, last_reset_at
     FROM api_keys
     WHERE key = ? AND active = 1
   `).bind(hashedKey).first();
@@ -39,41 +39,30 @@ async function requireApiKey(c, next) {
     return c.json({ error: 'Invalid or inactive API key', code: 'API_KEY_INVALID' }, 401);
   }
 
-  // Check rate limit
-  const now = new Date();
-  const lastReset = new Date(keyData.last_reset_at);
-  const hoursSinceReset = (now - lastReset) / (1000 * 60 * 60);
+  // A key made under a plan that has since ended gets today's plan limit, not its own
+  const { api_calls_limit: planLimit } = await planLimitsFor(c.env.DB, keyData.user_id);
+  const limit = planLimit >= 0 ? Math.min(keyData.rate_limit, planLimit) : keyData.rate_limit;
 
-  let requestsToday = keyData.requests_today;
+  // One statement resets the day's counter, checks it and counts this request, so parallel requests cannot overshoot
+  const counted = await c.env.DB.prepare(`
+    UPDATE api_keys
+    SET requests_today = CASE WHEN julianday('now') - julianday(last_reset_at) >= 1 THEN 1 ELSE requests_today + 1 END,
+        last_reset_at = CASE WHEN julianday('now') - julianday(last_reset_at) >= 1 THEN datetime('now') ELSE last_reset_at END,
+        requests_month = requests_month + 1,
+        last_used_at = datetime('now')
+    WHERE id = ?1 AND ?2 > 0
+      AND (julianday('now') - julianday(last_reset_at) >= 1 OR requests_today < ?2)
+    RETURNING id
+  `).bind(keyData.id, limit).first();
 
-  // Reset daily counter if it's a new day
-  if (hoursSinceReset >= 24) {
-    requestsToday = 0;
-    await c.env.DB.prepare(`
-      UPDATE api_keys 
-      SET requests_today = 0, last_reset_at = datetime('now')
-      WHERE id = ?
-    `).bind(keyData.id).run();
-  }
-
-  // Check if rate limit exceeded
-  if (requestsToday >= keyData.rate_limit) {
+  if (!counted) {
     return c.json({ 
       error: 'Rate limit exceeded', 
       code: 'RATE_LIMIT_EXCEEDED',
-      limit: keyData.rate_limit,
-      reset_at: new Date(lastReset.getTime() + 24 * 60 * 60 * 1000).toISOString()
+      limit,
+      reset_at: new Date(new Date(keyData.last_reset_at).getTime() + 24 * 60 * 60 * 1000).toISOString()
     }, 429);
   }
-
-  // Increment request counter
-  await c.env.DB.prepare(`
-    UPDATE api_keys 
-    SET requests_today = requests_today + 1,
-        requests_month = requests_month + 1,
-        last_used_at = datetime('now')
-    WHERE id = ?
-  `).bind(keyData.id).run();
 
   // Store user info in context
   c.set('userId', keyData.user_id);
@@ -194,26 +183,52 @@ async function checkTeamRules(c, teamId, userId, authTag) {
   return null;
 }
 
+const quotaExceeded = (c) => c.json({
+  error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
+  code: 'STORAGE_QUOTA_EXCEEDED'
+}, 429);
+
 /**
  * What one account may hold, however many keys it has: stored messages and bytes, and the plan's cap on
  * custom URLs (free 5; premium and lifetime unlimited). Returns a response to send, or null when all is well.
  */
 async function checkAccountLimits(c, userId, finalSlug, newChars) {
   const used = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(encrypted_data)), 0) AS chars FROM messages WHERE user_id = ?'
+    'SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(CAST(encrypted_data AS BLOB))), 0) AS chars FROM messages WHERE user_id = ?'
   ).bind(userId).first();
-  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + newChars > MAX_LIVE_CHARS_PER_USER) {
-    return c.json({
-      error: 'Storage limit reached for this account. Wait for messages to expire or delete some.',
-      code: 'STORAGE_QUOTA_EXCEEDED'
-    }, 429);
-  }
+  if (used.n >= MAX_LIVE_MESSAGES_PER_USER || used.chars + newChars > MAX_LIVE_CHARS_PER_USER) return quotaExceeded(c);
   if (!finalSlug) return null;
   const { custom_urls_limit: urlLimit } = await planLimitsFor(c.env.DB, userId);
   if (urlLimit < 0) return null;
   const { n } = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND custom_slug IS NOT NULL').bind(userId).first();
   if (n < urlLimit) return null;
   return c.json({ error: `Your plan allows ${urlLimit} custom URLs at a time. Let some expire, delete one, or upgrade.`, code: 'UPGRADE_REQUIRED', max: urlLimit }, 403);
+}
+
+/**
+ * Insert a message only while the account is within its quota: parallel creates can all pass the earlier check.
+ * `values` are the columns in order. Returns the response to send when it was refused, else null.
+ */
+async function insertWithinQuota(c, userId, bytes, values) {
+  try {
+    const inserted = await c.env.DB.prepare(`
+      INSERT INTO messages (
+        token, encrypted_data, iv, salt, expires_at, created_at, 
+        custom_slug, user_id, team_id, created_via, creator_token,
+        max_views, view_count, max_password_attempts, 
+        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash, envelope
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?, ?
+      WHERE (SELECT COUNT(*) FROM messages WHERE user_id = ?) < ?
+        AND (SELECT COALESCE(SUM(LENGTH(CAST(encrypted_data AS BLOB))), 0) FROM messages WHERE user_id = ?) + ? <= ?
+  `).bind(...values, userId, MAX_LIVE_MESSAGES_PER_USER, userId, bytes, MAX_LIVE_CHARS_PER_USER).run();
+    return inserted.meta.changes ? null : quotaExceeded(c);
+  } catch (err) {
+    // A concurrent request claimed the same slug between our availability check and the insert
+    if (/UNIQUE/i.test(String(err?.message))) {
+      return c.json({ error: 'Custom slug already taken', code: 'SLUG_TAKEN' }, 409);
+    }
+    throw err;
+  }
 }
 
 /** The expiry in minutes (a day when none is given), within the public endpoint's bounds of 1 minute to 30 days; or `{ invalid: true }`. */
@@ -256,7 +271,8 @@ router.post('/messages', async (c) => {
   const teamDenied = await checkTeamRules(c, teamId, userId, authTag);
   if (teamDenied) return teamDenied;
 
-  const overLimit = await checkAccountLimits(c, userId, finalSlug, encryptedData.length);
+  const bytes = new TextEncoder().encode(encryptedData).length;
+  const overLimit = await checkAccountLimits(c, userId, finalSlug, bytes);
   if (overLimit) return overLimit;
 
   const authHash = authTag ? await sha256hex(authTag) : null;
@@ -273,15 +289,7 @@ router.post('/messages', async (c) => {
     }, 400);
   }
 
-  try {
-    await c.env.DB.prepare(`
-      INSERT INTO messages (
-        token, encrypted_data, iv, salt, expires_at, created_at, 
-        custom_slug, user_id, team_id, created_via, creator_token,
-        max_views, view_count, max_password_attempts, 
-        require_geo_match, creator_country, auto_burn_suspicious, accessed, auth_hash, envelope
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'api', ?, ?, 0, ?, ?, ?, ?, 0, ?, ?)
-    `).bind(
+  const refused = await insertWithinQuota(c, userId, bytes, [
       token,
       encryptedData,
       iv,
@@ -299,14 +307,8 @@ router.post('/messages', async (c) => {
       autoBurnOnSuspicious,
       authHash,
       envelope.value
-    ).run();
-  } catch (err) {
-    // A concurrent request claimed the same slug between our availability check and the insert
-    if (/UNIQUE/i.test(String(err?.message))) {
-      return c.json({ error: 'Custom slug already taken', code: 'SLUG_TAKEN' }, 409);
-    }
-    throw err;
-  }
+  ]);
+  if (refused) return refused;
 
   // Log creation in audit log
   await c.env.DB.prepare(`

@@ -1765,7 +1765,9 @@
           "Monitoring"
         ],
         "summary": "Detailed performance metrics",
-        "security": [],
+        "security": [
+          { "SessionAuth": [] }
+        ],
         "operationId": "getDeepHealth",
         "responses": {
           "200": {

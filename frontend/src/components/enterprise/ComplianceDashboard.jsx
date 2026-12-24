@@ -262,6 +262,7 @@ export default function ComplianceDashboard() {
                 <option value={3}>{t('compliance.pwdGood')}</option>
                 <option value={4}>{t('compliance.pwdStrong')}</option>
               </select>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{t('compliance.minPasswordAdvisory')}</p>
             </div>
 
             <div className="flex items-center justify-between">

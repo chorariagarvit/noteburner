@@ -311,6 +311,7 @@
     "retentionLabel": "Aufbewahrungsdauer der Daten (Tage)",
     "retentionHint": "Nachrichten werden nach diesem Zeitraum gelöscht",
     "auditRetentionLabel": "Aufbewahrung des Audit-Protokolls (Tage)",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "Mindeststärke des Passworts",
     "pwdNone": "Keine Anforderung",
     "pwdWeak": "Schwach (6+ Zeichen)",

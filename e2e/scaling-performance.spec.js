@@ -5,6 +5,7 @@
 
 import { test, expect } from './fixtures.js';
 
+import { newUser } from './api-helpers.js';
 import { randomIv } from './secrets.js';
 const API_BASE_URL = process.env.API_URL || 'http://localhost:8787';
 
@@ -53,7 +54,9 @@ test.describe('Scaling & Performance', () => {
     });
 
     test('should respond to deep health check', async ({ request }) => {
-      const response = await request.get(`${API_BASE_URL}/api/health/deep`);
+      expect((await request.get(`${API_BASE_URL}/api/health/deep`)).status()).toBe(401);   // the figures are for signed-in callers
+      const user = await newUser(request);
+      const response = await request.get(`${API_BASE_URL}/api/health/deep`, { headers: user.headers });
       
       expect(response.status()).toBe(200);
       

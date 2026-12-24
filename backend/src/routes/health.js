@@ -6,6 +6,7 @@
 import { Hono } from 'hono';
 import { healthCheck, getPerformanceStats } from '../utils/monitoring.js';
 import { rateLimitMiddleware } from '../middleware/rateLimit.js';
+import { requireAuth } from '../middleware/requireAuth.js';
 import { cacheAside } from '../utils/cache.js';
 
 const app = new Hono();
@@ -24,9 +25,9 @@ app.get('/', rateLimitMiddleware(30, 60), async (c) => {
 
 /**
  * GET /deep
- * Deep health check with detailed metrics
+ * Deep health check with usage figures, for a signed-in caller
  */
-app.get('/deep', rateLimitMiddleware(10, 60), async (c) => {
+app.get('/deep', rateLimitMiddleware(10, 60), requireAuth, async (c) => {
   // The figures scan the messages table, so they are computed at most once a minute for everyone
   const stats = c.env.CACHE
     ? await cacheAside(c.env.CACHE, 'health:deep', () => getPerformanceStats(c.env), 60)

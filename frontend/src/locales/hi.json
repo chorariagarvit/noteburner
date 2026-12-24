@@ -311,6 +311,7 @@
     "retentionLabel": "डेटा प्रतिधारण अवधि (दिन)",
     "retentionHint": "इस अवधि के बाद संदेश हटा दिए जाएँगे",
     "auditRetentionLabel": "ऑडिट लॉग प्रतिधारण (दिन)",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "न्यूनतम पासवर्ड मज़बूती",
     "pwdNone": "कोई आवश्यकता नहीं",
     "pwdWeak": "कमज़ोर (6+ अक्षर)",

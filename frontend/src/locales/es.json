@@ -311,6 +311,7 @@
     "retentionLabel": "Período de Retención (días)",
     "retentionHint": "Los mensajes se eliminarán tras este período",
     "auditRetentionLabel": "Retención de Registro de Auditoría (días)",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "Fuerza Mínima de Contraseña",
     "pwdNone": "Sin requisito",
     "pwdWeak": "Débil (6+ caracteres)",

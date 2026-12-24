@@ -10,14 +10,18 @@ export const ALLOWED_ORIGINS = [
   'http://127.0.0.1:5173'   // Alternative localhost
 ];
 
+// NoteBurner's Chrome extension. A Firefox extension's origin differs on every install, so it cannot be listed
+const CHROME_EXTENSION = 'chrome-extension://jibijfhlnoealebkcibpfpomfdllhhdc';
+
 export const corsConfig = {
   origin: (origin, c) => {
     // No Origin header (curl, server-to-server): no CORS headers needed
     if (!origin) return null;
 
-    // Allow Chrome/Firefox extension origins (chrome-extension:// or moz-extension://)
-    if (origin.startsWith('chrome-extension://') || origin.startsWith('moz-extension://')) {
-      return origin;
+    if (origin.startsWith('moz-extension://')) return origin;
+    if (origin.startsWith('chrome-extension://')) {
+      // in production only our own; unpacked development builds have other ids
+      return c?.env?.ENVIRONMENT !== 'production' || origin === CHROME_EXTENSION ? origin : null;
     }
 
     // localhost origins are only for non-production environments

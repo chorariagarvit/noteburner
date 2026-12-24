@@ -23,7 +23,8 @@ test('production origin is allowed; localhost only outside production', () => {
 });
 
 test('browser extension origins are accepted', () => {
-  assert.equal(corsConfig.origin('chrome-extension://abcdef', prod), 'chrome-extension://abcdef');
+  assert.equal(corsConfig.origin('chrome-extension://jibijfhlnoealebkcibpfpomfdllhhdc', prod), 'chrome-extension://jibijfhlnoealebkcibpfpomfdllhhdc');
+  assert.equal(corsConfig.origin('chrome-extension://abcdef', prod), null, 'another extension');
   assert.equal(corsConfig.origin('moz-extension://abcdef', prod), 'moz-extension://abcdef');
 });
 

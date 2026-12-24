@@ -311,6 +311,7 @@
     "retentionLabel": "Durée de conservation des données (jours)",
     "retentionHint": "Les messages seront supprimés après cette période",
     "auditRetentionLabel": "Conservation du journal d'audit (jours)",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "Force minimale du mot de passe",
     "pwdNone": "Aucune exigence",
     "pwdWeak": "Faible (6+ caractères)",

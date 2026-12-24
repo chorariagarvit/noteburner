@@ -18,6 +18,7 @@ import { nanoid } from 'nanoid';
 import { sealSecret, openSecret } from './secretBox.js';
 import { sha256hex } from './password.js';
 import { eachInOrder } from './sequence.js';
+import { overBudget } from './budget.js';
 
 export const WEBHOOK_EVENTS = ['message.created', 'message.viewed', 'message.burned'];
 export const MAX_ATTEMPTS = 5;
@@ -29,6 +30,8 @@ const RETRY_BATCH = 50;
 const RETRY_PER_WEBHOOK = 5;        // one dead endpoint must not use up a whole retry run
 const MAX_PENDING_PER_WEBHOOK = 100; // a backlog this long means the endpoint is not coming back soon
 const MAX_EVENTS_PER_MINUTE = 60;    // per webhook; more are dropped (a view-heavy message must not flood an endpoint)
+const MAX_EVENTS_PER_ACCOUNT_MINUTE = 120; // however many webhooks the account has
+const RETRY_PER_USER = 10;           // nor may one account use up a retry run
 const FIRST_ATTEMPT_GRACE_MS = 120_000; // the hourly job leaves a new delivery alone while its first attempt runs
 const RETENTION_DAYS = 7;
 // Wait before attempt 2, 3, 4 and 5 (the retry job runs hourly, so the real wait is "at least this long")
@@ -95,7 +98,8 @@ export async function createWebhook(env, { userId, url, events }) {
     `INSERT INTO webhooks (id, user_id, url, events, active, secret)
      SELECT ?1, ?2, ?3, ?4, 1, ?5
      WHERE (SELECT COUNT(*) FROM webhooks WHERE user_id = ?2 AND active = 1) < ?6
-       AND NOT EXISTS (SELECT 1 FROM webhooks WHERE user_id = ?2 AND url = ?3 AND active = 1)`
+       AND NOT EXISTS (SELECT 1 FROM webhooks WHERE user_id = ?2 AND url = ?3 AND active = 1)
+       AND EXISTS (SELECT 1 FROM api_keys WHERE user_id = ?2 AND active = 1)`
   ).bind(id, userId, url, JSON.stringify(events), await sealSecret(env, secret, id), MAX_WEBHOOKS_PER_USER).run();
   return (result?.meta?.changes ?? 0) > 0 ? { id, secret } : null;
 }
@@ -202,6 +206,7 @@ export async function emitWebhookEvent(c, userId, event, data) {
       try { return JSON.parse(w.events).includes(event); } catch { return false; }
     });
     if (!targets.length) return;
+    if (await overBudget(env, `webhook-events:${userId}`, MAX_EVENTS_PER_ACCOUNT_MINUTE, 60, targets.length)) return;
 
     const queued = targets.map((w) => {
       const id = nanoid(21);
@@ -229,12 +234,14 @@ export async function retryDueDeliveries(env, { limit = RETRY_BATCH, fetchImpl }
   // At most RETRY_PER_WEBHOOK per webhook, oldest first, so one dead endpoint cannot starve the others
   const { results } = await env.DB.prepare(
     `SELECT id, webhook_id, event, payload, attempts, url, secret FROM (
-       SELECT d.id, d.webhook_id, d.event, d.payload, d.attempts, d.next_attempt_at, w.url, w.secret,
-              ROW_NUMBER() OVER (PARTITION BY d.webhook_id ORDER BY d.next_attempt_at) AS rn
-       FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-       WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.active = 1
-     ) WHERE rn <= ? ORDER BY next_attempt_at LIMIT ?`
-  ).bind(now, RETRY_PER_WEBHOOK, limit).all();
+       SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY next_attempt_at) AS user_rn FROM (
+         SELECT d.id, d.webhook_id, d.event, d.payload, d.attempts, d.next_attempt_at, w.url, w.secret, w.user_id,
+                ROW_NUMBER() OVER (PARTITION BY d.webhook_id ORDER BY d.next_attempt_at) AS rn
+         FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+         WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.active = 1
+       ) WHERE rn <= ?
+     ) WHERE user_rn <= ? ORDER BY next_attempt_at LIMIT ?`
+  ).bind(now, RETRY_PER_WEBHOOK, RETRY_PER_USER, limit).all();
   // one at a time: each attempt signs with its own clock
   await eachInOrder(results || [], (row) => attemptDelivery(env, row, { fetchImpl }));
 

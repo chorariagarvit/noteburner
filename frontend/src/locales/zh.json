@@ -311,6 +311,7 @@
     "retentionLabel": "数据保留期限（天）",
     "retentionHint": "超过此期限后消息将被删除",
     "auditRetentionLabel": "审计日志保留期限（天）",
+    "minPasswordAdvisory": "Advisory only: passwords never reach the server, so this cannot be enforced.",
     "minPasswordLabel": "最低密码强度",
     "pwdNone": "无要求",
     "pwdWeak": "弱（6 个以上字符）",
