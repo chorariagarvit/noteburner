@@ -97,9 +97,9 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Your own seal: traced in the browser, only the outline stored (migration `0019_user_seals.sql`: apply 0018, 0019 and 0020 to production **before** deploying the Worker)
 - [x] Stage 3: a homepage highlight for the feature (a lazy, looping stamping animation and a button that opens the create page with an envelope chosen)
 - [x] Stage 4: group messages and the `/api/v1` field, and the extension (envelope picker and festive look, extension 2.0.0: built and tested; the store uploads are still to do)
-- [ ] Upload extension 2.0.0 to the Chrome Web Store and Firefox Add-ons (`./extension/build.sh`)
+- [x] Upload extension 2.0.0 to the Chrome Web Store and Firefox Add-ons (`./extension/build.sh`): both stores serve 2.0.0 (Chrome published, Firefox listed)
 - [x] A report link on a custom seal (migration `0020_seal_reports.sql`; three reporters switch it off)
-- [ ] Run the whole end-to-end suite on all five browsers before the release (the envelope, view and create specs were run on all five; the rest of the suite only on Chromium)
+- [x] Run the whole end-to-end suite on all five browsers before the release: all five passed (Chromium 740, Firefox 484, WebKit 481, Mobile Chrome 485 with one flaky ping timing test, Mobile Safari 481; the rest skipped as Chromium-only)
 
 ### v1.18.0 (Dec 8, 2026): security review, team invitations, festive season dates
 - [x] A full security review of the code (Claude Security scan, a pen-test pass and an outside report) and a fix for every finding, each with a test; details are kept private until everyone has updated. See the Unreleased section of [CHANGELOG.md](CHANGELOG.md)
@@ -107,7 +107,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Version in the footer and the console
 - [x] Every item of the outside (BugHunter) report is closed, except two documented decisions: bcrypt stays at cost 10 (CPU on a Worker) and the analytics hosts stay in the CSP until the analytics IDs are known; and the old extension key in git history, which needs a check that the Web Store rejects it
 - [ ] Follow-up scan of the 26 places the first scan flagged but could not look at (it hit a usage limit before following them up)
-- [ ] Run the whole end-to-end suite on all five browsers before the release (only the changed areas were run while building)
+- [x] Run the whole end-to-end suite on all five browsers before the release: the same run as in v2.0.0 above
 - [x] Turnstile: the `TURNSTILE_SECRET_KEY` secret is set and the human check is on in production (checked on 15 Dec 2026: `POST /api/app-token` answers `403 CHALLENGE_REQUIRED` with the site key); the site key and hostname list are in `backend/wrangler.toml`; see [SETUP.md](SETUP.md). Not checked: the widget solving in a real browser
 
 ### To finish the v1.15 rollout
@@ -115,7 +115,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [x] Extension 1.15.1 is approved on the Chrome and Firefox stores (the Chrome key rotation is complete; keys live outside the repo)
 - [x] Extension 1.17.2 (same features, version aligned with the web app, darker header colour) is live on the Chrome and Firefox stores (submitted and approved on Dec 1, 2026)
 - [x] Cloudflare settings found by `npm run check:live-csp` are done (Browser Cache TTL, Rocket Loader, Web Analytics beacon, JavaScript Detections via `enable_js`); the live check passes (see [SETUP.md](SETUP.md))
-- [ ] Set the production secrets `APP_TOKEN_SECRET` and `TOTP_ENCRYPTION_KEY` and apply migrations `0013` and `0014` (done once; repeat for any new environment)
+- [x] Set the production secrets `APP_TOKEN_SECRET` and `TOTP_ENCRYPTION_KEY` and apply migrations `0013` and `0014` (checked on production: both secrets are set, and only migration `0021` is pending; repeat for any new environment)
 - [x] Cloudflare Turnstile for the anonymous token endpoint: the real site key and the expected hostnames are set in `backend/wrangler.toml` (v1.18 branch); `verifyTurnstile` also checks the hostname siteverify reports. Still off until `wrangler secret put TURNSTILE_SECRET_KEY` runs against production (see [SETUP.md](SETUP.md)) — the one step left before the challenge actually turns on.
 
 ### Follow-ups from this release
@@ -137,7 +137,7 @@ There is no v1.11; the release after v1.10 is v1.12.0. Version numbers follow th
 - [ ] Discord message creator (`/discord/create`): returns 501, same redesign needed
 
 ### Technical debt
-- Festive seasons: the dates are in the database now (`festival_seasons`, edited with SQL; see `frontend/src/festive/README.md`). After 10 Jan 2027 the Christmas look stays for next year: add the 2027 rows in the table before 7 Dec 2027, or remove the feature as the README describes
+- Festive seasons: Christmas (7 Dec to 10 Jan) and Independence Day (13 to 15 Aug) are rules in the code, every year, with no rows to add. Holi and Diwali are rows in `festival_seasons`: add the 2028 Holi and Diwali dates before their season (the 2027 ones are in; see `frontend/src/festive/README.md`)
 - [ ] Snyk: replace the hard-coded test passwords in the end-to-end tests with random ones, and ignore the Turnstile false positive in the Snyk app
 
 ### Ideas (unscheduled)

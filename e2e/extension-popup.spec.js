@@ -121,7 +121,7 @@ const API = 'https://api.noteburner.work';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 /** Answers the NoteBurner API for the popup; `seasons` is what /api/seasons says. Returns the requests it saw. */
-async function fakeApi(page, { seasons = [] } = {}) {
+async function fakeApi(page, { seasons = [], off = [] } = {}) {
   const seen = [];
   await page.route(`${API}/**`, async (route) => {
     const request = route.request();
@@ -130,7 +130,7 @@ async function fakeApi(page, { seasons = [] } = {}) {
     seen.push({ path: url.pathname, method: request.method(), token: request.headers()['x-app-token'], body: request.postData() });
     const json = (status, body) => route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (url.pathname === '/api/app-token') return json(200, { token: 'signed.token' });
-    if (url.pathname === '/api/seasons') return json(200, { seasons });
+    if (url.pathname === '/api/seasons') return json(200, { seasons, off });
     if (url.pathname === '/api/messages') return json(201, { success: true, token: 'tok123', url: 'https://noteburner.work/m/tok123' });
     return json(404, {});
   });
@@ -245,21 +245,22 @@ test.describe('Extension popup: the festive look', () => {
     await expect(off.locator('link[href="festive.css"]')).toHaveCount(0);
   });
 
-  test('it asks the API for the dates (with an app token), remembers them, and follows a changed answer', async ({ page }) => {
+  test('it asks the API for the dates (with an app token), remembers them, and follows a switch-off from the server', async ({ page }) => {
     await page.clock.setFixedTime(new Date(2026, 11, 25, 12));
-    const seen = await fakeApi(page, { seasons: [] });   // the server says nothing is on
+    const off = [{ season: 'christmas', starts_on: '2026-12-07', ends_on: '2027-01-10' }];
+    const seen = await fakeApi(page, { seasons: [], off });   // the server switches this year's Christmas off
     await openPopup(page);
     await expect.poll(() => seen.some((r) => r.path === '/api/seasons')).toBe(true);
     // a token is asked for first, and the dates are asked for with one (the test setup swaps the token's value, so only its presence is checked)
     expect(seen.findIndex((r) => r.path === '/api/app-token')).toBeLessThan(seen.findIndex((r) => r.path === '/api/seasons'));
     expect(seen.find((r) => r.path === '/api/seasons').token).toBeTruthy();
-    await expect.poll(() => page.evaluate(() => window.__local['nb-festive-seasons']?.seasons?.length)).toBe(0);
+    await expect.poll(() => page.evaluate(() => window.__local['nb-festive-seasons']?.off?.length)).toBe(1);
 
-    // next time the popup opens, "nothing is on" is what it believes, even on Christmas Day
+    // next time the popup opens, the switch-off is what it believes, so Christmas is off on Christmas Day
     const next = await page.context().newPage();
     await next.clock.setFixedTime(new Date(2026, 11, 25, 12));
     await fakeApi(next);
-    await openPopup(next, {}, { 'nb-festive-seasons': { fetchedAt: Date.now(), seasons: [] } });
+    await openPopup(next, {}, { 'nb-festive-seasons': { fetchedAt: Date.now(), seasons: [], off } });
     await next.waitForTimeout(500);
     await expect(next.locator('body')).not.toHaveClass(/festive/);
   });

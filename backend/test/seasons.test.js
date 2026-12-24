@@ -10,15 +10,17 @@ function fakeDb(rows) {
   });
   return db;
 }
-const ROWS = [{ season: 'christmas', starts_on: '2026-12-07', ends_on: '2027-01-10' }];
+const ROWS = [{ season: 'holi', starts_on: '2027-03-14', ends_on: '2027-03-22', enabled: 1 }];
+const OFF = [{ season: 'christmas', starts_on: '2026-12-07', ends_on: '2027-01-10', enabled: 0 }];
+const ANSWER = { seasons: [{ season: 'holi', starts_on: '2027-03-14', ends_on: '2027-03-22' }], off: [] };
 const DAY = Date.UTC(2026, 11, 20, 12, 0);
 
 beforeEach(forgetSeasons);
 
-test('it reads only enabled seasons that are on now or start within 60 days', async () => {
-  const db = fakeDb(ROWS);
-  assert.deepEqual(await loadSeasons(db, DAY), ROWS);
-  assert.match(db.sql, /enabled = 1/);
+test('it reads the rows that are on now or start within 60 days, and splits them into seasons and switch-offs', async () => {
+  const db = fakeDb([...ROWS, ...OFF]);
+  assert.deepEqual(await loadSeasons(db, DAY), { seasons: ANSWER.seasons, off: [{ season: 'christmas', starts_on: '2026-12-07', ends_on: '2027-01-10' }] });
+  assert.doesNotMatch(db.sql, /enabled = 1/);
   assert.match(db.sql, /ends_on >= date\(\?, '-2 days'\)/);
   assert.match(db.sql, /starts_on <= date\(\?, '\+60 days'\)/);
   assert.deepEqual(db.binds, ['2026-12-20', '2026-12-20']);
@@ -44,7 +46,7 @@ test('GET / answers with the rows and lets the browser keep them for ten minutes
   const res = await seasonsRoute.request('/', {}, { DB: fakeDb(ROWS) });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'public, max-age=600');
-  assert.deepEqual(await res.json(), { seasons: ROWS });
+  assert.deepEqual(await res.json(), ANSWER);
 });
 
 test('when the database cannot be read the answer is a 503 the frontend ignores', async () => {

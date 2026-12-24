@@ -10,12 +10,16 @@
  */
 
 // The seasons this build has a look for (the website's list; a test keeps the two equal).
-const FESTIVE_KNOWN_SEASONS = new Set(['christmas']);
+const FESTIVE_KNOWN_SEASONS = new Set(['christmas', 'independence']);
 
-// Used until the server has answered, and whenever it cannot be reached.
-const FESTIVE_DEFAULT_SEASONS = [
-  { season: 'christmas', starts_on: '2026-12-07', ends_on: '2027-01-10' },
+// Every year, by calendar day (the website's rules; a test keeps the two equal). A range that ends before it starts wraps over New Year.
+const FESTIVE_RULES = [
+  { season: 'christmas', from: '12-07', to: '01-10' },
+  { season: 'independence', from: '08-13', to: '08-15' },
 ];
+
+// Nothing from the server yet: no database rows, nothing switched off. The rules still apply, offline too.
+const FESTIVE_EMPTY_ANSWER = Object.freeze({ seasons: [], off: [] });
 
 const FESTIVE_STORAGE_KEY = 'nb-festive-seasons';
 const FESTIVE_ICON_KEY = 'nb-festive-icon-on';
@@ -48,19 +52,41 @@ function cleanFestiveSeasons(list) {
     .map(({ season, starts_on, ends_on }) => ({ season, starts_on, ends_on }));
 }
 
-/** The name of the season that is on at `now`, or null. */
-function festiveActiveSeason(now = new Date(), seasons = FESTIVE_DEFAULT_SEASONS) {
-  const today = festiveLocalDay(now);
-  return seasons.find((s) => s.starts_on <= today && today <= s.ends_on)?.season ?? null;
+/** The fixed seasons' dates for the year containing `today` (YYYY-MM-DD): one per rule, for the occurrence that covers today. */
+function festiveRuleSeasonsOn(today) {
+  const year = Number(today.slice(0, 4));
+  const found = [];
+  for (const rule of FESTIVE_RULES) {
+    for (const startYear of [year - 1, year]) {
+      const starts_on = `${startYear}-${rule.from}`;
+      const endYear = rule.to < rule.from ? startYear + 1 : startYear;
+      const ends_on = `${endYear}-${rule.to}`;
+      if (starts_on <= today && today <= ends_on) found.push({ season: rule.season, starts_on, ends_on });
+    }
+  }
+  return found;
 }
 
-/** The seasons remembered from the server's last answer, or the defaults when there is none. `storage` is chrome.storage.local. */
+/** The name of the season that is on at `now`, or null. `answer` is { seasons, off } from the server (or the empty answer). */
+function festiveActiveSeason(now = new Date(), answer = FESTIVE_EMPTY_ANSWER) {
+  const today = festiveLocalDay(now);
+  const seasons = answer?.seasons ?? [];
+  const off = answer?.off ?? [];
+  const fromDatabase = seasons.find((s) => s.starts_on <= today && today <= s.ends_on);
+  if (fromDatabase) return fromDatabase.season;
+  const overlapsOff = (rule) => off.some((o) => o.season === rule.season && o.starts_on <= rule.ends_on && rule.starts_on <= o.ends_on);
+  return festiveRuleSeasonsOn(today).find((rule) => !overlapsOff(rule))?.season ?? null;
+}
+
+/** The answer remembered from the server's last visit, or the empty answer when there is none. `storage` is chrome.storage.local. */
 async function readFestiveSeasons(storage = chrome.storage.local) {
   try {
     const saved = (await storage.get(FESTIVE_STORAGE_KEY))?.[FESTIVE_STORAGE_KEY];
-    if (saved && Array.isArray(saved.seasons)) return cleanFestiveSeasons(saved.seasons);   // an empty list is an answer too: nothing is on
-  } catch { /* storage unavailable or damaged: use the defaults */ }
-  return FESTIVE_DEFAULT_SEASONS;
+    if (saved && Array.isArray(saved.seasons)) {
+      return { seasons: cleanFestiveSeasons(saved.seasons), off: cleanFestiveSeasons(saved.off) };   // an empty list is an answer too
+    }
+  } catch { /* storage unavailable or damaged: the rules still apply */ }
+  return FESTIVE_EMPTY_ANSWER;
 }
 
 /**
@@ -81,9 +107,9 @@ async function refreshFestiveSeasons({ fetchImpl = fetch, storage = chrome.stora
     if (!res.ok) return false;
     const body = await res.json();
     if (!Array.isArray(body?.seasons)) return false;
-    const seasons = cleanFestiveSeasons(body.seasons);
-    if (body.seasons.length > 0 && seasons.length === 0) return false;   // only unusable rows: ignore the answer; an empty list is a real "nothing is on"
-    await storage.set({ [FESTIVE_STORAGE_KEY]: { fetchedAt: now, seasons } });
+    const seasons = cleanFestiveSeasons(body.seasons);   // rows without a look (Holi, Diwali for now) are simply not shown
+    const off = cleanFestiveSeasons(Array.isArray(body.off) ? body.off : []);
+    await storage.set({ [FESTIVE_STORAGE_KEY]: { fetchedAt: now, seasons, off } });
     return true;
   } catch {
     return false;
@@ -138,7 +164,7 @@ async function festiveIconData(size) {
 async function applyFestiveIcon(season, storage = chrome.storage.local, makeIcon = festiveIconData) {
   try {
     const wasOn = (await storage.get(FESTIVE_ICON_KEY))?.[FESTIVE_ICON_KEY] === true;
-    if (season) {
+    if (season === 'christmas') {   // the toolbar icon has the Santa hat only; other seasons keep the usual icon
       const imageData = {};
       for (const size of FESTIVE_ICON_SIZES) imageData[size] = await makeIcon(size);
       await chrome.action.setIcon({ imageData });
@@ -180,7 +206,7 @@ function startFestivePopup(season, doc = document) {
     for (const [name, value] of Object.entries(style)) flake.style.setProperty(name, value);
     snow.append(flake);
   }
-  doc.body.append(snow);
+  if (season === 'christmas') doc.body.append(snow);   // the snow is Christmas only; Independence Day has its colours, not snow
   return snow;
 }
 

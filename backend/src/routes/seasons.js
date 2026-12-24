@@ -12,27 +12,33 @@ let remembered = { at: 0, day: '', seasons: null };
 export const forgetSeasons = () => { remembered = { at: 0, day: '', seasons: null }; };
 
 /**
- * The seasons that are on now or start within the next 60 days (and ended at most two days ago, for visitors
- * in time zones behind UTC). Only what the frontend needs; disabled seasons are left out.
+ * The rows that are on now or start within the next 60 days (and ended at most two days ago, for visitors
+ * in time zones behind UTC): `seasons` are the enabled ones, `off` are the disabled ones, which switch the
+ * fixed Christmas and Independence Day seasons off for their dates (the rules are in the frontend).
  */
 export async function loadSeasons(db, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10);
-  if (remembered.seasons && remembered.day === day && now - remembered.at < MEMORY_MS) return remembered.seasons;
+  if (remembered.answer && remembered.day === day && now - remembered.at < MEMORY_MS) return remembered.answer;
   const { results } = await db.prepare(
-    `SELECT season, starts_on, ends_on FROM festival_seasons
-     WHERE enabled = 1 AND ends_on >= date(?, '-2 days') AND starts_on <= date(?, '+60 days')
+    `SELECT season, starts_on, ends_on, enabled FROM festival_seasons
+     WHERE ends_on >= date(?, '-2 days') AND starts_on <= date(?, '+60 days')
      ORDER BY starts_on`
   ).bind(day, day).all();
-  remembered = { at: now, day, seasons: results || [] };
-  return remembered.seasons;
+  const rows = results || [];
+  const answer = {
+    seasons: rows.filter((r) => r.enabled === 1).map(({ season, starts_on, ends_on }) => ({ season, starts_on, ends_on })),
+    off: rows.filter((r) => r.enabled === 0).map(({ season, starts_on, ends_on }) => ({ season, starts_on, ends_on })),
+  };
+  remembered = { at: now, day, answer };
+  return answer;
 }
 
 /** GET /api/seasons: when the festive looks are on. Read only; the dates are changed in the database. */
 app.get('/', rateLimitMiddleware(60, 60), async (c) => {
   try {
-    const seasons = await loadSeasons(c.env.DB);
+    const answer = await loadSeasons(c.env.DB);
     c.header('Cache-Control', `public, max-age=${SECONDS_BROWSER}`);
-    return c.json({ seasons });
+    return c.json(answer);
   } catch (err) {
     console.error('Seasons error:', err.message);
     return c.json({ error: 'Seasons are not available', code: 'SEASONS_UNAVAILABLE' }, 503);
