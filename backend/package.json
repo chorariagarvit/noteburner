@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
-    "hono": "^4.13.19",
+    "hono": "^4.13.28",
     "nanoid": "^6.0.2"
   }
 }
