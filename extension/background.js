@@ -51,8 +51,7 @@ function leaveDraftForSite(text) {
 async function handOffToSite(text, envelope) {
   const loaded = new Set();
   let tabId = null;
-  let done = () => {};
-  const ready = new Promise((resolve) => { done = resolve; });
+  const { promise: ready, resolve: done } = Promise.withResolvers();
   const onUpdated = (id, info, tab) => {
     if (info.status !== 'complete' || !isNoteBurnerUrl(tab?.url)) return;
     loaded.add(id);
