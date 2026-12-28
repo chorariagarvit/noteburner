@@ -1,6 +1,6 @@
 # NoteBurner Browser Extension
 
-🔥 Send self-destructing, end-to-end encrypted messages from any webpage. Version v2.0.0 (Manifest V3) for Chrome, Edge, Brave and Firefox.
+🔥 Send self-destructing, end-to-end encrypted messages from any webpage. Version v2.0.1 (Manifest V3) for Chrome, Edge, Brave and Firefox.
 
 ## Features
 
@@ -15,7 +15,7 @@
 ## Install
 
 - **Firefox (142 or newer)**: [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/noteburner/)
-- **Chrome / Edge / Brave**: Chrome Web Store (version 2.0.0)
+- **Chrome / Edge / Brave**: Chrome Web Store (version 2.0.1)
 - **From source**: [README-chrome.md](./README-chrome.md) (Chromium browsers, load the folder unpacked) or [README-firefox.md](./README-firefox.md) (build first: Firefox needs its own manifest)
 
 ## Using it

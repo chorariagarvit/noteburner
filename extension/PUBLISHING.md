@@ -5,7 +5,7 @@
 ### Extension Overview
 
 **Name:** NoteBurner - Self-Destructing Messages  
-**Version:** 2.0.0  
+**Version:** 2.0.1  
 **Category:** Productivity / Privacy & Security  
 **Platforms:** Chrome Web Store, Firefox Add-ons
 

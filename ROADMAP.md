@@ -2,7 +2,7 @@
 
 **Mission**: Make NoteBurner the go-to platform for secure, self-destructing messages.
 
-**Current version**: v2.0.0 (Dec 14, 2026) · **Next**: v2.1.0, picked from section 2
+**Current version**: v2.0.1 (Dec 28, 2026) · **Next**: v2.1.0, picked from section 2
 
 > This file covers **status and what's next**. Details live elsewhere:
 > - [CHANGELOG.md](CHANGELOG.md): what shipped in each version
@@ -58,6 +58,7 @@ The release that turns the app from "stores the settings" into "enforces them", 
 
 | Version | Released | Focus |
 |---|---|---|
+| v2.0.1 | Dec 28, 2026 | Security fixes (69 findings from a scan of the code), Christmas and Independence Day recurring every year, a Studio preview fix |
 | v2.0.0 | Dec 14, 2026 | Envelopes: send a message in a sealed envelope (paper, pattern, seal, typeface), attachments as a stack of pages, Burn it now, your own seal; Envelope Studio at /studio/ |
 | v1.18.0 | Dec 8, 2026 | Security review of the whole code (every finding fixed), team invitations, limits on everything anonymous callers can create, festive season dates in the database, version in the footer |
 | v1.17.3 | Dec 4, 2026 | Festive season (Santa hat and snow) |
@@ -207,4 +208,4 @@ Solo project for now, open to collaboration in Q2:
 
 ---
 
-**Last updated**: Dec 14, 2026 · **Current version**: v2.0.0 · **Next release**: v2.1.0
+**Last updated**: Dec 28, 2026 · **Current version**: v2.0.1 · **Next release**: v2.1.0

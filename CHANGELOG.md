@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.1] - 2026-12-28
+
+### Security - Security fixes
+- **Guessing is rationed.** Wrong passwords no longer destroy a message with a custom link; the person guessing is locked out for an hour. Lookups of links that do not exist, 2FA codes and account sign-ins are limited, and an account lock grows with repeated failures (up to 24 hours).
+- **Group messages follow the burn rule as soon as a link is opened.**
+- **Limits on what can be stored or sent:** storage per day, request sizes, API keys, teams, invitations and account emails.
+- **A link no longer reveals the sender's country.** A country-restricted message warns every visitor, and refuses a visitor from elsewhere after the password.
+- **Stronger password key derivation** for new messages (600,000 iterations). Older messages open as before.
+- **Fewer traces:** analytics run only on public pages and set no cookies, secret pages are not cached, and the password-reset token leaves the address bar.
+- **The extension passes your text to the website without putting it in an address,** and generating a password no longer copies it to the clipboard.
+- **Accounts, API, webhooks, files, teams and premium:** tighter session handling and access checks, fairer webhook retries, and premium ends when its period does.
+
+### Added
+- **Independence Day (India) joins the festive seasons,** and it and Christmas now return every year without anyone adding dates.
+
+### Fixed
+- Envelope Studio's sample letter no longer drops into the footer under the create form.
+
+### Technical
+- **Seven new migrations, apply all of them to production before deploying the Worker:** `0021_festival_independence.sql` to `0027_message_kdf.sql`. All have rollback files.
+- **API:** messages accept `kdf` and `/meta` returns it; `/meta` no longer returns `geoAllowed`; `GET /api/health/deep` needs a signed-in session.
+- **Deploy the site before releasing the extension.**
+
+---
+
 ## [2.0.0] - 2026-12-14
 
 ### Added - Envelopes

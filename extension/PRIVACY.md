@@ -1,7 +1,7 @@
 # NoteBurner Extension - Privacy Policy
 
 **Last Updated:** November 26, 2026  
-**Version:** 2.0.0
+**Version:** 2.0.1
 
 ## Overview
 
